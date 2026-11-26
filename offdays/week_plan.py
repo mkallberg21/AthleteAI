@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import clock
 from . import benchmarks as benchmarks_mod
 from .assignments import for_athlete as assignments_for
 
@@ -77,7 +78,7 @@ def _athlete_age(conn, athlete_id: int) -> int | None:
             "SELECT birth_year FROM users WHERE id = ?", (athlete_id,)
         ).fetchone()
         if row and row["birth_year"]:
-            age = date.today().year - int(row["birth_year"])
+            age = clock.today().year - int(row["birth_year"])
             # Clamp conservatively so an unestimated birth year does not read as
             # an adult. Anything we cannot place gets None, and the line falls
             # back to the band label instead of a wrong number.

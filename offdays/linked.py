@@ -31,6 +31,7 @@ import sqlite3
 from datetime import date, datetime, timezone
 from typing import Any
 
+from . import clock
 from . import guardians as guardians_mod
 from .db import transaction
 
@@ -218,7 +219,7 @@ def mirror_session(conn: sqlite3.Connection, session_id: int) -> list[int]:
     src = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
     if src is None or src["status"] != "counted" or src["mirrored_from"] is not None:
         return []
-    day = str(src["completed_at"] or src["submitted_at"] or src["started_at"] or "")[:10]
+    day = clock.sql_local_day(src["completed_at"] or src["submitted_at"] or src["started_at"]) or ""
     skip = {"id", "athlete_id", "nonce", "mirrored_from", "result_json"}
     cols = [k for k in src.keys() if k not in skip]
     received: list[int] = []

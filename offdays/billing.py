@@ -23,6 +23,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
+from . import clock
 
 TRIAL_DAYS = 30
 
@@ -261,7 +262,7 @@ class Subscription:
             ends = datetime.fromisoformat(self.trial_ends_at)
         except ValueError:
             return None
-        return max(0, (ends.date() - _now().date()).days)
+        return max(0, (ends.date() - clock.today()).days)
 
     @property
     def unlimited_seats(self) -> bool:
@@ -647,7 +648,7 @@ def run_billing_cycle(
     conn: sqlite3.Connection, gateway: Gateway | None = None, today: date | None = None
 ) -> list[dict[str, Any]]:
     """Raise this period's charge for every paid program whose period has ended."""
-    today = today or _now().date()
+    today = today or clock.today()
     gateway = gateway or ManualGateway(conn)
     raised = []
 
@@ -790,7 +791,7 @@ def start_household(
                       SOURCE_TRIAL):
         raise BillingError(f"unknown entitlement source: {source!r}")
 
-    today = today or _now().date()
+    today = today or clock.today()
     span = days if days is not None else (
         HOUSEHOLD_TRIAL_DAYS if source == SOURCE_TRIAL else SEASON_MONTHS * 30
     )
@@ -861,7 +862,7 @@ def expire_households(conn: sqlite3.Connection, today: date | None = None) -> in
     everything a coach sees carry on untouched. What stops is the parent
     product. Nobody is told, least of all a coach.
     """
-    today = (today or _now().date()).isoformat()
+    today = (today or clock.today()).isoformat()
     with conn:
         return conn.execute(
             "UPDATE household_subscriptions SET status = 'lapsed' "

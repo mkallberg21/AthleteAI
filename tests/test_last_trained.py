@@ -4,6 +4,8 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from offdays import clock
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -42,15 +44,15 @@ def session(athlete, days_ago=0, status="counted", xp=0, own=False):
         (athlete, "lax_wall_ball_strong", uuid.uuid4().hex, when, when, when, 156000, 76, status, "[]", 1 if own else 0))
     sid = cur.lastrowid
     if xp:
-        day = (datetime.now(timezone.utc) - timedelta(days=days_ago)).date().isoformat()
+        day = clock.day_of(datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
         db().execute("INSERT INTO xp_ledger(athlete_id, session_id, amount, reason, day, created_at) VALUES (?,?,?,?,?,?)",
                      (athlete, sid, xp, "Wall Ball session", day, when))
     db().commit()
     return sid
 
 
-TODAY = lambda: datetime.now(timezone.utc).date().isoformat()                     # noqa: E731
-YESTERDAY = lambda: (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat()   # noqa: E731
+TODAY = lambda: clock.today().isoformat()                     # noqa: E731
+YESTERDAY = lambda: clock.day_of(datetime.now(timezone.utc) - timedelta(days=1)).isoformat()   # noqa: E731
 
 
 def last_active(client, h, ryder):
@@ -89,7 +91,7 @@ class TestLastTrained:
         session(ryder, 3, xp=40)
         session(ryder, 0, status="rejected")
         session(ryder, 0, status="open")
-        assert last_active(client, h, ryder) == (datetime.now(timezone.utc) - timedelta(days=3)).date().isoformat()
+        assert last_active(client, h, ryder) == clock.day_of(datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
 
     def test_logged_work_counts_for_showing_up(self, client):
         h, ryder, _ = make(client)

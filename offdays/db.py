@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from . import clock
 from .config import CONFIG
 
 SCHEMA_VERSION = 40
@@ -1413,6 +1414,8 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     # WAL lets the coach dashboard read while athletes are submitting.
     conn.execute("PRAGMA journal_mode = WAL")
+    # local_day(ts) and local_hour(ts): the program's calendar day and hour for a UTC timestamp (offdays/clock.py).
+    clock.register(conn)
     return conn
 
 

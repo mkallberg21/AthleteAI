@@ -12,6 +12,8 @@ cryptography>=42
 # The guide for parents: the program's logo laid on a PDF (offdays/parent_guide.py).
 pillow>=10
 pypdf>=5
+# Time zone data for offdays/clock.py. The slim image and Windows have none of their own.
+tzdata>=2024.1
 
 # The operator's invoicing (offdays/admin.py). Imported lazily: the app starts without it.
 stripe>=12

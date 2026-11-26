@@ -35,6 +35,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from . import clock
 
 
 class GoalError(Exception):
@@ -253,17 +254,17 @@ def progress(conn: sqlite3.Connection, goal: Goal, today: date | None = None) ->
     Returning names would make every caller a place the rule could be broken,
     and the rule is the feature.
     """
-    today = today or _now().date()
+    today = today or clock.today()
     end = min(today.isoformat(), goal.ends_on)
 
     rows = conn.execute(
         "SELECT u.id AS athlete_id, "
-        "  COUNT(DISTINCT date(s.submitted_at)) AS days, "
+        "  COUNT(DISTINCT local_day(s.submitted_at)) AS days, "
         "  COUNT(s.id) AS sessions "
         "FROM team_members tm "
         "JOIN users u ON u.id = tm.user_id "
         "LEFT JOIN sessions s ON s.athlete_id = u.id AND s.status = 'counted' "
-        "  AND date(s.submitted_at) BETWEEN ? AND ? "
+        "  AND local_day(s.submitted_at) BETWEEN ? AND ? "
         "WHERE tm.team_id = ? AND u.role = 'athlete' AND u.active = 1 "
         "GROUP BY u.id",
         (goal.starts_on, end, goal.team_id),
@@ -294,7 +295,7 @@ def for_team(
     today: date | None = None,
     include_finished: bool = False,
 ) -> list[Goal]:
-    today = today or _now().date()
+    today = today or clock.today()
     sql = "SELECT * FROM team_goals WHERE team_id = ? AND active = 1"
     params: list[Any] = [team_id]
     if not include_finished:
@@ -307,7 +308,7 @@ def for_team(
 def for_org(
     conn: sqlite3.Connection, org_id: int, today: date | None = None
 ) -> list[Goal]:
-    today = today or _now().date()
+    today = today or clock.today()
     return [
         progress(conn, _row_to_goal(r), today)
         for r in conn.execute(
@@ -374,12 +375,12 @@ class MyStanding:
 def standing(
     conn: sqlite3.Connection, goal: Goal, athlete_id: int, today: date | None = None
 ) -> MyStanding:
-    today = today or _now().date()
+    today = today or clock.today()
     end = min(today.isoformat(), goal.ends_on)
     row = conn.execute(
-        "SELECT COUNT(DISTINCT date(submitted_at)) AS days, COUNT(*) AS sessions "
+        "SELECT COUNT(DISTINCT local_day(submitted_at)) AS days, COUNT(*) AS sessions "
         "FROM sessions WHERE athlete_id = ? AND status = 'counted' "
-        "AND date(submitted_at) BETWEEN ? AND ?",
+        "AND local_day(submitted_at) BETWEEN ? AND ?",
         (athlete_id, goal.starts_on, end),
     ).fetchone()
 
@@ -399,7 +400,7 @@ def for_athlete(
     conn: sqlite3.Connection, athlete_id: int, today: date | None = None
 ) -> list[MyStanding]:
     """Live goals for every team this athlete is on."""
-    today = today or _now().date()
+    today = today or clock.today()
     rows = conn.execute(
         "SELECT g.* FROM team_goals g "
         "JOIN team_members tm ON tm.team_id = g.team_id "

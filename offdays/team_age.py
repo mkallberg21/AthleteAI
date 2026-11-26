@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
+from . import clock
 
 #: A U.S. high-school graduation is the summer the player is ~18.
 GRAD_AGE = 18
@@ -45,7 +46,7 @@ def band_for(age: int) -> str:
 
 def infer(name: str, today: date | None = None) -> TeamAge | None:
     """The age a team's name implies, or None when it implies nothing."""
-    today = today or date.today()
+    today = today or clock.today()
     text = (name or "").strip()
     if not text:
         return None

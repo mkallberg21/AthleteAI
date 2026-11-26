@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
+
+from offdays import clock
 from pathlib import Path
 
 import pytest
@@ -78,7 +80,7 @@ class TestWhatAPlayerHasBeenDoing:
         assert drills["lax_wall_ball_strong"]["sessions"] == 3 and drills["lax_wall_ball_strong"]["reps"] == 70
         assert drills["lax_shooting"]["reps"] == 20
         assert [s["status"] for s in body["sessions"]].count("review") == 1
-        assert body["athlete"]["last_active"] == datetime.now(timezone.utc).date().isoformat()
+        assert body["athlete"]["last_active"] == clock.today().isoformat()
         assert "level" in body["athlete"] and "streak" in body["athlete"] and isinstance(body["athlete"]["badges"], list)
 
     def test_a_strip_of_the_last_28_days(self, client):
@@ -193,6 +195,6 @@ class TestHeldWorkIsNotPassedOffAsDone:
         session(a, days_ago=3, reps=30)
         session(a, days_ago=0, reps=500, status="review")
         body = get(client, c["d"], a).json()
-        assert body["athlete"]["last_active"] == (datetime.now(timezone.utc) - timedelta(days=3)).date().isoformat()
+        assert body["athlete"]["last_active"] == clock.day_of(datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
         assert body["strip"][-1]["sessions"] == 0 and body["strip"][-4]["sessions"] == 1
         assert body["totals"]["sessions"] == 1 and body["totals"]["held"] == 1

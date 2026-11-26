@@ -4340,11 +4340,16 @@ $('goals').addEventListener('click', async (event) => {
   } catch (e) { showError(e.message); btn.disabled = false; }
 });
 
+// A date box filled in for the coach is the coach's own calendar day. (toISOString is the UTC day, which in the
+// evening in the US is already tomorrow.)
+function localDay(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 function defaultGoalDates() {
   const start = new Date();
   const end = new Date(start.getTime() + 6 * 86400000);
-  $('g-start').value = start.toISOString().slice(0, 10);
-  $('g-end').value = end.toISOString().slice(0, 10);
+  $('g-start').value = localDay(start);
+  $('g-end').value = localDay(end);
 }
 
 // ------------------------------------------------------------ season phase
@@ -5984,9 +5989,8 @@ function defaultAssignmentDates() {
   // A week-long window starting today is what a coach almost always wants.
   const today = new Date();
   const due = new Date(today.getTime() + 6 * 86400000);
-  const iso = (d) => d.toISOString().slice(0, 10);
-  $('a-start').value = iso(today);
-  $('a-due').value = iso(due);
+  $('a-start').value = localDay(today);
+  $('a-due').value = localDay(due);
 }
 
 // The team's name says how old the players are ("2031 Red" = 13-14 this

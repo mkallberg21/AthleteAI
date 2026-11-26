@@ -2054,6 +2054,16 @@ Mitigations, not cures:
   film never talks to Google at all
 - the `link` provider exists for programs that host their own clips
 
+### What day it is
+
+Every timestamp in the database is UTC. A *day* (which day a workout is dated, when a streak day ends, when the daily
+caps reset, "before 8am") is the program's calendar day, from `OFFDAYS_TIMEZONE` (an IANA name; production is
+`America/Chicago`). Unset is UTC. `offdays/clock.py` is the only place that knows the zone: Python asks
+`clock.today()` or `clock.day_of(when)`, SQL asks `local_day(ts)` or `local_hour(ts)`, and
+`tests/test_local_day.py` fails if a module works a day out for itself. It is one zone for the whole deployment, not
+one per program. Rows stored before this were dated by the UTC calendar; `scripts/reday_local.py` moves them (dry run
+unless `--apply`).
+
 ### Two more sources: an Instagram link, and a coach's own video
 
 **Instagram** (`film.parse_instagram`, provider `instagram`). A coach pastes a post or reel link; only its kind and

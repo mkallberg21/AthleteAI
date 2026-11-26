@@ -33,6 +33,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from . import clock
 
 
 class AbsenceError(Exception):
@@ -53,7 +54,7 @@ MAX_LEAD_DAYS = 365
 
 
 def _today(today: date | None = None) -> date:
-    return today or datetime.now(timezone.utc).date()
+    return today or clock.today()
 
 
 @dataclass

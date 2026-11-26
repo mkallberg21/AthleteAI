@@ -30,6 +30,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
+from . import clock
 
 
 
@@ -241,7 +242,7 @@ def measure_week(
     rows = conn.execute(
         f"""
         SELECT s.athlete_id,
-               date(COALESCE(s.completed_at, s.submitted_at)) AS day,
+               local_day(COALESCE(s.completed_at, s.submitted_at)) AS day,
                -- Zeroed rather than the row dropped. A self-reported session
                -- is real participation and belongs in the headline metric;
                -- its rep count is a number nobody measured and belongs in no
@@ -257,7 +258,7 @@ def measure_week(
                u.dominant_hand
         FROM sessions s JOIN users u ON u.id = s.athlete_id
         WHERE s.athlete_id IN ({placeholders}) AND s.status = 'counted'
-          AND date(COALESCE(s.completed_at, s.submitted_at)) BETWEEN ? AND ?
+          AND local_day(COALESCE(s.completed_at, s.submitted_at)) BETWEEN ? AND ?
         """,
         params,
     ).fetchall()
@@ -509,7 +510,7 @@ def compute(
     history_weeks: int = 12,
 ) -> TeamDigest:
     """Build a digest for the most recently completed week."""
-    today = today or date.today()
+    today = today or clock.today()
     start, end = last_complete_week(today)
 
     org = conn.execute(

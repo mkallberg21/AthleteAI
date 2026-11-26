@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from . import wellness as wellness_mod
 
 #: A completed ramp is kept for two years: long enough to inform the season
@@ -164,7 +165,7 @@ def for_athlete(
     means an adult was involved and the thing was serious enough to need one,
     which is a far better signal than a child saying their leg ached once.
     """
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     history = History()
 
     for row in conn.execute(
@@ -198,7 +199,7 @@ def purge_old_plans(conn: sqlite3.Connection, today: date | None = None) -> int:
     directly against what the wellness module says it does. Open plans stay,
     because an open plan is about a body that is still recovering.
     """
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     cutoff = (today - timedelta(days=PLAN_RETENTION_DAYS)).isoformat()
     with conn:
         removed = conn.execute(

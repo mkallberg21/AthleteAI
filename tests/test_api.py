@@ -972,7 +972,9 @@ class TestOfflineEndpoints:
             headers=headers,
         )
         assert res.status_code == 200
-        assert res.json()["counted_for_day"] == when.date().isoformat()
+        from offdays import clock
+
+        assert res.json()["counted_for_day"] == clock.day_of(when).isoformat()
 
 
 class TestQualityEndpoints:

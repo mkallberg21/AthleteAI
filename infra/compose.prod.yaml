@@ -13,6 +13,8 @@ services:
     env_file: .env.prod
     environment:
       OFFDAYS_DB_PATH: /data/offdays.db
+      # What "today" is: which day a workout is dated and when a streak day ends. Nashville. See offdays/clock.py.
+      OFFDAYS_TIMEZONE: America/Chicago
     volumes:
       - offdays_data:/data
     ports:

@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from . import clock
 from .drills import DRILLS_BY_KEY
 
 #: Sessions below this in a month read as "they had a go" rather than a
@@ -127,14 +128,14 @@ def _measure(
 ) -> MonthStats:
     row = conn.execute(
         "SELECT COUNT(*) AS sessions, "
-        "  COUNT(DISTINCT date(submitted_at)) AS days, "
+        "  COUNT(DISTINCT local_day(submitted_at)) AS days, "
         "  COALESCE(SUM(duration_ms), 0) AS ms, "
         "  COALESCE(SUM(reps_total), 0) AS reps, "
         "  COUNT(DISTINCT drill_key) AS drills, "
         "  COALESCE(SUM(reps_left), 0) AS left_reps, "
         "  COALESCE(SUM(reps_right), 0) AS right_reps "
         "FROM sessions WHERE athlete_id = ? AND status = 'counted' "
-        "AND date(submitted_at) BETWEEN ? AND ?",
+        "AND local_day(submitted_at) BETWEEN ? AND ?",
         (athlete_id, start.isoformat(), end.isoformat()),
     ).fetchone()
 
@@ -149,7 +150,7 @@ def _measure(
     scored = conn.execute(
         "SELECT AVG(quality_score) AS q FROM sessions WHERE athlete_id = ? "
         "AND status = 'counted' AND quality_score IS NOT NULL "
-        "AND date(submitted_at) BETWEEN ? AND ?",
+        "AND local_day(submitted_at) BETWEEN ? AND ?",
         (athlete_id, start.isoformat(), end.isoformat()),
     ).fetchone()
     if scored["q"] is not None:
@@ -316,7 +317,7 @@ def build(
     today: date | None = None,
 ) -> Report | None:
     """The finished month for one child, or None if we do not know them."""
-    today = today or date.today()
+    today = today or clock.today()
     start, end = last_complete_month(today)
 
     row = conn.execute(
@@ -344,7 +345,7 @@ def build(
     best = conn.execute(
         "SELECT drill_key, submitted_at, quality_score FROM sessions "
         "WHERE athlete_id = ? AND status = 'counted' AND quality_score IS NOT NULL "
-        "AND date(submitted_at) BETWEEN ? AND ? "
+        "AND local_day(submitted_at) BETWEEN ? AND ? "
         "ORDER BY quality_score DESC LIMIT 1",
         (athlete_id, start.isoformat(), end.isoformat()),
     ).fetchone()
@@ -358,7 +359,7 @@ def build(
         for r in conn.execute(
             "SELECT title, from_name, created_at FROM notifications "
             "WHERE about_athlete_id = ? AND kind = 'recognition' "
-            "AND date(created_at) BETWEEN ? AND ? AND is_copy = 0 "
+            "AND local_day(created_at) BETWEEN ? AND ? AND is_copy = 0 "
             "ORDER BY created_at",
             (athlete_id, start.isoformat(), end.isoformat()),
         )
@@ -527,7 +528,7 @@ def generate(conn: sqlite3.Connection, today: date | None = None) -> int:
     """
     from . import notifications
 
-    today = today or date.today()
+    today = today or clock.today()
     start, _ = last_complete_month(today)
     made = 0
 

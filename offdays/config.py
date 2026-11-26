@@ -270,6 +270,9 @@ class Config:
     app_base_url: str = field(
         default_factory=lambda: os.environ.get("OFFDAYS_BASE_URL", "")
     )
+    # The program's time zone, an IANA name (America/Chicago). It decides what "today" is: which day a workout is
+    # dated, when a streak day ends, when the daily caps reset. Unset is UTC. See offdays/clock.py.
+    timezone: str = field(default_factory=lambda: os.environ.get("OFFDAYS_TIMEZONE", "UTC"))
     # Signs unsubscribe links. Unset means links are forgeable, not broken --
     # a development default rather than a production one.
     secret_key: str = field(default_factory=lambda: os.environ.get("OFFDAYS_SECRET", ""))

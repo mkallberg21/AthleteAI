@@ -11,15 +11,16 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from offdays import family as F
+from offdays import clock
 from offdays.db import connect
 from offdays.store import Store, StoreError
 
 
-def _utc_today():
-    """Today as the app counts it (UTC), not the machine's local date."""
-    return datetime.now(timezone.utc).date()
+def _app_today():
+    """Today as the app counts it (the program's calendar), not the machine's local date."""
+    return clock.today()
 
-TODAY = _utc_today()
+TODAY = _app_today()
 
 
 @pytest.fixture

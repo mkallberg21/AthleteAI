@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from . import clock
 from .drills.base import Tissue
 
 #: A plan nobody has touched for this long is treated as abandoned rather than
@@ -188,7 +189,7 @@ class Plan:
         return set()
 
     def to_dict(self, today: date | None = None) -> dict[str, Any]:
-        today = today or date.today()
+        today = today or clock.today()
         gate = can_advance(self, today)
         return {
             "id": self.id,

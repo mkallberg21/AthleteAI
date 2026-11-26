@@ -29,6 +29,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
+from . import clock
 from . import __version__
 from .config import CONFIG
 from . import assignments as assignments_mod
@@ -5468,7 +5469,7 @@ def _shot_payload(store: Store, athlete_id: int) -> dict[str, Any]:
 
     return {
         "sessions": shotspeed_mod.history(store.conn, athlete_id),
-        "standing": shotspeed_mod.standing(store.conn, athlete_id, _date.today().isoformat()),
+        "standing": shotspeed_mod.standing(store.conn, athlete_id, clock.today().isoformat()),
         "limits": list(shotspeed_mod.LIMITS),
     }
 
@@ -5518,7 +5519,7 @@ def coach_athlete_training(
         "SELECT t.name FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = ? AND t.org_id = ? "
         "ORDER BY t.name", (athlete_id, principal.org_id))]
     from datetime import timedelta
-    today = guardians_mod._now().date()
+    today = clock.today()
     strip_days = {}
     for s in store.drill_log(athlete_id, 28)["sessions"]:
         if s["status"] != "counted":
@@ -7057,14 +7058,14 @@ def team_detail(
     fam = funnel_mod.funnel(store.conn, principal.org_id, team_ids=[team_id])
     ids = [a["athlete_id"] for a in fam["athletes"]]
     marks = ",".join("?" * len(ids)) or "NULL"
-    today = guardians_mod._now().date()
+    today = clock.today()
     d7, d30 = (today - timedelta(days=6)).isoformat(), (today - timedelta(days=29)).isoformat()
     act = {}
     for r in store.conn.execute(
-        "SELECT athlete_id, MAX(date(COALESCE(completed_at, submitted_at))) AS last_day, "
-        "  SUM(CASE WHEN date(COALESCE(completed_at, submitted_at)) >= ? THEN 1 ELSE 0 END) AS s7, "
-        "  SUM(CASE WHEN date(COALESCE(completed_at, submitted_at)) >= ? THEN 1 ELSE 0 END) AS s30, "
-        "  SUM(CASE WHEN date(COALESCE(completed_at, submitted_at)) >= ? AND self_reported = 1 THEN 1 ELSE 0 END) AS l30 "
+        "SELECT athlete_id, MAX(local_day(COALESCE(completed_at, submitted_at))) AS last_day, "
+        "  SUM(CASE WHEN local_day(COALESCE(completed_at, submitted_at)) >= ? THEN 1 ELSE 0 END) AS s7, "
+        "  SUM(CASE WHEN local_day(COALESCE(completed_at, submitted_at)) >= ? THEN 1 ELSE 0 END) AS s30, "
+        "  SUM(CASE WHEN local_day(COALESCE(completed_at, submitted_at)) >= ? AND self_reported = 1 THEN 1 ELSE 0 END) AS l30 "
         f"FROM sessions WHERE status = 'counted' AND athlete_id IN ({marks}) GROUP BY athlete_id", (d7, d30, d30, *ids)):
         act[int(r["athlete_id"])] = r
     kid_login = {int(r[0]) for r in store.conn.execute(

@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from .drills.base import Tissue
 
 #: How long a report stays open before it is treated as stale rather than
@@ -338,7 +339,7 @@ class Status:
         return out
 
     def to_dict(self, include_notes: bool = True) -> dict[str, Any]:
-        today = self.today or datetime.now(timezone.utc).date()
+        today = self.today or clock.today()
         return {
             "action": self.action,
             "checked_in_today": self.checked_in_today,
@@ -390,5 +391,5 @@ def drill_availability(
 
 def purge_cutoff(today: date | None = None) -> str:
     """The date before which resolved reports are deleted, as an ISO string."""
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     return (today - timedelta(days=RETENTION_DAYS)).isoformat()

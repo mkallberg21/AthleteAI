@@ -42,6 +42,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from typing import Any
+from . import clock
 
 
 class Tier:
@@ -273,7 +274,7 @@ def for_athlete(
     """
     from datetime import date
 
-    today = today or date.today().isoformat()
+    today = today or clock.today().isoformat()
     if _org_covers(conn, athlete_id):
         return Entitlement(
             athlete_id=athlete_id, source="included", active=True)

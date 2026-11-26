@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from .config import CONFIG
 from .scoring import compute_streak
 
@@ -39,7 +40,7 @@ BASELINE_WEEKS = 4
 
 
 def _today(today: date | None = None) -> date:
-    return today or datetime.now(timezone.utc).date()
+    return today or clock.today()
 
 
 def _streak_days(conn: sqlite3.Connection, athlete_id: int) -> list[date]:
@@ -157,10 +158,10 @@ def child_board(
         age = today.year - int(profile["birth_year"])
 
     rows = conn.execute(
-        "SELECT date(COALESCE(completed_at, submitted_at)) AS day, "
+        "SELECT local_day(COALESCE(completed_at, submitted_at)) AS day, "
         "  reps_total, quality_score "
         "FROM sessions WHERE athlete_id = ? AND status = 'counted' "
-        "AND date(COALESCE(completed_at, submitted_at)) >= ?",
+        "AND local_day(COALESCE(completed_at, submitted_at)) >= ?",
         (athlete_id, base_start),
     ).fetchall()
 
@@ -285,10 +286,10 @@ def household(
     week_start = (today - timedelta(days=WEEK - 1)).isoformat()
     marks = ",".join("?" for _ in children)
     rows = conn.execute(
-        f"SELECT date(COALESCE(completed_at, submitted_at)) AS day, "
+        f"SELECT local_day(COALESCE(completed_at, submitted_at)) AS day, "
         f"  COUNT(DISTINCT athlete_id) AS who "
         f"FROM sessions WHERE athlete_id IN ({marks}) AND status = 'counted' "
-        f"AND date(COALESCE(completed_at, submitted_at)) >= ? GROUP BY day",
+        f"AND local_day(COALESCE(completed_at, submitted_at)) >= ? GROUP BY day",
         (*[c.athlete_id for c in children], week_start),
     ).fetchall()
 

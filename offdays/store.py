@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from .config import CONFIG
 from . import linked as linked_mod
 from . import sports
@@ -346,7 +347,7 @@ class Store:
         """
         if soreness not in wellness.Severity.ORDER:
             raise StoreError(f"unknown soreness value: {soreness}")
-        day = day or _now().date()
+        day = day or clock.today()
         with transaction(self.conn) as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO wellness_checkins(athlete_id, day, soreness, "
@@ -380,7 +381,7 @@ class Store:
         if side not in wellness.SIDES:
             raise StoreError(f"unknown side: {side}")
 
-        day = day or _now().date()
+        day = day or clock.today()
         kept = [f for f in (flags or []) if f in wellness.FLAGS]
         open_row = self.conn.execute(
             "SELECT id, severity, previous_severity, started_on FROM discomfort_reports "
@@ -440,7 +441,7 @@ class Store:
         report still closes -- what changes is that a plan opens behind it, and
         the plan needs an adult.
         """
-        day = day or _now().date()
+        day = day or clock.today()
         status = self.wellness_status(athlete_id, day)
         pair = next(
             ((r, a) for r, a in zip(status.reports, status.assessments) if r.id == report_id),
@@ -473,7 +474,7 @@ class Store:
         self, athlete_id: int, today: date | None = None
     ) -> wellness.Status:
         """Open reports for an athlete, with what to do about each."""
-        today = today or _now().date()
+        today = today or clock.today()
         stale = (today - timedelta(days=wellness.STALE_AFTER_DAYS)).isoformat()
         rows = self.conn.execute(
             "SELECT * FROM discomfort_reports WHERE athlete_id = ? "
@@ -528,7 +529,7 @@ class Store:
             "INSERT INTO return_plan_events(plan_id, kind, detail, actor_id, "
             "actor_name, day, created_at) VALUES (?,?,?,?,?,?,?)",
             (plan_id, kind, detail, actor_id, actor_name,
-             (day or _now().date()).isoformat(), _iso(_now())),
+             (day or clock.today()).isoformat(), _iso(_now())),
         )
 
     def open_return_plan(
@@ -546,7 +547,7 @@ class Store:
         serious, and inventing plans any other way would let one be started
         without a report behind it.
         """
-        day = day or _now().date()
+        day = day or clock.today()
         existing = self.conn.execute(
             "SELECT id FROM return_plans WHERE athlete_id = ? AND area = ? "
             "AND completed_on IS NULL",
@@ -584,7 +585,7 @@ class Store:
         check it, but because typing one makes the step deliberate rather than
         a tap on the way to the pitch.
         """
-        day = day or _now().date()
+        day = day or clock.today()
         row = self.conn.execute(
             "SELECT * FROM return_plans WHERE id = ?", (plan_id,)
         ).fetchone()
@@ -616,7 +617,7 @@ class Store:
     def advance_return_plan(
         self, athlete_id: int, plan_id: int, day: date | None = None
     ) -> dict[str, Any]:
-        day = day or _now().date()
+        day = day or clock.today()
         plan = self._load_plan(plan_id, athlete_id)
         gate = rtp.can_advance(plan, day)
         if not gate["ok"]:
@@ -644,7 +645,7 @@ class Store:
         mistake as charging a streak for reporting soreness: if speaking up
         costs a week, a kid who wants to play on Saturday stops speaking up.
         """
-        day = day or _now().date()
+        day = day or clock.today()
         row = self.conn.execute(
             "SELECT * FROM return_plans WHERE athlete_id = ? AND area = ? "
             "AND completed_on IS NULL AND cleared_on IS NOT NULL",
@@ -709,13 +710,13 @@ class Store:
         )
 
     def return_plan(self, plan_id: int, today: date | None = None) -> dict[str, Any]:
-        return self._load_plan(plan_id).to_dict(today or _now().date())
+        return self._load_plan(plan_id).to_dict(today or clock.today())
 
     def active_return_plans(
         self, athlete_id: int, today: date | None = None
     ) -> list[rtp.Plan]:
         """Live ramps, ignoring any the athlete has clearly walked away from."""
-        today = today or _now().date()
+        today = today or clock.today()
         stale = (today - timedelta(days=rtp.STALE_AFTER_DAYS)).isoformat()
         return [
             self._load_plan(int(row["id"]))
@@ -946,7 +947,7 @@ class Store:
 
     def film_day(self, athlete_id: int, day: date | None = None) -> film.DayState:
         """How much film this athlete has had today, against their allowance."""
-        day = day or _now().date()
+        day = day or clock.today()
         profile = self.conn.execute(
             "SELECT birth_year, birth_year_estimated FROM users WHERE id = ?",
             (athlete_id,),
@@ -977,7 +978,7 @@ class Store:
         list with a disabled flag: a grid of clips an athlete cannot watch is
         an invitation to find them somewhere else.
         """
-        day = day or _now().date()
+        day = day or clock.today()
         state = self.film_day(athlete_id, day)
         profile = self.conn.execute(
             "SELECT birth_year, birth_year_estimated FROM users WHERE id = ?", (athlete_id,)
@@ -1105,7 +1106,7 @@ class Store:
     def start_watch(
         self, athlete_id: int, clip_id: int, day: date | None = None
     ) -> dict[str, Any]:
-        day = day or _now().date()
+        day = day or clock.today()
         clip = self.conn.execute(
             "SELECT * FROM clips WHERE id = ? AND active = 1", (clip_id,)
         ).fetchone()
@@ -1231,7 +1232,7 @@ class Store:
 
         awarded = int(row["xp_awarded"])
         if verdict == film.Verdict.WATCHED and not awarded:
-            awarded = self._award_film_xp(athlete_id, watch_id, now.date())
+            awarded = self._award_film_xp(athlete_id, watch_id, clock.day_of(now))
 
         with transaction(self.conn) as conn:
             conn.execute(
@@ -1246,7 +1247,7 @@ class Store:
         return {
             "watch_id": watch_id, "verdict": verdict, "xp_awarded": awarded,
             **state.to_dict(),
-            "day": self.film_day(athlete_id, now.date()).to_dict(),
+            "day": self.film_day(athlete_id, clock.day_of(now)).to_dict(),
         }
 
     def _award_film_xp(self, athlete_id: int, watch_id: int, day: date) -> int:
@@ -1330,7 +1331,7 @@ class Store:
         the kids who need the most help, which nobody asked for and which
         would be read that way whatever it was labelled.
         """
-        start = (_now().date() - timedelta(days=days - 1)).isoformat()
+        start = (clock.today() - timedelta(days=days - 1)).isoformat()
         clips = rewatch.for_clips(self.conn, athlete_ids, since=start)
         return {
             "days": days,
@@ -1353,7 +1354,7 @@ class Store:
         would read as a list of who is slow. A clip the player's phone could not play is left out, since nothing was watched.
         Whether the question was answered right is not here: that stays reported per clip, never per athlete.
         """
-        start = (_now().date() - timedelta(days=days - 1)).isoformat()
+        start = (clock.today() - timedelta(days=days - 1)).isoformat()
         rows = self.conn.execute(
             "SELECT c.id AS clip_id, c.title, c.credit, w.day, w.looks, w.verdict, w.watched_s, w.id AS wid "
             "FROM clip_watches w JOIN clips c ON c.id = w.clip_id "
@@ -1382,7 +1383,7 @@ class Store:
     def film_history(
         self, athlete_id: int, days: int = 28
     ) -> dict[str, Any]:
-        start = (_now().date() - timedelta(days=days - 1)).isoformat()
+        start = (clock.today() - timedelta(days=days - 1)).isoformat()
         rows = self.conn.execute(
             "SELECT w.day, w.verdict, w.watched_s, c.title FROM clip_watches w "
             "JOIN clips c ON c.id = w.clip_id "
@@ -1400,7 +1401,7 @@ class Store:
         # survives the trip while the training streak does not would be an
         # odd thing to teach them.
         streak = compute_streak(
-            watched_days, _now().date(),
+            watched_days, clock.today(),
             paused=absence.paused_days(self.conn, athlete_id),
         )
         return {
@@ -1440,7 +1441,7 @@ class Store:
         if not athlete_ids:
             return {"days": days, "clips": [], "roster_count": 0,
                     "how_to_read": _COVERAGE_NOTE}
-        start = (_now().date() - timedelta(days=days - 1)).isoformat()
+        start = (clock.today() - timedelta(days=days - 1)).isoformat()
         marks = ",".join("?" for _ in athlete_ids)
 
         clips = self.conn.execute(
@@ -1528,7 +1529,7 @@ class Store:
         """Who is putting the time in, without ranking anyone by minutes."""
         if not athlete_ids:
             return {"athletes": [], "clips_watched": 0, "days": days}
-        start = (_now().date() - timedelta(days=days - 1)).isoformat()
+        start = (clock.today() - timedelta(days=days - 1)).isoformat()
         marks = ",".join("?" for _ in athlete_ids)
         rows = self.conn.execute(
             f"SELECT w.athlete_id, u.display_name, "
@@ -1572,7 +1573,7 @@ class Store:
         if not athlete_ids:
             return {"days": days, "athletes": [], "drills": [], "needs_framing_help": []}
 
-        start = (_now().date() - timedelta(days=days - 1)).isoformat()
+        start = (clock.today() - timedelta(days=days - 1)).isoformat()
         marks = ",".join("?" for _ in athlete_ids)
         ball_keys = [d.key for d in ALL_DRILLS if d.ball is not None]
         if not ball_keys:
@@ -1584,7 +1585,7 @@ class Store:
             f"       s.reps_total, s.reps_left, s.reps_right, s.mean_confidence, "
             f"       s.duration_ms, s.day AS day "
             f"FROM ("
-            f"  SELECT *, date(COALESCE(completed_at, submitted_at)) AS day "
+            f"  SELECT *, local_day(COALESCE(completed_at, submitted_at)) AS day "
             f"  FROM sessions WHERE athlete_id IN ({marks}) "
             f"  AND drill_key IN ({drill_marks}) AND status != 'open'"
             f") s JOIN users u ON u.id = s.athlete_id "
@@ -1998,7 +1999,7 @@ class Store:
         session trained on Sunday in a dead zone and synced on Monday earns
         Sunday's streak, the same rule the rest of scoring follows.
         """
-        today = today or _now().date()
+        today = today or clock.today()
         days = sorted(set(self._streak_days(athlete_id)))
         streak = compute_streak(
             days, today, paused=absence.paused_days(self.conn, athlete_id))
@@ -2318,14 +2319,14 @@ class Store:
         One shape used by both, so a parent is never shown a thinner version
         of their own child's training than the coach sees.
         """
-        start = (_now().date() - timedelta(days=days - 1)).isoformat()
+        start = (clock.today() - timedelta(days=days - 1)).isoformat()
         rows = self.conn.execute(
             "SELECT id, drill_key, status, reps_total, reps_left, reps_right, "
             "  COALESCE(reps_seen, reps_total) AS reps_seen, "
             "  hold_ms, duration_ms, quality_score, xp_awarded, integrity_notes, self_reported, "
-            "  date(COALESCE(completed_at, submitted_at)) AS day "
+            "  local_day(COALESCE(completed_at, submitted_at)) AS day "
             "FROM sessions WHERE athlete_id = ? AND status != 'open' "
-            "AND date(COALESCE(completed_at, submitted_at)) >= ? "
+            "AND local_day(COALESCE(completed_at, submitted_at)) >= ? "
             "ORDER BY id DESC",
             (athlete_id, start),
         ).fetchall()
@@ -2559,8 +2560,8 @@ class Store:
             )
         if minutes <= 0 or minutes > 600:
             raise StoreError("minutes must be between 1 and 600")
-        day = day or _now().date()
-        if day > _now().date():
+        day = day or clock.today()
+        if day > clock.today():
             raise StoreError("cannot log training in the future")
         with transaction(self.conn) as conn:
             conn.execute(
@@ -2600,7 +2601,7 @@ class Store:
         self, athlete_id: int, days: int = 28, activity: str | None = None
     ) -> list[dict[str, Any]]:
         """What the athlete has logged, most recent first."""
-        since = (_now().date() - timedelta(days=days)).isoformat()
+        since = (clock.today() - timedelta(days=days)).isoformat()
         sql = ("SELECT day, activity, minutes, note FROM training_log "
                "WHERE athlete_id = ? AND day >= ?")
         args: list[Any] = [athlete_id, since]
@@ -2650,11 +2651,11 @@ class Store:
         if minutes <= 0 or minutes > 240:
             raise StoreError("minutes must be between 1 and 240")
 
-        day = day or _now().date()
+        day = day or clock.today()
         stamp = f"{day.isoformat()}T12:00:00+00:00"
         already = int(self.conn.execute(
             "SELECT COUNT(*) FROM sessions WHERE athlete_id = ? AND self_reported = 1 "
-            "AND date(completed_at) = ?", (athlete_id, day.isoformat())).fetchone()[0])
+            "AND local_day(completed_at) = ?", (athlete_id, day.isoformat())).fetchone()[0])
         if already >= MAX_LOGGED_PER_DAY:
             raise StoreError(
                 f"that is {MAX_LOGGED_PER_DAY} things logged today already; the rest can wait until tomorrow")
@@ -3153,10 +3154,10 @@ class Store:
         if row["role"] in ("athlete", "coach", "director"):
             # The funnel reads this for athletes, and the director's home reads it for coaches; once a day is
             # enough and keeps the sign-in path from writing on every request.
-            today = _now().strftime("%Y-%m-%d")
+            today = clock.today().isoformat()
             self.conn.execute(
                 "UPDATE users SET last_seen_at = ? WHERE id = ? "
-                "AND (last_seen_at IS NULL OR substr(last_seen_at, 1, 10) < ?)",
+                "AND (last_seen_at IS NULL OR local_day(last_seen_at) < ?)",
                 (_iso(_now()), row["id"], today),
             )
             self.conn.commit()
@@ -3220,7 +3221,7 @@ class Store:
             end = date.fromisoformat(ends)
         except ValueError:
             return False
-        return (today or _now().date()) > end
+        return (today or clock.today()) > end
 
     def _team_scope(self, user_id: int, org_id: int, role: str) -> list[int] | None:
         """Which teams this caller may see, or None for all of them.
@@ -3373,11 +3374,11 @@ class Store:
         """
         now = _now()
         if not completed_at:
-            return now.date().isoformat(), _iso(now)
+            return clock.day_of(now).isoformat(), _iso(now)
 
         parsed = _parse(completed_at)
         if parsed is None:
-            return now.date().isoformat(), _iso(now)
+            return clock.day_of(now).isoformat(), _iso(now)
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
 
@@ -3388,7 +3389,8 @@ class Store:
         earliest = now - timedelta(days=OFFLINE_BACKDATE_LIMIT_DAYS)
         if parsed < earliest:
             parsed = now
-        return parsed.date().isoformat(), _iso(parsed)
+        # The day is the program's calendar day, not the UTC one: 9pm on Tuesday is Tuesday.
+        return clock.day_of(parsed).isoformat(), _iso(parsed)
 
     def submit_session(
         self,
@@ -3799,7 +3801,7 @@ class Store:
 
         drill = get_drill(row["drill_key"])
         athlete_id = row["athlete_id"]
-        day = (_parse(row["submitted_at"]) or _now()).date().isoformat()
+        day = clock.day_of(_parse(row["submitted_at"]) or _now()).isoformat()
 
         from .integrity import IntegrityResult
 
@@ -3908,7 +3910,7 @@ class Store:
         row = self.conn.execute(
             f"SELECT COALESCE(SUM(reps_total),0) AS r FROM sessions "
             f"WHERE athlete_id=? AND status='counted' AND drill_key IN ({marks}) "
-            f"AND date(COALESCE(completed_at, submitted_at)) = ? "
+            f"AND local_day(COALESCE(completed_at, submitted_at)) = ? "
             f"AND id IS NOT ?",
             (athlete_id, *drill_keys, day, exclude_session),
         ).fetchone()
@@ -4027,17 +4029,15 @@ class Store:
             (athlete_id, CONFIG.scoring.balance_threshold),
         ).fetchone()["n"]
 
-        # "Before 8am" is evaluated on the stored UTC timestamp. A real
-        # deployment needs the athlete's local timezone stored on the user row;
-        # this is the known simplification here.
+        # "Before 8am" on the program's clock (offdays/clock.py), not the UTC one.
         early = c.execute(
             "SELECT COUNT(*) AS n FROM sessions WHERE athlete_id=? AND status='counted' "
-            "AND CAST(strftime('%H', submitted_at) AS INTEGER) < 8",
+            "AND local_hour(submitted_at) < 8",
             (athlete_id,),
         ).fetchone()["n"]
 
         streak = compute_streak(
-            self._streak_days(athlete_id), _now().date(),
+            self._streak_days(athlete_id), clock.today(),
             paused=absence.paused_days(self.conn, athlete_id),
         )
 
@@ -4092,7 +4092,7 @@ class Store:
         stats = self.athlete_stats(athlete_id)
         prog = level_progress(stats.total_xp)
         streak = compute_streak(
-            self._streak_days(athlete_id), _now().date(),
+            self._streak_days(athlete_id), clock.today(),
             paused=absence.paused_days(self.conn, athlete_id),
         )
 
@@ -4168,7 +4168,7 @@ class Store:
             # So the home screen can say the streak is safe rather than
             # leaving a child to wonder why it stopped counting.
             "away_note": absence.note(absence.current(self.conn, athlete_id)),
-            "xp_today": self._xp_on_day(athlete_id, _now().date().isoformat()),
+            "xp_today": self._xp_on_day(athlete_id, clock.today().isoformat()),
             "daily_cap": CONFIG.scoring.daily_xp_cap,
             "quality": self.quality_trend(athlete_id),
             "load": self.load_state(athlete_id).to_dict(),
@@ -4199,12 +4199,12 @@ class Store:
 
     def load_history(self, athlete_id: int, days: int = 28) -> list[load_mod.DayLoad]:
         """Daily training load, derived from counted sessions."""
-        cutoff = (_now().date() - timedelta(days=days - 1)).isoformat()
+        cutoff = (clock.today() - timedelta(days=days - 1)).isoformat()
         rows = self.conn.execute(
-            "SELECT date(COALESCE(completed_at, submitted_at)) AS day, drill_key, "
+            "SELECT local_day(COALESCE(completed_at, submitted_at)) AS day, drill_key, "
             "       reps_total, hold_ms "
             "FROM sessions WHERE athlete_id = ? AND status = 'counted' "
-            "AND date(COALESCE(completed_at, submitted_at)) >= ?",
+            "AND local_day(COALESCE(completed_at, submitted_at)) >= ?",
             (athlete_id, cutoff),
         ).fetchall()
 
@@ -4225,7 +4225,7 @@ class Store:
         # same load figure the ratio is computed from -- the whole point is
         # that an endurance athlete's acute:chronic stops being a ratio of
         # their warm-up.
-        since = (_now().date() - timedelta(days=days)).isoformat()
+        since = (clock.today() - timedelta(days=days)).isoformat()
         for row in self.conn.execute(
             "SELECT day, activity, minutes FROM training_log "
             "WHERE athlete_id = ? AND day >= ? ORDER BY day",
@@ -4256,7 +4256,7 @@ class Store:
         history = injury_history.for_athlete(self.conn, athlete_id)
         return load_mod.analyze(
             self.load_history(athlete_id, CONFIG.load.chronic_days),
-            today=_now().date(),
+            today=clock.today(),
             age=age,
             tightened=history.tightening(),
             history_note=history.note(),
@@ -4269,7 +4269,7 @@ class Store:
         is just a button that keeps a streak alive without training, which
         would make the streak meaningless.
         """
-        day = day or _now().date()
+        day = day or clock.today()
         state = self.load_state(athlete_id)
         cfg = CONFIG.load
 
@@ -4736,11 +4736,11 @@ class Store:
             profile = self.athlete_profile(athlete_id)
             state = self.load_state(athlete_id)
 
-            week_start = (_now().date() - timedelta(days=6)).isoformat()
+            week_start = (clock.today() - timedelta(days=6)).isoformat()
             week = self.conn.execute(
                 "SELECT COUNT(*) AS sessions, COALESCE(SUM(reps_total),0) AS reps "
                 "FROM sessions WHERE athlete_id = ? AND status = 'counted' "
-                "AND date(COALESCE(completed_at, submitted_at)) >= ?",
+                "AND local_day(COALESCE(completed_at, submitted_at)) >= ?",
                 (athlete_id, week_start),
             ).fetchone()
             week_xp = self.conn.execute(

@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from . import positions
 from . import season
 from . import sports
@@ -217,13 +218,13 @@ class WeekOfTraining:
 def week_of_training(
     conn: sqlite3.Connection, athlete_id: int, today: date | None = None
 ) -> WeekOfTraining:
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     start = (today - timedelta(days=6)).isoformat()
 
     rows = conn.execute(
-        "SELECT duration_ms, date(COALESCE(completed_at, submitted_at)) AS day "
+        "SELECT duration_ms, local_day(COALESCE(completed_at, submitted_at)) AS day "
         "FROM sessions WHERE athlete_id = ? AND status = 'counted' "
-        "AND date(COALESCE(completed_at, submitted_at)) BETWEEN ? AND ?",
+        "AND local_day(COALESCE(completed_at, submitted_at)) BETWEEN ? AND ?",
         (athlete_id, start, today.isoformat()),
     ).fetchall()
 
@@ -559,7 +560,7 @@ def compare_to_peers(
     only** -- never volume, because "you are behind on reps" is precisely the
     wrong thing to tell someone who has already done a full week for their age.
     """
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     start = (today - timedelta(days=27)).isoformat()
     # Accepts a pre-built pool so a caller that already needed to know the
     # pool (to report it) does not resolve every athlete in the band twice
@@ -581,19 +582,19 @@ def compare_to_peers(
         f"SELECT athlete_id, AVG(quality_score) AS value FROM sessions "
         f"WHERE athlete_id IN ({placeholders}) AND status = 'counted' "
         f"AND quality_score IS NOT NULL "
-        f"AND date(COALESCE(completed_at, submitted_at)) >= ? GROUP BY athlete_id"
+        f"AND local_day(COALESCE(completed_at, submitted_at)) >= ? GROUP BY athlete_id"
     )
     offhand = gather(
         f"SELECT athlete_id, "
         f"  CASE WHEN SUM(reps_left + reps_right) > 0 "
         f"    THEN SUM(reps_left) * 1.0 / SUM(reps_left + reps_right) ELSE 0 END AS value "
         f"FROM sessions WHERE athlete_id IN ({placeholders}) AND status = 'counted' "
-        f"AND date(COALESCE(completed_at, submitted_at)) >= ? GROUP BY athlete_id"
+        f"AND local_day(COALESCE(completed_at, submitted_at)) >= ? GROUP BY athlete_id"
     )
     consistency = gather(
-        f"SELECT athlete_id, COUNT(DISTINCT date(COALESCE(completed_at, submitted_at))) AS value "
+        f"SELECT athlete_id, COUNT(DISTINCT local_day(COALESCE(completed_at, submitted_at))) AS value "
         f"FROM sessions WHERE athlete_id IN ({placeholders}) AND status = 'counted' "
-        f"AND date(COALESCE(completed_at, submitted_at)) >= ? GROUP BY athlete_id"
+        f"AND local_day(COALESCE(completed_at, submitted_at)) >= ? GROUP BY athlete_id"
     )
 
     out: list[PeerComparison] = []
@@ -698,7 +699,7 @@ def training_mix(
     capping, so the copy trades one drill against another and the tests
     assert that no suggestion contains the word "add" or "more".
     """
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     start = (today - timedelta(days=days - 1)).isoformat()
     position = position or positions.GENERIC
     target = positions.emphasis_for(position)
@@ -706,7 +707,7 @@ def training_mix(
     rows = conn.execute(
         "SELECT drill_key, SUM(duration_ms) / 60000.0 AS minutes, COUNT(*) AS n "
         "FROM sessions WHERE athlete_id = ? AND status = 'counted' "
-        "AND date(COALESCE(completed_at, submitted_at)) >= ? GROUP BY drill_key",
+        "AND local_day(COALESCE(completed_at, submitted_at)) >= ? GROUP BY drill_key",
         (athlete_id, start),
     ).fetchall()
 
@@ -913,7 +914,7 @@ def report(
     if row is None:
         return {}
 
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     age = None
     if row["birth_year"]:
         age = today.year - int(row["birth_year"])
@@ -1035,7 +1036,7 @@ def program_summary(
     cosmetic: it drops that athlete out of every position comparison and out
     of their own drill-mix guidance, so a coach needs to see the typo.
     """
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     phase = phase or season.DEFAULT
     by_position: dict[str, int] = {}
     raw_positions: list[str] = []

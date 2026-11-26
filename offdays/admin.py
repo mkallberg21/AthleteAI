@@ -37,6 +37,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from . import clock
 from . import billing as billing_mod
 from . import funnel as funnel_mod
 
@@ -339,7 +340,7 @@ def raise_catch_up(conn: sqlite3.Connection, gw: Any, org_id: int, email: str | 
     ids = _uninvoiced_athletes(conn, org_id)
     if not ids:
         raise HTTPException(status_code=400, detail="nobody has been added since the last invoice")
-    days_left = (ends - max(date.today(), starts)).days + 1
+    days_left = (ends - max(clock.today(), starts)).days + 1
     if days_left <= 0:
         raise HTTPException(status_code=400, detail="the season is over; nothing to charge for")
     rate = billing_mod.get_plan("club_roster").per_athlete_day_cents

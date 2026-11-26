@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from . import curriculum, film
 from .db import transaction
 
@@ -348,7 +349,7 @@ def summary(conn: sqlite3.Connection, org_id: int, athlete_ids: list[int]) -> di
         })
     watching = 0
     if athlete_ids:
-        since = (datetime.now(timezone.utc).date() - timedelta(days=27)).isoformat()
+        since = (clock.today() - timedelta(days=27)).isoformat()
         marks = ",".join("?" * len(athlete_ids))
         watching = int(conn.execute(
             f"SELECT COUNT(DISTINCT w.athlete_id) FROM clip_watches w JOIN clips c ON c.id = w.clip_id "

@@ -22,7 +22,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from offdays import absence
+from offdays import absence, clock
 from offdays.absence import AbsenceError
 from offdays.db import connect
 from offdays.scoring import compute_streak
@@ -277,7 +277,7 @@ def wired(client):
 
 
 def body(athlete_id, days=5, **kwargs):
-    today = date.today()
+    today = clock.today()
     out = {
         "athlete_id": athlete_id,
         "starts_on": today.isoformat(),

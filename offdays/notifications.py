@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from . import wellness
 from .config import CONFIG
 from .scoring import compute_streak
@@ -86,7 +87,7 @@ def enqueue(
     rule and an intention: a new kind of message added next year inherits it
     without anyone remembering to.
     """
-    key = dedupe_key or f"{kind}:{_now().date().isoformat()}"
+    key = dedupe_key or f"{kind}:{clock.today().isoformat()}"
     about = about_athlete_id
     if about is None:
         row = conn.execute(
@@ -327,7 +328,7 @@ def send_coach_digests(
     from . import digest as digest_mod
     from . import mailer
 
-    today = today or _now().date()
+    today = today or clock.today()
     start, _ = digest_mod.last_complete_week(today)
     week = start.isoformat()
 
@@ -439,7 +440,7 @@ def generate_streak_warnings(conn: sqlite3.Connection, today: date | None = None
     Only fires for streaks worth protecting -- warning someone about a one-day
     streak is noise, and noise is how notification permission gets revoked.
     """
-    today = today or _now().date()
+    today = today or clock.today()
     made = 0
     athletes = conn.execute(
         "SELECT id, display_name FROM users WHERE role = 'athlete' AND active = 1"
@@ -479,7 +480,7 @@ def generate_assignment_reminders(conn: sqlite3.Connection, today: date | None =
     """Remind athletes about assignments coming due that they have not finished."""
     from . import assignments as assignments_mod
 
-    today = today or _now().date()
+    today = today or clock.today()
     made = 0
     athletes = conn.execute(
         "SELECT id FROM users WHERE role = 'athlete' AND active = 1"
@@ -562,7 +563,7 @@ def generate_assignment_stalls(
     """
     from . import assignments as assignments_mod
 
-    today = today or _now().date()
+    today = today or clock.today()
     made = 0
 
     for row in conn.execute(
@@ -725,7 +726,7 @@ def broadcast(
 
 def notify_inactive(conn: sqlite3.Connection, quiet_days: int = 7, today: date | None = None) -> int:
     """Nudge athletes who have gone quiet, once per stretch of silence."""
-    today = today or _now().date()
+    today = today or clock.today()
     cutoff = _iso(_now() - timedelta(days=quiet_days))
     made = 0
     rows = conn.execute(
@@ -773,7 +774,7 @@ def generate_rest_nudges(conn: sqlite3.Connection, today: date | None = None) ->
     """
     from .store import Store
 
-    today = today or _now().date()
+    today = today or clock.today()
     store = Store(conn)
     made = 0
     for row in conn.execute(
@@ -811,7 +812,7 @@ def generate_guardian_digests(
     """
     from .store import Store
 
-    today = today or _now().date()
+    today = today or clock.today()
     year, week, _ = today.isocalendar()
     store = Store(conn)
     made = 0

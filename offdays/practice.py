@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from . import clock
 from . import assignments as assignments_mod
 from . import load as load_mod
 from . import rtp as rtp_mod
@@ -266,7 +267,7 @@ def brief(
     """
     from .leaderboard import coach_roster
 
-    today = today or date.today()
+    today = today or clock.today()
     athletes = coach_roster(store.conn, org_id, team_id, "week", scope=scope)
     briefing = Briefing(team_id=team_id, roster=len(athletes))
     if team_id is not None:

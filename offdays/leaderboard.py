@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal
 
+from . import clock
 from .config import CONFIG
 from .scoring import compute_streak, level_for_xp
 
@@ -38,7 +39,7 @@ _NOT_LOGGED = "NOT EXISTS (SELECT 1 FROM sessions ls WHERE ls.id = x.session_id 
 
 
 def window_start(window: Window, today: date | None = None) -> str:
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     days = WINDOW_DAYS.get(window)
     if days is None:
         return "0001-01-01"
@@ -150,7 +151,7 @@ def _build_leaderboard_query(
             "COALESCE((SELECT SUM(s.reps_total) FROM sessions s "
             "  WHERE s.athlete_id = u.id AND s.status = 'counted' "
             "  AND s.self_reported = 0 "
-            "  AND date(s.submitted_at) >= ?), 0) AS value"
+            "  AND local_day(s.submitted_at) >= ?), 0) AS value"
         )
         value_params = [start]
 
@@ -159,7 +160,7 @@ def _build_leaderboard_query(
             "COALESCE((SELECT SUM(CASE WHEN u.dominant_hand = 'left' "
             "    THEN s.reps_right ELSE s.reps_left END) "
             "  FROM sessions s WHERE s.athlete_id = u.id AND s.status = 'counted' "
-            "  AND date(s.submitted_at) >= ?), 0) AS value"
+            "  AND local_day(s.submitted_at) >= ?), 0) AS value"
         )
         value_params = [start]
 
@@ -168,7 +169,7 @@ def _build_leaderboard_query(
             "COALESCE((SELECT CAST(ROUND(AVG(s.quality_score)) AS INTEGER) "
             "  FROM sessions s WHERE s.athlete_id = u.id AND s.status = 'counted' "
             "  AND s.quality_score IS NOT NULL "
-            "  AND date(COALESCE(s.completed_at, s.submitted_at)) >= ? "
+            "  AND local_day(COALESCE(s.completed_at, s.submitted_at)) >= ? "
             "  HAVING COUNT(*) >= ?), 0) AS value"
         )
         value_params = [start, QUALITY_MIN_SESSIONS]
@@ -261,7 +262,7 @@ def _fetch_leader_rows(
                 (athlete_id, CONFIG.scoring.streak_min_xp),
             ).fetchall()
             days = [date.fromisoformat(r[0]) for r in day_rows]
-            streak = compute_streak(days, datetime.now(timezone.utc).date())
+            streak = compute_streak(days, clock.today())
             value = streak.current
             detail = "at risk today" if streak.at_risk else ""
 
@@ -436,7 +437,7 @@ def team_ranking(
         # reached, or it was a quick extra set) is still the athlete training today; reading only the XP ledger made a player who
         # trained today show "yesterday".
         "  (SELECT MAX(d) FROM (SELECT x.day AS d FROM xp_ledger x WHERE x.athlete_id = u.id AND x.amount > 0 "
-        "     UNION ALL SELECT date(COALESCE(cs.completed_at, cs.submitted_at)) FROM sessions cs "
+        "     UNION ALL SELECT local_day(COALESCE(cs.completed_at, cs.submitted_at)) FROM sessions cs "
         "     WHERE cs.athlete_id = u.id AND cs.status = 'counted')) AS last_active "
         "FROM users u "
         "WHERE u.org_id = ? AND u.role = 'athlete' AND u.active = 1 " + scope +
@@ -526,21 +527,21 @@ def coach_roster(
                          WHERE x.athlete_id = u.id AND {_NOT_LOGGED}), 0) AS total_xp,
                (SELECT COUNT(*) FROM sessions s
                 WHERE s.athlete_id = u.id AND s.status = 'counted'
-                AND date(s.submitted_at) >= ?) AS window_sessions,
+                AND local_day(s.submitted_at) >= ?) AS window_sessions,
                (SELECT MAX(s.submitted_at) FROM sessions s
                 WHERE s.athlete_id = u.id AND s.status = 'counted') AS last_session,
                COALESCE((SELECT SUM(s.reps_left) FROM sessions s
                          WHERE s.athlete_id = u.id AND s.status='counted'
-                         AND date(s.submitted_at) >= ?), 0) AS left_reps,
+                         AND local_day(s.submitted_at) >= ?), 0) AS left_reps,
                COALESCE((SELECT SUM(s.reps_right) FROM sessions s
                          WHERE s.athlete_id = u.id AND s.status='counted'
-                         AND date(s.submitted_at) >= ?), 0) AS right_reps,
+                         AND local_day(s.submitted_at) >= ?), 0) AS right_reps,
                (SELECT COUNT(*) FROM sessions s
                 WHERE s.athlete_id = u.id AND s.status = 'review') AS pending_review,
                (SELECT CAST(ROUND(AVG(s.quality_score)) AS INTEGER) FROM sessions s
                 WHERE s.athlete_id = u.id AND s.status = 'counted'
                 AND s.quality_score IS NOT NULL
-                AND date(COALESCE(s.completed_at, s.submitted_at)) >= ?) AS quality
+                AND local_day(COALESCE(s.completed_at, s.submitted_at)) >= ?) AS quality
         FROM users u {join}
         LEFT JOIN teams t ON t.id = tm.team_id
         WHERE u.org_id = ? AND u.role = 'athlete' AND u.active = 1
@@ -554,14 +555,14 @@ def coach_roster(
         (start, start, start, start, start, *scope_params, org_id, *staff_scope_params),
     ).fetchall()
 
-    today = datetime.now(timezone.utc).date()
+    today = clock.today()
     out = []
     for r in rows:
         last = r["last_session"]
         days_since = None
         if last:
             try:
-                days_since = (today - datetime.fromisoformat(last).date()).days
+                days_since = (today - clock.day_of(datetime.fromisoformat(last))).days
             except ValueError:
                 days_since = None
 

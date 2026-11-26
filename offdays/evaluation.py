@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import clock
 from . import absence as absence_mod
 from . import csv_safe
 from . import wellness as wellness_mod
@@ -205,9 +206,9 @@ def _row_for(
     trained = {
         date.fromisoformat(r["day"])
         for r in conn.execute(
-            "SELECT DISTINCT date(submitted_at) AS day FROM sessions "
+            "SELECT DISTINCT local_day(submitted_at) AS day FROM sessions "
             "WHERE athlete_id = ? AND status = 'counted' "
-            "AND date(submitted_at) BETWEEN ? AND ?",
+            "AND local_day(submitted_at) BETWEEN ? AND ?",
             (athlete_id, start.isoformat(), end.isoformat()),
         )
     }
@@ -230,7 +231,7 @@ def _row_for(
         for r in conn.execute(
             "SELECT quality_score FROM sessions WHERE athlete_id = ? "
             "AND status = 'counted' AND quality_score IS NOT NULL "
-            "AND date(submitted_at) BETWEEN ? AND ? ORDER BY submitted_at",
+            "AND local_day(submitted_at) BETWEEN ? AND ? ORDER BY submitted_at",
             (athlete_id, start.isoformat(), end.isoformat()),
         )
     ]
@@ -312,7 +313,7 @@ def build(
     once typed as a list of team ids while every caller passed the tuple, so
     "All teams" -- the page's default -- failed with a 500 for everyone.
     """
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     start = today - timedelta(weeks=weeks) + timedelta(days=1)
 
     sql = (

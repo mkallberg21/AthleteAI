@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any
 
+from . import clock
 from .drills import DRILLS_BY_KEY
 
 
@@ -98,11 +99,11 @@ class Assignment:
         }
 
     def days_remaining(self, today: date | None = None) -> int:
-        today = today or datetime.now(timezone.utc).date()
+        today = today or clock.today()
         return (date.fromisoformat(self.due_on) - today).days
 
     def is_open(self, today: date | None = None) -> bool:
-        today = today or datetime.now(timezone.utc).date()
+        today = today or clock.today()
         return (
             self.active
             and date.fromisoformat(self.starts_on) <= today <= date.fromisoformat(self.due_on)
@@ -294,7 +295,7 @@ def progress_for_athlete(
         WHERE athlete_id = ?
           AND drill_key = ?
           AND status = 'counted'
-          AND date(COALESCE(completed_at, submitted_at)) BETWEEN ? AND ?
+          AND local_day(COALESCE(completed_at, submitted_at)) BETWEEN ? AND ?
         """,
         (athlete_id, assignment.drill_key, assignment.starts_on, assignment.due_on),
     ).fetchone()
@@ -351,7 +352,7 @@ def for_athlete(
     This drives the athlete's home screen, so it leads with what was asked of
     them rather than a drill picker.
     """
-    today = today or datetime.now(timezone.utc).date()
+    today = today or clock.today()
     user = conn.execute(
         "SELECT dominant_hand FROM users WHERE id = ?", (athlete_id,)
     ).fetchone()

@@ -22,6 +22,7 @@ import pytest
 
 import offdays.api as api_module
 from offdays import admin as admin_mod
+from offdays import clock
 from tests.test_api import client, program  # noqa: F401  (fixtures)
 
 KEY = "k" * 32
@@ -69,7 +70,7 @@ def admin(client, monkeypatch):
 
 
 def _season(program, start=None, end=None):
-    start = start or (date.today() - timedelta(days=10))
+    start = start or (clock.today() - timedelta(days=10))
     end = end or (start + timedelta(days=99))
     conn = api_module._store.conn
     conn.execute("UPDATE organizations SET season_starts_on = ?, season_ends_on = ? WHERE id = ?",
@@ -127,7 +128,7 @@ class TestOnlyTheOperatorGetsIn:
 class TestWhatEveryProgramOwes:
     def test_the_amount_is_athletes_times_days_times_the_rate(self, client, admin, program):
         _kids(client, program, 4)
-        start, end = _season(program, start=date.today() - timedelta(days=1))
+        start, end = _season(program, start=clock.today() - timedelta(days=1))
         row = _row(client, admin, program)
         days = (end - start).days + 1
         assert row["athletes"] >= 4
@@ -290,7 +291,7 @@ class TestRaisingAnInvoice:
 class TestCatchUpInvoices:
     def _first(self, client, admin, program):
         _kids(client, program, 3)
-        _season(program, start=date.today() - timedelta(days=10), end=date.today() + timedelta(days=89))
+        _season(program, start=clock.today() - timedelta(days=10), end=clock.today() + timedelta(days=89))
         client.post(f"/api/admin/programs/{_org(program)}/invoice", headers=admin["h"],
                     json={"email": "treasurer@club.example"})
 
@@ -307,7 +308,7 @@ class TestCatchUpInvoices:
         res = client.post(f"/api/admin/programs/{_org(program)}/catch-up", headers=admin["h"], json={})
         assert res.status_code == 201, res.text
         inv = admin["fake"].invoices[-1]
-        days_left = ((date.today() + timedelta(days=89)) - date.today()).days + 1
+        days_left = ((clock.today() + timedelta(days=89)) - clock.today()).days + 1
         assert inv["lines"][0]["quantity"] == 1 * days_left
         assert inv["total"] == days_left * 50
 

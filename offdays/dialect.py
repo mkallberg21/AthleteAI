@@ -91,7 +91,7 @@ CONSTRUCTS: tuple[Construct, ...] = (
     ),
     Construct(
         "date_functions",
-        r"\b(?:date|datetime|julianday|strftime)\s*\(",
+        r"\b(?:date|datetime|julianday|strftime|local_day|local_hour)\s*\(",
         "SQLite date functions",
         "Postgres has different names and semantics. Needs judgement: these "
         "sit inside comparisons where a timezone assumption changes results.",
