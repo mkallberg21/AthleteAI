@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noarchive">
-<title>0FFDAYS · Operator</title>
+<title>0FFDAYS · Master admin</title>
 <link rel="stylesheet" href="styles.css?v=42">
 <style>
   .big-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 4px}
@@ -34,15 +34,15 @@
 </head>
 <body>
 <div class="topbar">
-  <div id="masthead"><b style="font-family:var(--font-display,inherit);font-size:1.3rem">0FFDAYS <span class="muted" style="font-weight:400">Operator</span></b></div>
-  <button class="secondary inline hidden" id="signout" type="button">Lock</button>
+  <div id="masthead"><b style="font-family:var(--font-display,inherit);font-size:1.3rem">0FFDAYS <span class="muted" style="font-weight:400">Master admin</span></b></div>
+  <span><span class="small muted" id="who" style="margin-right:10px"></span><button class="secondary inline hidden" id="signout" type="button">Lock</button></span>
 </div>
 
 <div class="wrap">
   <!-- The door. The key stays in this tab's memory only: never in the URL, never in storage. -->
   <div class="card" id="door" style="max-width:420px;margin:40px auto">
-    <h2>Operator</h2>
-    <p class="small muted">Enter the operator key. It is kept only while this tab is open.</p>
+    <h2>Master admin</h2>
+    <p class="small muted">For the people who run 0FFDAYS. Enter your own master admin key. It is kept only while this tab is open.</p>
     <label for="key">Key</label>
     <input id="key" type="password" autocomplete="current-password" autofocus>
     <div class="actions"><button id="enter" type="button">Open</button></div>
@@ -70,8 +70,15 @@
         <h2 style="margin:0">Programs</h2>
         <div class="tabs" id="filter"></div>
       </div>
+      <p class="small muted" style="margin:6px 0 0">Every program on the platform. <b>Look at this program</b> opens its dashboard in a new tab, as its director sees it. You can look at everything and change nothing, and each time is written in the list below.</p>
       <div id="programs" style="margin-top:6px"></div>
       <div id="err" class="err hidden"></div>
+    </div>
+
+    <div class="card card--wide">
+      <h2>Who opened what</h2>
+      <p class="small muted" style="margin:0 0 8px">Every time a master admin opened a program, newest first. "Refused" is something pressed while looking that would have changed the program; it did not go through.</p>
+      <div id="log"></div>
     </div>
   </div>
 </div>
@@ -94,7 +101,7 @@ async function call(path, opts = {}) {
   try { body = await res.json(); } catch { /* not json */ }
   if (!res.ok) {
     const d = body && body.detail;
-    const e = new Error(typeof d === 'string' ? d : res.status === 404 ? 'The operator dashboard is not switched on on this server.' : `Error ${res.status}`);
+    const e = new Error(typeof d === 'string' ? d : res.status === 404 ? 'The master admin page is not switched on on this server yet.' : `Error ${res.status}`);
     e.status = res.status;
     throw e;
   }
@@ -134,6 +141,36 @@ function render() {
   const rows = DATA.programs.filter(inFilter);
   $('programs').innerHTML = rows.length ? rows.map(programHtml).join('') : '<p class="muted">Nothing here.</p>';
   $('programs').querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', () => act(b)));
+  $('programs').querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openProgram(b)));
+}
+
+// Open one program's dashboard in a new tab, to look. The tab is opened first (a browser only allows that straight
+// from the click) and pointed at the dashboard once the server has handed over the pass. The pass travels after the
+// # so it is never sent to a server or kept in a log, and the dashboard takes it out of the address bar at once.
+async function openProgram(btn) {
+  const org = btn.dataset.open, msg = $(`msg-${org}`);
+  msg.style.color = ''; msg.textContent = '';
+  const tab = window.open('about:blank', '_blank');
+  try {
+    const pass = await call(`/api/admin/programs/${org}/open`, { method: 'POST' });
+    const url = `/app/coach.html#master=${pass.token}`;
+    if (tab) tab.location.replace(url); else window.location.href = url;
+    msg.textContent = `Opened ${pass.program} to look. The view lasts ${pass.hours} hours, in that tab only.`;
+    loadLog();
+  } catch (e) {
+    if (tab) tab.close();
+    msg.style.color = 'var(--danger)'; msg.textContent = e.message;
+  }
+}
+
+async function loadLog() {
+  try {
+    const rows = (await call('/api/admin/log')).log;
+    $('log').innerHTML = rows.length ? rows.map((r) => `<div class="prog small" style="padding:8px 0">
+        <b>${esc(r.admin_name)}</b> ${r.action === 'refused' ? 'was refused a change in' : 'opened'} <b>${esc(r.org_name)}</b>
+        <span class="muted">${esc(new Date(r.at).toLocaleString())}${r.detail ? ' \u00b7 ' + esc(r.detail) : ''}</span></div>`).join('')
+      : '<p class="muted">Nobody has opened a program yet.</p>';
+  } catch (e) { $('log').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
 function funnelBar(f) {
@@ -168,7 +205,7 @@ function programHtml(p) {
       <span><span class="pill ${cls}">${esc(label)}</span> <span class="money">${p.status === 'paid' ? usd(p.paid_cents) : usd(p.amount_cents || p.invoiced_cents)}</span></span></div>
     <div class="small muted">${esc(p.director)}${p.director_email ? ' \u00b7 ' + esc(p.director_email) : ''} \u00b7 ${p.athletes} athletes \u00b7 ${season}</div>
     ${funnelBar(p.families)}
-    ${actions ? `<div class="actions">${actions}</div>` : ''}
+    <div class="actions"><button type="button" class="secondary inline" style="width:auto" data-open="${p.org_id}">Look at this program</button>${actions}</div>
     <div class="small" id="msg-${p.org_id}" style="margin-top:6px"></div>
   </div>`;
 }
@@ -243,6 +280,8 @@ async function load(quiet) {
   try {
     DATA = await call('/api/admin/overview');
     loadWall();
+    loadLog();
+    call('/api/admin/me').then((m) => { $('who').textContent = m.name; }).catch(() => {});
     $('door').classList.add('hidden'); $('app').classList.remove('hidden'); $('signout').classList.remove('hidden');
     render();
   } catch (e) {
@@ -265,7 +304,7 @@ async function enter() {
 }
 $('enter').addEventListener('click', enter);
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
-$('signout').addEventListener('click', () => { KEY = ''; DATA = null; $('app').classList.add('hidden'); $('door').classList.remove('hidden'); $('signout').classList.add('hidden'); });
+$('signout').addEventListener('click', () => { KEY = ''; DATA = null; $('who').textContent = ''; $('app').classList.add('hidden'); $('door').classList.remove('hidden'); $('signout').classList.add('hidden'); });
 </script>
 </body>
 </html>

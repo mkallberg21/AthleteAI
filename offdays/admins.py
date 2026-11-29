@@ -1,11 +1,11 @@
-"""Administrators: other people who can run a program next to its owner, and handing the program over.
+"""Admins: other people who can run a program next to its owner, and handing the program over.
 
-An administrator is a director (the same role, so everything a director can do, they can do: upload rosters, add teams
+An admin is a director (the same role, so everything a director can do, they can do: upload rosters, add teams
 and coaches, send parent invites, see how every athlete is doing). What makes one person the program's *owner* is
 `organizations.owner_user_id`, and only the owner can:
 
-* add or remove an administrator,
-* hand the program to another administrator (and, if they wish, leave the program at the same moment),
+* add or remove an admin,
+* hand the program to another admin (and, if they wish, leave the program at the same moment),
 * change the billing plan.
 
 If `owner_user_id` was never set (every program before this existed), the owner is the program's earliest active
@@ -90,20 +90,20 @@ def _app_link() -> str:
 # ---------------------------------------------------------------------------
 
 WHAT_AN_ADMIN_CAN_DO = ("upload rosters, add teams and coaches, send parent invites, and see how every athlete is doing. "
-                        "Only the owner can add or remove administrators, hand the program over, or change the plan")
+                        "Only the owner can add or remove admins, hand the program over, or change the plan")
 
 
 def compose_welcome(*, name: str, org_name: str, owner_name: str, link: str, promoted: bool) -> tuple[str, str, str]:
-    subject = f"{org_name}: you are now an administrator on 0FFDAYS"
+    subject = f"{org_name}: you are now an admin on 0FFDAYS"
     first = (name.split() or ["there"])[0]
-    lead = (f"{owner_name} made you an administrator of {org_name} on 0FFDAYS. You were a coach there; now you also run "
-            f"the program." if promoted else f"{owner_name} made you an administrator of {org_name} on 0FFDAYS.")
+    lead = (f"{owner_name} made you an admin of {org_name} on 0FFDAYS. You were a coach there; now you also run "
+            f"the program." if promoted else f"{owner_name} made you an admin of {org_name} on 0FFDAYS.")
     how = ("Sign in the way you always do, with your email and password or your link." if promoted
            else "Keep this message: the link is your sign-in.")
-    text = (f"Hi {first},\n\n{lead}\n\nAn administrator can {WHAT_AN_ADMIN_CAN_DO}.\n\n"
+    text = (f"Hi {first},\n\n{lead}\n\nAn admin can {WHAT_AN_ADMIN_CAN_DO}.\n\n"
             f"Sign in here, on any phone, tablet or computer:\n{link}\n\n{how}")
     html = (f"<p>Hi {escape(first)},</p><p>{escape(lead)}</p>"
-            f"<p>An administrator can {escape(WHAT_AN_ADMIN_CAN_DO)}.</p>"
+            f"<p>An admin can {escape(WHAT_AN_ADMIN_CAN_DO)}.</p>"
             f'<p><a href="{escape(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;'
             f'text-decoration:none;border-radius:6px">Open 0FFDAYS</a></p>{mailer.link_fallback_html(link)}'
             f'<p style="color:#555">{escape(how)}</p>')
@@ -114,11 +114,11 @@ def compose_new_owner(*, name: str, org_name: str, old_owner: str, old_stays: bo
     first = (name.split() or ["there"])[0]
     link = _app_link()
     subject = f"{org_name}: you now own the program on 0FFDAYS"
-    tail = (f"{old_owner} is still an administrator." if old_stays else f"{old_owner} no longer has access.")
+    tail = (f"{old_owner} is still an admin." if old_stays else f"{old_owner} no longer has access.")
     text = (f"Hi {first},\n\n{old_owner} handed ownership of {org_name} on 0FFDAYS to you. You can now add and remove "
-            f"administrators, hand the program on, and change the plan. {tail}\n\nSign in here:\n{link}")
+            f"admins, hand the program on, and change the plan. {tail}\n\nSign in here:\n{link}")
     html = (f"<p>Hi {escape(first)},</p><p>{escape(old_owner)} handed ownership of <b>{escape(org_name)}</b> on 0FFDAYS to "
-            f"you. You can now add and remove administrators, hand the program on, and change the plan. {escape(tail)}</p>"
+            f"you. You can now add and remove admins, hand the program on, and change the plan. {escape(tail)}</p>"
             f'<p><a href="{escape(link)}" style="display:inline-block;padding:12px 20px;background:#111;color:#fff;'
             f'text-decoration:none;border-radius:6px">Open 0FFDAYS</a></p>{mailer.link_fallback_html(link)}')
     return subject, html, text
@@ -127,7 +127,7 @@ def compose_new_owner(*, name: str, org_name: str, old_owner: str, old_stays: bo
 def compose_old_owner(*, name: str, org_name: str, new_owner: str, stays: bool) -> tuple[str, str, str]:
     first = (name.split() or ["there"])[0]
     subject = f"{org_name}: you handed the program to {new_owner} on 0FFDAYS"
-    tail = ("You are still an administrator, so you can keep working as before." if stays
+    tail = ("You are still an admin, so you can keep working as before." if stays
             else "Your access has ended. If that was a mistake, ask them to add you back.")
     text = f"Hi {first},\n\nYou handed ownership of {org_name} on 0FFDAYS to {new_owner}. {tail}"
     html = (f"<p>Hi {escape(first)},</p><p>You handed ownership of <b>{escape(org_name)}</b> on 0FFDAYS to "
@@ -159,14 +159,14 @@ def add_admin(store, org_id: int, by_id: int, *, display_name: str, email: str,
     email = (email or "").strip()
     name = " ".join((display_name or "").split())
     if not name:
-        raise AdminError("Give the administrator's name.")
+        raise AdminError("Give the admin's name.")
     if not mailer.looks_like_email(email):
-        raise AdminError("An administrator needs an email address, so they can sign in and get back in.")
+        raise AdminError("An admin needs an email address, so they can sign in and get back in.")
     if len(_directors(conn, org_id)) >= MAX_ADMINS:
-        raise AdminError(f"A program can have up to {MAX_ADMINS} administrators, you included. Remove one first.", 409)
+        raise AdminError(f"A program can have up to {MAX_ADMINS} admins, you included. Remove one first.", 409)
     for d in _directors(conn, org_id):
         if (d["email"] or "").strip().lower() == email.lower():
-            raise AdminError(f"{d['display_name']} is already an administrator.", 409)
+            raise AdminError(f"{d['display_name']} is already an admin.", 409)
 
     owner_name = conn.execute("SELECT display_name FROM users WHERE id = ?", (by_id,)).fetchone()["display_name"]
     org_name = _org_name(conn, org_id)
@@ -207,12 +207,12 @@ def _end_access(conn: sqlite3.Connection, org_id: int, user_id: int) -> None:
 
 def remove_admin(conn: sqlite3.Connection, org_id: int, by_id: int, user_id: int) -> dict[str, Any]:
     if user_id == by_id:
-        raise AdminError("You cannot remove yourself. Hand the program to another administrator and leave instead.")
+        raise AdminError("You cannot remove yourself. Hand the program to another admin and leave instead.")
     if user_id == owner_id(conn, org_id):
-        raise AdminError("The owner cannot be removed. Hand the program to another administrator first.")
+        raise AdminError("The owner cannot be removed. Hand the program to another admin first.")
     row = next((d for d in _directors(conn, org_id) if int(d["id"]) == int(user_id)), None)
     if row is None:
-        raise AdminError("No such administrator in this program.", 404)
+        raise AdminError("No such admin in this program.", 404)
     _end_access(conn, org_id, user_id)
     return {"removed": True, "user_id": user_id, "display_name": row["display_name"]}
 
@@ -226,7 +226,7 @@ def hand_over(conn: sqlite3.Connection, org_id: int, by_id: int, new_owner_id: i
         raise AdminError("You already own this program.")
     new = next((d for d in _directors(conn, org_id) if int(d["id"]) == int(new_owner_id)), None)
     if new is None:
-        raise AdminError("Choose one of the program's administrators. Add the person as an administrator first.", 404)
+        raise AdminError("Choose one of the program's admins. Add the person as an admin first.", 404)
     old = conn.execute("SELECT display_name, email FROM users WHERE id = ?", (by_id,)).fetchone()
     with transaction(conn) as c:
         c.execute("UPDATE organizations SET owner_user_id = ? WHERE id = ?", (new_owner_id, org_id))

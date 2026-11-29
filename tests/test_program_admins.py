@@ -1,4 +1,4 @@
-"""A director can hand director access to someone else: administrators who run the program next to its owner."""
+"""A director can hand director access to someone else: admins who run the program next to its owner."""
 from __future__ import annotations
 
 import re
@@ -92,7 +92,7 @@ class TestOwner:
         assert admins.owner_id(db(), c["org"]) == c["owner_id"]
 
 
-class TestAddingAnAdministrator:
+class TestAddingAnAdmin:
     def test_they_get_a_sign_in_email_with_a_hyperlink_and_the_link_works(self, client, rec):
         c = club(client)
         r = add(client, c)
@@ -100,13 +100,13 @@ class TestAddingAnAdministrator:
         out = r.json()
         assert out["emailed"] is True and out["promoted"] is False
         mail = [m for m in rec.sent if m["to"] == "dana@example.com"][0]
-        assert "Matt Kallberg made you an administrator of Nashville Dogs" in mail["text"]
+        assert "Matt Kallberg made you an admin of Nashville Dogs" in mail["text"]
         link = re.search(r'<a href="(https://app\.0ffdays\.com/app/index\.html\?code=[^"]+)"', mail["html"]).group(1)
         assert link == out["link"] and out["link"] in mail["text"]
         me = client.get("/api/me", headers=bearer(out["code"]))
         assert me.status_code == 200 and me.json()["role"] == "director"
 
-    def test_an_administrator_can_do_a_directors_work_like_uploading_a_roster(self, client):
+    def test_an_admin_can_do_a_directors_work_like_uploading_a_roster(self, client):
         c = club(client)
         h, _ = admin_headers(client, c)
         team = client.post("/api/teams", json={"name": "2031 Red"}, headers=h)
@@ -126,7 +126,7 @@ class TestAddingAnAdministrator:
         c = club(client, release=False)
         out = add(client, c).json()
         assert out["emailed"] is False and rec.sent == []
-        assert out["link"].startswith("https://app.0ffdays.com/app/index.html?code=") and "administrator" in out["text"]
+        assert out["link"].startswith("https://app.0ffdays.com/app/index.html?code=") and "admin" in out["text"]
 
     def test_an_email_is_required(self, client):
         c = club(client)
@@ -136,7 +136,7 @@ class TestAddingAnAdministrator:
         c = club(client)
         add(client, c)
         r = add(client, c, name="Other Dana", email="DANA@example.com")
-        assert r.status_code == 409 and "already an administrator" in r.json()["detail"]
+        assert r.status_code == 409 and "already an admin" in r.json()["detail"]
 
     def test_there_is_a_limit(self, client):
         c = club(client)
@@ -165,8 +165,8 @@ class TestAddingAnAdministrator:
         assert r.status_code == 201 and r.json()["promoted"] is False
 
 
-class TestOnlyTheOwnerManagesAdministrators:
-    def test_an_administrator_cannot_add_remove_hand_over_or_change_the_plan(self, client):
+class TestOnlyTheOwnerManagesAdmins:
+    def test_an_admin_cannot_add_remove_hand_over_or_change_the_plan(self, client):
         c = club(client)
         h, made = admin_headers(client, c)
         assert add(client, c, name="Third", email="t@example.com", who=h).status_code == 403
@@ -209,7 +209,7 @@ class TestRemoving:
             admins.remove_admin(db(), c["org"], made["user_id"], c["owner_id"])
         assert admins.owner_id(db(), c["org"]) == c["owner_id"]
 
-    def test_someone_who_is_not_an_administrator_here_is_not_found(self, client):
+    def test_someone_who_is_not_an_admin_here_is_not_found(self, client):
         c = club(client)
         coach = api_module._store.create_user(c["org"], "coach", "Sam")
         assert client.post(f"/api/coach/admins/{coach['id']}/remove", headers=c["owner"]).status_code == 404
@@ -217,7 +217,7 @@ class TestRemoving:
         assert client.post(f"/api/coach/admins/{other['owner_id']}/remove", headers=c["owner"]).status_code == 404
         assert client.get("/api/coach/admins", headers=other["owner"]).status_code == 200
 
-    def test_a_removed_administrator_can_be_added_again(self, client):
+    def test_a_removed_admin_can_be_added_again(self, client):
         c = club(client)
         _, made = admin_headers(client, c)
         client.post(f"/api/coach/admins/{made['user_id']}/remove", headers=c["owner"])
@@ -229,12 +229,12 @@ class TestHandingOver:
         body.setdefault("confirm_name", "Nashville Dogs")
         return client.post(f"/api/coach/admins/{to}/make-owner", headers=c["owner"], json=body)
 
-    def test_the_new_owner_takes_over_and_the_old_owner_stays_an_administrator(self, client, rec):
+    def test_the_new_owner_takes_over_and_the_old_owner_stays_an_admin(self, client, rec):
         c = club(client)
         h, made = admin_headers(client, c)
         r = self.go(client, c, made["user_id"])
         assert r.status_code == 200 and r.json()["owner_name"] == "Dana Park" and r.json()["you_left"] is False
-        # Dana now manages administrators; Matt no longer does, but still runs the program.
+        # Dana now manages admins; Matt no longer does, but still runs the program.
         assert add(client, c, name="Third", email="t@example.com", who=h).status_code == 201
         assert add(client, c, name="Fourth", email="f@example.com").status_code == 403
         assert client.get("/api/coach/admins", headers=c["owner"]).json()["you_are_owner"] is False
@@ -258,7 +258,7 @@ class TestHandingOver:
         assert client.get("/api/coach/admins", headers=c["owner"]).json()["you_are_owner"] is True
         assert self.go(client, c, made["user_id"], confirm_name="  nashville   dogs ").status_code == 200
 
-    def test_it_can_only_go_to_an_administrator_of_this_program(self, client):
+    def test_it_can_only_go_to_an_admin_of_this_program(self, client):
         c = club(client)
         coach = api_module._store.create_user(c["org"], "coach", "Sam")
         assert self.go(client, c, coach["id"]).status_code == 404

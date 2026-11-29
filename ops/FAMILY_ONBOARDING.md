@@ -590,21 +590,21 @@ privacy, and the questions parents ask. Nothing in it is about money.
 - **Mail transports.** `send` takes an optional `attachments` list of (filename, type, bytes). A transport that does not
   accept it is called the old way and the message goes without the PDF.
 
-## Administrators: handing director access to someone else
+## Admins: handing director access to someone else
 
 A director can give another person the same access they have, so someone else can upload rosters, add teams and coaches,
-send parent invites and watch every athlete. An administrator is a director (same role, so every director screen and
+send parent invites and watch every athlete. An admin is a director (same role, so every director screen and
 route works for them); what is special is the **owner**.
 
-- **Owner only:** add or remove an administrator, hand the program to another administrator, and change the billing plan.
+- **Owner only:** add or remove an admin, hand the program to another admin, and change the billing plan.
   The owner is `organizations.owner_user_id`; when that was never set (every program before this), it is the earliest
   active director, which is whoever started the program. Nobody has to migrate anything.
-- **Adding one:** Settings, "Administrators". Name and email (an email is required, so they can get back in). They are
+- **Adding one:** Settings, "Admins". Name and email (an email is required, so they can get back in). They are
   emailed a sign-in link, hyperlinked, and the link is also shown to the owner while email is on hold. Someone already a
-  coach here with the same email is promoted rather than duplicated. Up to five administrators, the owner included.
+  coach here with the same email is promoted rather than duplicated. Up to five admins, the owner included.
 - **Removing one:** their access ends at once on every device (`memberships.active = 0`, sessions and links ended).
-- **Handing over:** the owner picks an administrator and types the program's name. The new owner takes over; the old owner
-  stays an administrator, or ticks "I am leaving the program" and loses access in the same step. Both are emailed. There
+- **Handing over:** the owner picks an admin and types the program's name. The new owner takes over; the old owner
+  stays an admin, or ticks "I am leaving the program" and loses access in the same step. Both are emailed. There
   is never a moment without an owner.
 - **Whose name goes on messages:** a message "from the program" with no coach of its own names the owner, not whoever
   happens to have the lowest id.
@@ -733,3 +733,37 @@ Tell the coach: post it only where the team's parents are, not on a public page.
 
 Code: `offdays/team_link.py`, routes `/api/join/{code}` and `/api/coach/team-link`, `tests/test_team_link.py`,
 `scripts/ui/walk-team-link.mjs`.
+
+## Who can see what: coach, admin, director, master admin
+
+| Role | Sees | Changes |
+| --- | --- | --- |
+| **Coach** | The teams they are assigned to | Their own teams' training, messages, film |
+| **Admin** | The whole program | Everything a director can: rosters, teams, coaches, parent invites, the team link, settings |
+| **Director** (the program's owner) | The whole program | All of that, and only the director can add or remove admins, hand the program to an admin, or change the plan |
+| **Master admin** (0FFDAYS itself) | Every program on the platform | Nothing inside a program. Invoices and the website wall on the master page |
+
+**Admin** is the name for anyone the director has given their access to (Settings, "Admins"). In the database an admin
+is a director (`role = 'director'`); the *owner* is `organizations.owner_user_id`, and the masthead and `/api/me`
+(`title`) call the owner "Director" and the others "Admin". Up to five, the owner included.
+
+**Master admin** is for the people who run 0FFDAYS. It is not a role in any program (`offdays/master.py`).
+
+- **Making one** is done on the server, never from a web page, and the key is shown once:
+  `podman exec -it offdays_app_1 python scripts/master_admin.py add "Full Name"`. `list` shows who has one and when it
+  was last used; `revoke <number>` ends it at once, along with anything that person has open. A lost key cannot be
+  recovered: revoke it and make another. Only a hash is stored.
+- **Signing in:** `/app/admin.html`, with that key. The page does not exist (404) until there is at least one master
+  admin or the operator key (`OFFDAYS_ADMIN_KEY_SHA256`) is set. Wrong keys are cut off for fifteen minutes.
+- **Looking at a program:** "Look at this program" opens its dashboard in a new tab, as its director sees it, behind a
+  yellow banner. The pass lasts four hours, lives in that tab only, and does not touch a sign-in the browser already
+  has. **Nothing can be changed from that view**: every request that is not a read is refused, and the refusal is
+  logged. (One POST that only reads, the invite preview, is let through; see `master.READS_BY_POST` and read a route
+  before adding it there.)
+- **Every opening is written down** (`master_log`: who, which program, when) and shown on the master page under "Who
+  opened what". The privacy page says that the people who run 0FFDAYS can look, and that it is recorded.
+- A master admin who needs something changed in a program asks its director or an admin. Giving 0FFDAYS the power to
+  change a program from this view is a decision, not an oversight.
+
+Code: `offdays/master.py`, `offdays/admin.py` (`enter`), `scripts/master_admin.py`, `tests/test_master_admin.py`,
+`scripts/ui/walk-master-admin.mjs`.

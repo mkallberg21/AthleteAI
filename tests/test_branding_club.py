@@ -263,7 +263,7 @@ class TestTheHeaderSaysWhoYouActuallyAre:
     def test_the_label_is_not_hardcoded(self):
         html = (self.STATIC / "coach.html").read_text()
         assert 'renderBranding("masthead", "Coach")' not in html
-        assert "setRole(me.role)" in html
+        assert "setRole(me.master_admin ? 'Master admin view' : (me.title || me.role))" in html
 
     def test_both_roles_have_a_label(self):
         html = (self.STATIC / "coach.html").read_text()
@@ -276,7 +276,7 @@ class TestTheHeaderSaysWhoYouActuallyAre:
         html = (self.STATIC / "coach.html").read_text()
         assert "await brandingReady;" in html
         i = html.index("const brandingReady")
-        j = html.index("setRole(me.role)")
+        j = html.index("setRole(me.master_admin ? 'Master admin view' : (me.title || me.role))")
         assert i < j, "the role is written before the branding is started"
 
     def test_a_page_whose_label_is_the_page_keeps_it(self):

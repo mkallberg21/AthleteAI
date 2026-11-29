@@ -59,6 +59,11 @@
 </style>
 </head>
 <body>
+<!-- Shown only while a 0FFDAYS master admin is looking at this program (offdays/master.py). -->
+<div id="master-banner" class="hidden" role="status" style="position:sticky;top:0;z-index:50;display:none;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 14px;background:#ffb800;color:#111;font-weight:600;font-size:.9rem">
+  <span id="master-banner-text"></span>
+  <button type="button" id="master-leave" style="background:#111;color:#fff;border:0;border-radius:6px;padding:6px 12px;font-weight:600;cursor:pointer;width:auto">Leave</button>
+</div>
 <div class="topbar">
   <div id="masthead"></div>
   <div class="topbar-right">
@@ -500,14 +505,14 @@
   </div>
 
   <div class="card card--wide hidden" id="admins-card">
-    <h2>Administrators</h2>
+    <h2>Admins</h2>
     <p class="small muted" id="admins-blurb"></p>
     <div id="admins-list"></div>
     <div id="admins-add" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
       <b>Give someone director access</b>
       <p class="small muted" style="margin:4px 0 8px">
         They can upload rosters, add teams and coaches, send parent invites and see every athlete. We email them a sign-in link.
-        If they are already a coach here, they keep their login and gain an administrator's access.
+        If they are already a coach here, they keep their login and gain an admin's access.
       </p>
       <div class="inline-form">
         <div style="flex:1 1 160px">
@@ -518,7 +523,7 @@
           <label for="admin-email">Email</label>
           <input id="admin-email" type="email" placeholder="dana@example.com" autocomplete="off">
         </div>
-        <button class="secondary inline" id="admin-add">Make administrator</button>
+        <button class="secondary inline" id="admin-add">Make admin</button>
       </div>
       <div id="admin-out" class="small hidden" style="margin-top:8px"></div>
       <div id="admin-err" class="err hidden"></div>
@@ -1554,19 +1559,19 @@ function syncCoachFields() {
   document.querySelectorAll('.new-coach-field').forEach((el) => el.classList.toggle('hidden', picked));
 }
 
-// Administrators: other people with a director's access. Only the owner adds, removes or hands the program over.
+// Admins: other people with a director's access. Only the owner adds, removes or hands the program over.
 async function loadAdmins(isDirector) {
   $('admins-card').classList.toggle('hidden', !isDirector);
   if (!isDirector) return;
   let d;
   try { d = await api('/api/coach/admins'); } catch { $('admins-card').classList.add('hidden'); return; }
   $('admins-blurb').innerHTML = d.you_are_owner
-    ? 'An administrator has your access: rosters, teams, coaches, parent invites and every athlete. Only you, as the owner, can add or remove administrators, hand the program over, or change the plan.'
-    : `An administrator has a director's access. Only ${esc(d.owner_name)}, who owns the program, can add or remove administrators, hand the program over, or change the plan.`;
+    ? 'An admin has your access: rosters, teams, coaches, parent invites and every athlete. Only you, as the owner, can add or remove admins, hand the program over, or change the plan.'
+    : `An admin has a director's access. Only ${esc(d.owner_name)}, who owns the program, can add or remove admins, hand the program over, or change the plan.`;
   $('admins-add').classList.toggle('hidden', !d.you_are_owner || d.room === 0);
   $('admins-list').innerHTML = d.admins.map((a) => `<div class="staff-row" data-admin-row="${a.id}">
       <span><b>${esc(a.display_name)}</b>
-        <span class="pill ${a.is_owner ? 'ok' : 'warn'}">${a.is_owner ? 'owner' : 'administrator'}</span>
+        <span class="pill ${a.is_owner ? 'ok' : 'warn'}">${a.is_owner ? 'owner' : 'admin'}</span>
         ${a.is_you ? '<span class="pill">you</span>' : ''}
         ${a.email ? `<br><span class="small muted">${esc(a.email)}</span>` : ''}
       </span>
@@ -1578,7 +1583,7 @@ async function loadAdmins(isDirector) {
     </div>`).join('');
 
   $('admins-list').querySelectorAll('[data-admin-remove]').forEach((btn) => btn.addEventListener('click', async () => {
-    if (!window.confirm(`Remove ${btn.dataset.name} as an administrator?\n\nTheir access ends at once, on every device.`)) return;
+    if (!window.confirm(`Remove ${btn.dataset.name} as an admin?\n\nTheir access ends at once, on every device.`)) return;
     btn.disabled = true;
     try { await api(`/api/coach/admins/${btn.dataset.adminRemove}/remove`, { method: 'POST' }); await Promise.all([loadAdmins(true), loadStaff(true)]); }
     catch (e) { window.alert(e.message || 'Could not remove.'); btn.disabled = false; }
@@ -1588,7 +1593,7 @@ async function loadAdmins(isDirector) {
     const id = btn.dataset.adminOwner, name = btn.dataset.name;
     const box = $('admins-list').querySelector(`[data-admin-box="${id}"]`);
     box.classList.remove('hidden');
-    box.innerHTML = `<b>Hand ${esc(d.org_name)} to ${esc(name)}?</b><br>${esc(name)} becomes the owner. Only the owner can add or remove administrators, hand the program on, or change the plan. We email you both.`
+    box.innerHTML = `<b>Hand ${esc(d.org_name)} to ${esc(name)}?</b><br>${esc(name)} becomes the owner. Only the owner can add or remove admins, hand the program on, or change the plan. We email you both.`
       + `<div style="margin:8px 0"><label class="small">Type the program's name to confirm<br><input data-ho-name placeholder="${esc(d.org_name)}" autocomplete="off" style="max-width:320px"></label></div>`
       + `<label class="small" style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><input type="checkbox" data-ho-leave> I am leaving the program: end my own access too</label>`
       + `<button type="button" class="tiny" data-ho-go>Hand over</button> <button type="button" class="tiny" data-ho-cancel>Cancel</button>`
@@ -1618,9 +1623,9 @@ $('admin-add').addEventListener('click', async () => {
     $('admin-name').value = ''; $('admin-email').value = '';
     out.classList.remove('hidden');
     if (res.emailed) {
-      out.innerHTML = `${res.promoted ? `${esc(res.display_name)} was already a coach here, so they keep their login and now have an administrator's access.` : `${esc(res.display_name)} is now an administrator.`} We emailed ${esc(res.email)}.`;
+      out.innerHTML = `${res.promoted ? `${esc(res.display_name)} was already a coach here, so they keep their login and now have an admin's access.` : `${esc(res.display_name)} is now an admin.`} We emailed ${esc(res.email)}.`;
     } else {
-      out.innerHTML = `${esc(res.display_name)} is now an administrator. ${res.smtp_configured ? 'The email could not be sent.' : 'Email is on hold, so nothing was sent.'} Send them this link yourself:<br><code style="word-break:break-all">${esc(res.link)}</code> <button type="button" class="tiny" data-copy-admin>Copy message</button>`;
+      out.innerHTML = `${esc(res.display_name)} is now an admin. ${res.smtp_configured ? 'The email could not be sent.' : 'Email is on hold, so nothing was sent.'} Send them this link yourself:<br><code style="word-break:break-all">${esc(res.link)}</code> <button type="button" class="tiny" data-copy-admin>Copy message</button>`;
       out.querySelector('[data-copy-admin]').addEventListener('click', async (ev) => {
         try { await navigator.clipboard.writeText(res.text); ev.target.textContent = 'Copied'; } catch { ev.target.textContent = 'Copy failed'; }
       });
@@ -6253,7 +6258,16 @@ $('signout').addEventListener('click', logout);
     if (me.side && me.side.strong) ROSTER_STRONG = me.side.strong;
     $('whoami').textContent = me.display_name;
     await brandingReady;
-    setRole(me.role);
+    setRole(me.master_admin ? 'Master admin view' : (me.title || me.role));
+    if (me.master_admin) {
+      // Not the director: someone at 0FFDAYS looking. Say so for as long as it lasts.
+      $('master-banner-text').textContent = `Master admin view. ${me.master_admin.name} is looking at ${me.master_admin.program}: nothing you press here changes anything.`;
+      $('master-banner').classList.remove('hidden');
+      $('master-banner').style.display = 'flex';
+      $('master-leave').addEventListener('click', logout);
+      $('signout').textContent = 'Leave';
+      $('whoami').textContent = `${me.master_admin.name} (master admin)`;
+    }
 
     const orgs = await api('/api/orgs/mine');
     CURRENT_ORG = orgs.active_org_id;

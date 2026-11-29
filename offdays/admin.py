@@ -40,6 +40,7 @@ from pydantic import BaseModel, Field
 from . import clock
 from . import billing as billing_mod
 from . import funnel as funnel_mod
+from . import master as master_mod
 
 #: Failed attempts at the operator key, per source address.
 _FAILS: dict[str, list[float]] = {}
@@ -86,6 +87,32 @@ def operator(request: Request) -> str:
         raise HTTPException(status_code=401, detail="not the operator key")
     _FAILS.pop(host, None)
     return host
+
+
+def enter(request: Request, conn: sqlite3.Connection) -> dict[str, Any]:
+    """Who is at the door: the operator key from the environment, or a named master admin's own key.
+
+    404 when neither exists, so the page is not there at all on a server nobody has set up.
+    """
+    wanted = _key_hash()
+    if not wanted and not master_mod.any_active(conn):
+        raise HTTPException(status_code=404)
+    host = request.client.host if request.client else "?"
+    if _locked(host):
+        raise HTTPException(status_code=429, detail="too many wrong keys; wait and try again",
+                            headers={"Retry-After": str(_WINDOW_SECONDS)})
+    auth = request.headers.get("authorization", "")
+    given = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    found = None
+    if given and wanted and hmac.compare_digest(hashlib.sha256(given.encode()).hexdigest(), wanted):
+        found = {"id": None, "name": master_mod.OPERATOR}
+    elif given:
+        found = master_mod.who(conn, given)
+    if found is None:
+        _FAILS.setdefault(host, []).append(time.time())
+        raise HTTPException(status_code=401, detail="not the operator key")
+    _FAILS.pop(host, None)
+    return found
 
 
 # ------------------------------------------------------------------- Stripe
@@ -425,17 +452,38 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
     def conn_of(store=Depends(get_store)) -> sqlite3.Connection:
         return store.conn
 
+    def operator(request: Request, store=Depends(get_store)) -> dict[str, Any]:  # noqa: F811 - the door for every route below
+        return enter(request, store.conn)
+
+    @router.get("/api/admin/me")
+    def admin_me(who: dict = Depends(operator)) -> dict[str, Any]:
+        return {"name": who["name"]}
+
+    @router.post("/api/admin/programs/{org_id}/open", status_code=201)
+    def admin_open_program(org_id: int, who: dict = Depends(operator),
+                           conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """A pass to look at one program as its director sees it. Reading only, a few hours, written to the log."""
+        try:
+            return master_mod.open_program(conn, who, org_id)
+        except master_mod.MasterError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @router.get("/api/admin/log")
+    def admin_log(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """Who opened which program, newest first."""
+        return {"log": master_mod.log(conn)}
+
     @router.get("/api/admin/overview")
-    def admin_overview(_: str = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+    def admin_overview(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         return overview(conn)
 
     @router.get("/api/admin/showcase")
-    def admin_showcase(_: str = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:
+    def admin_showcase(_: dict = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:
         """Badges waiting for a look before they go on the website, and the ones live."""
         return store.showcase_review()
 
     @router.post("/api/admin/showcase/{org_id}/approve")
-    def admin_showcase_approve(org_id: int, _: str = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:
+    def admin_showcase_approve(org_id: int, _: dict = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:
         try:
             store.approve_showcase(org_id)
         except Exception as exc:  # StoreError: unknown program
@@ -443,7 +491,7 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         return store.showcase_status(org_id)
 
     @router.post("/api/admin/showcase/{org_id}/hide")
-    def admin_showcase_hide(org_id: int, _: str = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:
+    def admin_showcase_hide(org_id: int, _: dict = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:
         try:
             store.hide_showcase(org_id)
         except Exception as exc:
@@ -451,7 +499,7 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         return store.showcase_status(org_id)
 
     @router.get("/api/admin/programs/{org_id}")
-    def admin_program(org_id: int, _: str = Depends(operator),
+    def admin_program(org_id: int, _: dict = Depends(operator),
                       conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         org = conn.execute("SELECT id, name FROM organizations WHERE id = ?", (org_id,)).fetchone()
         if org is None:
@@ -462,19 +510,19 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         return {"program": _program_row(conn, org), "invoices": invoices}
 
     @router.post("/api/admin/programs/{org_id}/invoice", status_code=201)
-    def admin_invoice(org_id: int, body: InvoiceRequest, _: str = Depends(operator),
+    def admin_invoice(org_id: int, body: InvoiceRequest, _: dict = Depends(operator),
                       conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         if "@" not in body.email:
             raise HTTPException(status_code=422, detail="that does not look like an email address")
         return raise_season_invoice(conn, gateway(), org_id, body.email.strip(), body.days_until_due)
 
     @router.post("/api/admin/programs/{org_id}/catch-up", status_code=201)
-    def admin_catch_up(org_id: int, body: CatchUpRequest, _: str = Depends(operator),
+    def admin_catch_up(org_id: int, body: CatchUpRequest, _: dict = Depends(operator),
                        conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         return raise_catch_up(conn, gateway(), org_id, body.email, body.days_until_due)
 
     @router.post("/api/admin/invoices/{invoice_id}/send")
-    def admin_send(invoice_id: int, _: str = Depends(operator),
+    def admin_send(invoice_id: int, _: dict = Depends(operator),
                    conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         inv = _invoice(conn, invoice_id)
         if inv["status"] not in ("draft", "sent", "overdue"):
@@ -488,7 +536,7 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
                 "hosted_invoice_url": _invoice(conn, invoice_id)["hosted_url"]}
 
     @router.post("/api/admin/invoices/{invoice_id}/mark-paid")
-    def admin_mark_paid(invoice_id: int, body: PaidRequest, _: str = Depends(operator),
+    def admin_mark_paid(invoice_id: int, body: PaidRequest, _: dict = Depends(operator),
                         conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         inv = _invoice(conn, invoice_id)
         if inv["status"] in ("void", "paid"):
@@ -498,7 +546,7 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         return {"invoice_id": invoice_id, "status": "paid"}
 
     @router.post("/api/admin/invoices/{invoice_id}/void")
-    def admin_void(invoice_id: int, _: str = Depends(operator),
+    def admin_void(invoice_id: int, _: dict = Depends(operator),
                    conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         inv = _invoice(conn, invoice_id)
         if inv["status"] == "paid":

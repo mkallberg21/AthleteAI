@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 41
+SCHEMA_VERSION = 42
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1325,6 +1325,38 @@ CREATE TABLE IF NOT EXISTS parent_links (
     used_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_parent_links_guardian ON parent_links(guardian_id, created_at);
+-- Master admins: the people who run 0FFDAYS and can look at every program (offdays/master.py). Not users: they
+-- belong to no program. Only a hash of each key and of each pass is kept.
+CREATE TABLE IF NOT EXISTS master_admins (
+    id           INTEGER PRIMARY KEY,
+    name         TEXT NOT NULL,
+    key_hash     TEXT NOT NULL UNIQUE,
+    created_at   TEXT NOT NULL,
+    revoked_at   TEXT,
+    last_used_at TEXT
+);
+-- A short-lived pass to look at one program. admin_id is NULL for the operator key from the environment.
+CREATE TABLE IF NOT EXISTS master_passes (
+    id          INTEGER PRIMARY KEY,
+    token_hash  TEXT NOT NULL UNIQUE,
+    admin_id    INTEGER REFERENCES master_admins(id) ON DELETE CASCADE,
+    admin_name  TEXT NOT NULL,
+    org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL
+);
+-- Every time a master admin opened a program, and anything they tried to change while looking (refused).
+-- Names are copied in so the record outlives the program and the admin.
+CREATE TABLE IF NOT EXISTS master_log (
+    id          INTEGER PRIMARY KEY,
+    admin_id    INTEGER,
+    admin_name  TEXT NOT NULL,
+    org_id      INTEGER,
+    org_name    TEXT NOT NULL DEFAULT '',
+    action      TEXT NOT NULL,
+    detail      TEXT NOT NULL DEFAULT '',
+    at          TEXT NOT NULL
+);
 -- One athlete in several programs: each program keeps its own athlete record; a parent links the
 -- records, and a counted session is then counted in each (see offdays/linked.py).
 CREATE TABLE IF NOT EXISTS athlete_links (

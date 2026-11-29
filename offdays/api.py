@@ -36,6 +36,7 @@ from . import assignments as assignments_mod
 from . import sender_email as sender_email_mod
 from . import access_requests as access_mod
 from . import team_link as team_link_mod
+from . import master as master_mod
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -280,6 +281,16 @@ def _principal(
         throttle.check(store.conn, attempt)
     except throttle.Throttled as exc:
         raise _throttled(exc) from None
+    looking = master_mod.passholder(store.conn, token)
+    if looking is not None:
+        # A 0FFDAYS master admin looking at a program. They see what its director sees and change nothing.
+        if not master_mod.only_reads(request.method, request.url.path):
+            master_mod.refused(store.conn, looking, request.method, request.url.path)
+            raise HTTPException(status_code=403, detail=master_mod.LOOK_ONLY)
+        seen = master_mod.principal(store, looking)
+        if seen is None:
+            raise HTTPException(status_code=403, detail="That program can no longer be opened.")
+        return seen
     try:
         principal = store.authenticate(token, org_id=x_org_id)
     except StoreError as exc:
@@ -1408,13 +1419,24 @@ def me(
             # Empty unless a parent has linked this athlete in more than one program.
             "counts_for": [p["org_name"] for p in linked_mod.programs(store.conn, principal.id)],
         }
-    return {
+    out = {
         "role": principal.role,
         "athlete_id": principal.id,
         "display_name": principal.display_name,
         "org_id": principal.org_id,
         "side": _side_words(store, principal.org_id),
     }
+    if principal.role == "director":
+        # Two names for the one role: the program's owner is its director, anyone else with the same access is
+        # an admin. The difference is only who manages the admins, hands the program on and changes the plan.
+        out["title"] = "director" if admins_mod.is_owner(store.conn, principal.org_id, principal.id) else "admin"
+    elif principal.role == "coach":
+        out["title"] = "coach"
+    if principal.master_admin:
+        org = store.conn.execute("SELECT name FROM organizations WHERE id = ?", (principal.org_id,)).fetchone()
+        out["master_admin"] = {"name": principal.master_admin, "program": org["name"] if org else "",
+                               "note": master_mod.LOOK_ONLY}
+    return out
 
 
 
@@ -2894,7 +2916,7 @@ class HandOverRequest(BaseModel):
 
 def _need_director(principal: Principal) -> None:
     if not principal.is_director:
-        raise HTTPException(status_code=403, detail="only a director can see the administrators")
+        raise HTTPException(status_code=403, detail="only a director can see the admins")
 
 
 def _need_owner(principal: Principal, store: Store) -> None:
@@ -2913,7 +2935,7 @@ def _admin_call(fn, *args, **kwargs) -> dict[str, Any]:
 
 @app.get("/api/coach/admins")
 def get_admins(principal: Principal = Depends(_staff), store: Store = Depends(get_store)) -> dict[str, Any]:
-    """The program's administrators and who owns it. Any director may look."""
+    """The program's admins and who owns it. Any director may look."""
     _need_director(principal)
     return admins_mod.list_admins(store.conn, principal.org_id, principal.id)
 
@@ -2925,7 +2947,7 @@ def add_admin(
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
-    """Make someone an administrator: a director's access (rosters, teams, coaches, invites). Owner only.
+    """Make someone an admin: a director's access (rosters, teams, coaches, invites). Owner only.
 
     They are emailed their sign-in; the link is also returned so the owner can pass it on while email is on hold.
     A coach with the same email is promoted rather than duplicated.
@@ -2940,7 +2962,7 @@ def add_admin(
 
 @app.post("/api/coach/admins/{user_id}/remove")
 def remove_admin(user_id: int, principal: Principal = Depends(_staff), store: Store = Depends(get_store)) -> dict[str, Any]:
-    """End an administrator's access at once, on every device. Owner only; never the owner."""
+    """End an admin's access at once, on every device. Owner only; never the owner."""
     _need_owner(principal, store)
     return _admin_call(admins_mod.remove_admin, store.conn, principal.org_id, principal.id, user_id)
 
@@ -2953,9 +2975,9 @@ def hand_over_program(
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
-    """Hand the program to another administrator. Owner only, with the program's name typed to confirm.
+    """Hand the program to another admin. Owner only, with the program's name typed to confirm.
 
-    Both people are emailed. With `step_down` the caller's own access ends as well; otherwise they stay an administrator.
+    Both people are emailed. With `step_down` the caller's own access ends as well; otherwise they stay an admin.
     """
     _need_owner(principal, store)
     queued: list[int] = []
@@ -3227,7 +3249,7 @@ def unsuppress_address(
     """Put a corrected address back into circulation.
 
     Refuses a spam complaint: someone who reported the mail did not ask to be
-    put back on the list, and an administrator should not be able to override
+    put back on the list, and an admin should not be able to override
     that on their behalf.
     """
     if not principal.is_director:

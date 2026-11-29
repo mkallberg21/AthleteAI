@@ -194,6 +194,9 @@ class Principal:
     memberships: list[Membership] = field(default_factory=list)
     # Teams this caller may see. None means every team in the program.
     team_ids: list[int] | None = None
+    # Set when this is not the director at all but a 0FFDAYS master admin looking at the program through the
+    # director's eyes (offdays/master.py). Reading only; the name is who is looking.
+    master_admin: str = ""
 
     @property
     def is_staff(self) -> bool:

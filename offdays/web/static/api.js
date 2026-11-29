@@ -3,13 +3,36 @@
 const TOKEN_KEY = 'offdays.token';
 const ORG_KEY = 'offdays.org';
 
+// A 0FFDAYS master admin looking at a program arrives with a pass in the address (#master=...). It is kept for
+// this tab only (sessionStorage), taken out of the address bar at once, and never touches the sign-in this
+// browser may already hold: closing the tab, or Leave, and the person's own sign-in is exactly as it was.
+const MASTER_KEY = 'offdays.master';
+try {
+  const m = window.location.hash.match(/^#master=([A-Za-z0-9_-]{30,})$/);
+  if (m) {
+    sessionStorage.setItem(MASTER_KEY, m[1]);
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+} catch { /* private mode: the pass is simply not kept */ }
+export function masterPass() {
+  try { return sessionStorage.getItem(MASTER_KEY); } catch { return null; }
+}
+
 export function getToken() {
+  const pass = masterPass();
+  if (pass) return pass;
   try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
 }
 export function setToken(t) {
+  if (masterPass()) {
+    // While looking, the only thing that can end is the look.
+    if (!t) { try { sessionStorage.removeItem(MASTER_KEY); } catch { /* nothing to remove */ } }
+    return;
+  }
   try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
 }
 export function logout() {
+  if (masterPass()) { setToken(null); location.href = '/app/admin.html'; return; }
   setToken(null);
   setOrg(null);
   location.href = '/app/index.html';
@@ -17,9 +40,11 @@ export function logout() {
 
 /** The program the caller is currently acting in. */
 export function getOrg() {
+  if (masterPass()) return null;            // a pass is for one program; there is nothing to choose
   try { return localStorage.getItem(ORG_KEY); } catch { return null; }
 }
 export function setOrg(orgId) {
+  if (masterPass()) return;
   try {
     orgId ? localStorage.setItem(ORG_KEY, String(orgId)) : localStorage.removeItem(ORG_KEY);
   } catch { /* private mode */ }
