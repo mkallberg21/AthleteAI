@@ -4,6 +4,10 @@ name: UI health
 # deploy, and on demand. Fails the run (red badge, email to whoever watches
 # the repo) when the landing page or the director's dashboard is wrong, and
 # keeps screenshots of every screen for a human to look at.
+#
+# It only reads the live site. The director's dashboard needs a new program,
+# so that part runs on a throwaway server here, started from the commit the
+# live site says it is running, and the check compares the two sets of pages.
 
 on:
   schedule:
@@ -23,12 +27,42 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Which commit is live
+        id: live
+        run: |
+          sha=$(curl -fsS --retry 5 --retry-delay 10 --retry-all-errors https://app.0ffdays.com/api/live | python3 -c 'import json,sys; print(json.load(sys.stdin)["git_sha"])')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "live is $sha"
+      - name: Check out what is live
+        run: |
+          git clone --quiet "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$RUNNER_TEMP/live"
+          git -C "$RUNNER_TEMP/live" checkout --quiet "${{ steps.live.outputs.sha }}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: pip install -r "$RUNNER_TEMP/live/requirements.txt"
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
+      - name: Start a throwaway copy of what is live
+        working-directory: ${{ runner.temp }}/live
+        env:
+          OFFDAYS_DB_PATH: ${{ runner.temp }}/health/offdays.db
+          OFFDAYS_GIT_SHA: ${{ steps.live.outputs.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/health"
+          nohup python -m uvicorn offdays.api:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/health/server.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/api/ready > /dev/null && exit 0
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/health/server.log"; exit 1
       - name: Check the live interface
+        env:
+          HEALTH_DASHBOARD_BASE: http://127.0.0.1:8000
         run: node scripts/ui/health.mjs https://app.0ffdays.com ui-health
       - name: Keep the screenshots
         if: always()

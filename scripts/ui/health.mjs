@@ -15,12 +15,21 @@
 //     than a phone column on a laptop
 //   - buttons a human must find are >= 44px tall and on screen
 //
+// This never writes to the live site. The landing checks only read it. The director path needs a new program, so
+// it runs against a throwaway server (HEALTH_DASHBOARD_BASE) started from the very commit that is live, and the
+// pages that server hands out are compared byte for byte with the live ones, so what was checked is what is live.
+// (It used to create a program called "UI health check" on the live site on every run.)
+//
 //   node scripts/ui/health.mjs https://app.0ffdays.com <outdir>
+//   HEALTH_DASHBOARD_BASE=http://127.0.0.1:8000 node scripts/ui/health.mjs https://app.0ffdays.com <outdir>
 import { chromium, devices } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
 const [base = 'https://app.0ffdays.com', out = 'ui-health'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
+const isLocal = (u) => /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(u);
+// Where a program may be created. Only ever a server on this machine.
+const dashBase = (process.env.HEALTH_DASHBOARD_BASE || (isLocal(base) ? base : '')).replace(/\/$/, '');
 const problems = [];
 const bad = (what) => { problems.push(what); console.log('  PROBLEM:', what); };
 const ok = (what) => console.log('  ok:', what);
@@ -36,7 +45,7 @@ async function fresh(tag, opts) {
   return { ctx, page, failures, tag };
 }
 
-async function assertStylesheetCurrent(page, tag) {
+async function assertStylesheetCurrent(page, tag, base = new URL(page.url()).origin) {
   const href = await page.evaluate(() => [...document.styleSheets].map((s) => s.href).find((h) => h && /styles\.css/.test(h)));
   if (!href) return bad(`${tag}: no styles.css loaded`);
   const rules = await page.evaluate(() => { try { return [...document.styleSheets].find((s) => /styles\.css/.test(s.href || '')).cssRules.length; } catch { return 0; } });
@@ -85,8 +94,10 @@ for (const [tag, opts] of [['phone', devices['iPhone 13']], ['laptop', { viewpor
     await page.waitForTimeout(600);
     const nowOpen = await page.evaluate(() => [...document.querySelectorAll('.role-panel')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.id));
     if (nowOpen.join() !== `panel-${role}`) bad(`${tag}: tapping ${role} opened [${nowOpen.join(', ')}]`);
-    const input = await box(page, `#panel-${role} input`);
-    if (!input || !input.visible) bad(`${tag}: ${role} panel has no visible input`);
+    // A panel holds inputs that are meant to be out of sight (the sign-in form a link fills in, "already signed
+    // up?"), so the question is whether there is one a person can type into, not whether the first one shows.
+    const typable = await page.locator(`#panel-${role} input:visible`).count();
+    if (!typable) bad(`${tag}: ${role} panel has no visible input`);
     const btn = await box(page, `#panel-${role} button.btn-primary, #panel-${role} button[type="submit"], #panel-${role} .btn`);
     if (btn && btn.height < 40) bad(`${tag}: ${role} button is ${Math.round(btn.height)}px tall`);
     await page.screenshot({ path: `${out}/${tag}-landing-${role}.png`, fullPage: true });
@@ -97,11 +108,31 @@ for (const [tag, opts] of [['phone', devices['iPhone 13']], ['laptop', { viewpor
 
 // ------------------------------------------------------------ director dashboard
 console.log('\n== director dashboard');
-const made = await (await fetch(`${base}/api/orgs`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ name: 'UI health check', sport: 'lacrosse', accept_terms: true, director_name: 'Health Check' }) })).json();
-const token = made?.director?.token;
-if (!token) bad('could not create a throwaway program on prod');
+let token = null;
+if (!dashBase) bad('the director dashboard was not checked: set HEALTH_DASHBOARD_BASE to a throwaway server on this machine');
+else if (!isLocal(dashBase)) bad(`HEALTH_DASHBOARD_BASE is ${dashBase}; a program is only ever created on this machine`);
 else {
+  if (dashBase !== base.replace(/\/$/, '')) {
+    // The throwaway server stands in for the live one only if it hands out the same pages.
+    const live = await (await fetch(`${base}/api/live`, { cache: 'no-store' })).json().catch(() => ({}));
+    const mine = await (await fetch(`${dashBase}/api/live`, { cache: 'no-store' })).json().catch(() => ({}));
+    console.log(`  live is ${live.git_sha || '?'}, the throwaway server is ${mine.git_sha || '?'}`);
+    const differ = [];
+    for (const f of ['coach.html', 'index.html', 'styles.css', 'api.js']) {
+      const [a, b] = await Promise.all([base, dashBase].map(async (o) => (await fetch(`${o}/app/${f}`, { cache: 'no-store' })).text().catch(() => null)));
+      // Line endings aside: a Windows checkout serves CRLF and the live site LF.
+      if (a === null || b === null || a.replace(/\r\n/g, '\n') !== b.replace(/\r\n/g, '\n')) differ.push(f);
+    }
+    if (differ.length) bad(`the live site's ${differ.join(', ')} differ from the commit it says it is running`);
+    else ok('the live pages are the ones being checked');
+  }
+  const made = await (await fetch(`${dashBase}/api/orgs`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'UI health check', sport: 'lacrosse', accept_terms: true, director_name: 'Health Check', email: 'health@example.com' }) })).json().catch(() => null);
+  token = made?.director?.token;
+  if (!token) bad('could not create a program on the throwaway server');
+}
+if (token) {
+  const base = dashBase;
   for (const [tag, opts] of [['phone', devices['iPhone 13']], ['laptop', { viewport: { width: 1280, height: 800 } }]]) {
     const { ctx, page, failures } = await fresh(tag, opts);
     await page.goto(`${base}/app/index.html?code=${token}`, { waitUntil: 'networkidle' });
