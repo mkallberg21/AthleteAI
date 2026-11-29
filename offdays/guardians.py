@@ -327,6 +327,13 @@ def redeem_invite(
             "UPDATE guardian_invites SET redeemed_at = ?, redeemed_by = ? WHERE id = ?",
             (_iso(now), guardian_id, row["id"]),
         )
+        if (row["email"] or "").strip():
+            # The same parent can hold two live invites for the same child (the emailed one, and one handed out
+            # through the team link). Whichever is used, the other is retired, or it would make a second account.
+            c.execute(
+                "UPDATE guardian_invites SET revoked_at = ? WHERE athlete_id = ? AND lower(COALESCE(email,'')) = ? "
+                "AND id <> ? AND redeemed_at IS NULL AND revoked_at IS NULL",
+                (_iso(now), athlete["id"], row["email"].strip().lower(), row["id"]))
         for sib in siblings:
             c.execute(
                 "INSERT OR IGNORE INTO guardians(guardian_id, athlete_id, relationship, linked_at) "

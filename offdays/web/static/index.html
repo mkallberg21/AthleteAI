@@ -134,11 +134,27 @@
 
     <!-- PARENT: sign in. The invite card above shows only when the invite link in the email is opened. -->
     <div class="role-panel hidden" id="panel-parent">
+    <!-- A parent who tapped the one link a coach posted for the whole team (?join=). The link is the same for
+         everyone, so the first step is saying which roster parent they are. -->
+    <div class="card hidden" id="join-card">
+      <div class="section-header">
+        <span class="section-title" id="join-title">Set up your athlete</span>
+      </div>
+      <p class="small muted" style="margin-top:0.25rem;">Your coach shared this link with every parent on the team. So we know which athlete is yours, enter the email address or the mobile number the program has for you.</p>
+      <form id="join-form" style="margin-top:0.75rem;">
+        <div class="form-group">
+          <label class="form-label" for="join-contact">Your email or mobile number</label>
+          <input id="join-contact" class="form-input" maxlength="200" autocomplete="email" placeholder="you@example.com or 615 555 0100">
+        </div>
+        <div id="join-err" class="form-error hidden" role="alert"></div>
+        <button type="submit" class="btn btn-primary" id="join-go">Continue</button>
+      </form>
+    </div>
     <div class="card hidden" id="parent-card">
       <div class="section-header">
         <span class="section-title">Set up your child</span>
       </div>
-      <p class="small muted" style="margin-top:0.25rem;">Your program emailed you an invite code. Enter it with your name; you will confirm your child, say yes to training, and get a sign-in link to send them. Already set up? <a href="#" id="parent-back-open">Get back in</a>.</p>
+      <p class="small muted" style="margin-top:0.25rem;"><span id="parent-how">Your program emailed you an invite code. Enter it with your name; you will confirm your child, say yes to training, and get a sign-in link to send them.</span> Already set up? <a href="#" id="parent-back-open">Get back in</a>.</p>
       <div id="parent-back" class="hidden" style="margin-top:0.75rem;">
         <form id="parent-back-form">
           <p class="small muted" style="margin:0 0 0.5rem;">New phone, or cleared your browser? Enter the email your program has for you and we will send a link that signs you back in.</p>
@@ -151,8 +167,9 @@
         </form>
         <div id="parent-back-done" class="small hidden" style="margin-top:0.75rem;"></div>
       </div>
+      <p class="small hidden" id="join-who" role="status" style="margin-top:0.75rem;font-weight:600;"></p>
       <form style="margin-top:0.75rem;">
-        <div class="form-group">
+        <div class="form-group" id="invite-group">
           <label class="form-label" for="invite">Invite code</label>
           <input id="invite" class="form-input" placeholder="ABCD-EFGH-JKLM" autocomplete="off">
         </div>
@@ -895,6 +912,7 @@ redeemBtn.addEventListener('click', async () => {
 // and the parent card in view: their job is a name and one button.
 const params = new URLSearchParams(window.location.search);
 const invited = params.get('invite');
+const joinLink = params.get('join');
 const claimed = params.get('claim');
 const linked = params.get('code');
 const resetLink = params.get('reset');
@@ -1024,6 +1042,58 @@ if (parentLink) {
     .then((r) => { if (r.ok) resetStep('confirmed');
       else { resetStep('forgot'); showFieldError($('forgot-err'), 'That link has expired or was already used. Sign in and ask for another in Settings.'); } })
     .catch(() => { resetStep('forgot'); showFieldError($('forgot-err'), 'Could not reach the server. Try the link again.'); });
+} else if (joinLink) {
+  // The one link a coach posted for the whole team. Say whose program it is, then ask which parent this is.
+  showRole('parent', { focus: false });
+  $('join-card').classList.remove('hidden');
+  const joinPath = `/api/join/${encodeURIComponent(joinLink.trim())}`;
+  const joinDead = (message) => {
+    showFieldError($('join-err'), message);
+    $('join-contact').disabled = true; $('join-go').disabled = true;
+  };
+  fetch(joinPath).then(async (r) => {
+    const data = await r.json().catch(() => ({}));
+    if (r.ok) { $('join-title').textContent = `${data.program}: set up your athlete`; $('join-contact').focus(); }
+    else joinDead(data.detail || 'This link is no longer in use. Ask your coach or director for the current one.');
+  }).catch(() => showFieldError($('join-err'), 'Could not reach the server. Check your connection and open the link again.'));
+  $('join-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const typed = $('join-contact').value.trim();
+    $('join-err').classList.add('hidden');
+    if (typed.length < 3) { showFieldError($('join-err'), 'Enter the email or mobile number the program has for you.'); return; }
+    $('join-go').disabled = true;
+    try {
+      // Plain fetch: a wrong answer here is an ordinary "try again", not a sign-in that ended.
+      const r = await fetch(joinPath, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contact: typed }) });
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 404) { joinDead(data.detail || 'This link is no longer in use.'); return; }
+      if (!r.ok) throw new Error(r.status === 429 ? 'Too many tries from here. Wait a few minutes and try again.' : (data.detail || 'That did not work. Try again.'));
+      $('join-card').classList.add('hidden');
+      if (data.already) {
+        openParentBack();
+        $('invite-group').classList.add('hidden');
+        $('parent-how').textContent = '';
+        $('join-who').textContent = data.message;
+        $('join-who').classList.remove('hidden');
+        if (typed.includes('@')) $('parent-back-email').value = typed;
+        return;
+      }
+      $('parent-card').classList.remove('hidden');
+      $('invite').value = data.code;
+      $('invite-group').classList.add('hidden');       // already filled in; nothing for the parent to type
+      $('parent-how').textContent = 'Next you will say yes to training and get a sign-in link to send your athlete.';
+      const names = data.athletes || [];
+      const whose = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] || 'your athlete');
+      $('join-who').textContent = `You are setting up ${whose} at ${data.program}. Add your details to finish.`;
+      $('join-who').classList.remove('hidden');
+      if (data.email) $('pemail').value = data.email; else if (!typed.includes('@')) $('pphone').value = typed;
+      $('pname').focus();
+    } catch (err) {
+      showFieldError($('join-err'), err.message || 'That did not work. Try again.');
+    } finally {
+      if (!$('join-contact').disabled) $('join-go').disabled = false;
+    }
+  });
 } else if (invited) {
   showRole('parent', { focus: false });
   $('parent-card').classList.remove('hidden');

@@ -603,6 +603,35 @@
       <div id="msg-out" class="small hidden" role="status" style="margin-top:10px"></div>
       <p class="small muted" id="msg-mailapp" style="margin:10px 0 0"></p>
     </div>
+    <div id="team-link-box" style="border:1px solid var(--border);border-radius:10px;padding:12px;margin:0 0 12px">
+      <b>Team link</b>
+      <p class="small muted" style="margin:4px 0 8px">
+        One link for every parent, to paste into TeamSnap, a group text, or wherever your team talks. It works
+        alongside the emailed invites, and it works while email is on hold. A parent who taps it is asked for the
+        email or mobile number the roster has for them, then sets up their own athlete, so a parent whose email went
+        to junk (or who is on the roster with only a mobile number) can still get started.
+      </p>
+      <p class="small muted" style="margin:0 0 8px">
+        Only post it where your parents are. Anyone who has the link and knows a parent&rsquo;s roster email or mobile
+        number could sign up as that parent. A director is told each time someone signs up this way, sees them
+        listed here, and can remove one that is not right.
+      </p>
+      <div id="team-link-on" class="hidden">
+        <input id="team-link-url" readonly aria-label="Team link" style="width:100%">
+        <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+          <button type="button" class="inline" id="team-link-copy-text">Copy message and link</button>
+          <button type="button" class="secondary inline" id="team-link-copy">Copy link only</button>
+          <button type="button" class="secondary inline hidden" id="team-link-new">Replace with a new link</button>
+          <button type="button" class="secondary inline hidden" id="team-link-off">Turn off</button>
+        </div>
+      </div>
+      <div id="team-link-none" class="hidden">
+        <button type="button" class="inline hidden" id="team-link-make">Make the team link</button>
+        <span class="small muted hidden" id="team-link-ask">There is no team link yet. A director can make one.</span>
+      </div>
+      <div id="team-link-status" class="small" role="status" style="margin-top:8px"></div>
+      <div id="team-link-signups" class="small" style="margin-top:8px"></div>
+    </div>
     <div id="fam-bulk-result" class="fam-result hidden" role="status"></div>
     <div id="fam-bar" class="fam-bar hidden">
       <label><input type="checkbox" id="fam-all"><span id="fam-all-label">Select everyone who can be sent an invite</span></label>
@@ -4572,7 +4601,76 @@ $('badge-remove').addEventListener('click', async () => {
 
 let familiesData = null;
 
+// The one link for the whole program (offdays/team_link.py): staff copy it, a director makes, replaces or turns
+// it off, and sees (and can undo) the parent accounts that came through it.
+let teamLink = null;
+// With no public address configured the server hands back a bare path. What gets pasted into a chat has to be a
+// whole address.
+function wholeTeamLink(t) {
+  if (t && t.link && t.link.startsWith('/')) {
+    t.text = (t.text || '').replace(t.link, window.location.origin + t.link);
+    t.link = window.location.origin + t.link;
+  }
+  return t;
+}
+function renderTeamLink() {
+  const t = teamLink;
+  if (!t) return;
+  $('team-link-on').classList.toggle('hidden', !t.on);
+  $('team-link-none').classList.toggle('hidden', t.on);
+  $('team-link-url').value = t.link || '';
+  for (const id of ['team-link-new', 'team-link-off']) $(id).classList.toggle('hidden', !t.can_change);
+  $('team-link-make').classList.toggle('hidden', !t.can_change);
+  $('team-link-ask').classList.toggle('hidden', t.can_change);
+  const list = t.signups || [];
+  $('team-link-signups').innerHTML = list.length
+    ? `<b>Signed up from the team link</b>` + list.map((s) =>
+      `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:6px">
+         <span>${esc(s.name)}, parent of ${esc(s.athletes.join(', ') || 'nobody now')}</span>
+         <button type="button" class="tiny" data-team-link-remove="${s.guardian_id}" data-name="${esc(s.name)}">Not the right person? Remove</button>
+       </div>`).join('')
+    : '';
+}
+async function loadTeamLink() {
+  try { teamLink = wholeTeamLink(await api('/api/coach/team-link')); renderTeamLink(); } catch { /* the rest of the card still works */ }
+}
+async function changeTeamLink(action, done) {
+  try {
+    teamLink = wholeTeamLink(await api(`/api/coach/team-link/${action}`, { method: 'POST' }));
+    renderTeamLink();
+    $('team-link-status').textContent = done;
+  } catch (err) { $('team-link-status').textContent = err.message || 'That did not work.'; }
+}
+async function copyTeamLink(btn, text) {
+  const was = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+  catch { $('team-link-url').select(); btn.textContent = 'Select the link and copy it'; }
+  setTimeout(() => { btn.textContent = was; }, 2500);
+}
+$('team-link-make').addEventListener('click', () => changeTeamLink('new', 'The link is ready. Copy it and paste it where your parents are.'));
+$('team-link-new').addEventListener('click', () => {
+  if (confirm('Make a new link? The one you already shared stops working, so you will need to post the new one.')) changeTeamLink('new', 'New link made. The old one no longer works.');
+});
+$('team-link-off').addEventListener('click', () => {
+  if (confirm('Turn the team link off? Anyone who taps it will be told to ask for a new one. Emailed invites are not affected.')) changeTeamLink('off', 'The team link is off.');
+});
+$('team-link-copy').addEventListener('click', (e) => copyTeamLink(e.target, teamLink.link));
+$('team-link-copy-text').addEventListener('click', (e) => copyTeamLink(e.target, teamLink.text));
+$('team-link-signups').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-team-link-remove]');
+  if (!btn) return;
+  if (!confirm(`Remove ${btn.dataset.name}'s parent account? Their athlete stays on the roster and keeps every workout, but cannot train again until a parent signs up and says yes.`)) return;
+  btn.disabled = true;
+  try {
+    await api(`/api/coach/team-link/signups/${btn.dataset.teamLinkRemove}/remove`, { method: 'POST' });
+    await loadTeamLink();
+    $('team-link-status').textContent = 'Removed. The right parent can now use the team link or a new invite.';
+    loadFamilies();
+  } catch (err) { $('team-link-status').textContent = err.message || 'Could not remove that account.'; btn.disabled = false; }
+});
+
 async function loadFamilies() {
+  loadTeamLink();
   try {
     const fTeam = $('team').value;
     familiesData = await api(`/api/coach/families${fTeam ? `?team_id=${fTeam}` : ''}`);

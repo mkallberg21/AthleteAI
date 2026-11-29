@@ -702,3 +702,34 @@ What keeps it safe (`offdays/access_requests.py`, `tests/test_access_requests.py
 
 Two athletes with exactly the same name in two programs: each program sees a request, and whichever coach says yes
 first decides who the phone is signed in as. The number is the check.
+
+## One link for the team chat (the team link)
+
+Every parent still gets their own invite by email. Email goes to junk, and a team already has a place where its
+parents talk (TeamSnap, a group text). On the Families tab a director can make one **Team link** and any coach can
+copy it, alone or inside a ready message, and paste it there. It also works while the program's email is on hold.
+
+What a parent does: tap the link, type the **email or mobile number the roster has for them**, then finish the usual
+sign-up (name, email, mobile). They land in the parent portal with the same next steps as any parent: say yes, send
+the athlete their link. A parent the roster has only a mobile number for (who could never be emailed an invite) can
+sign up this way too, and one account covers brothers and sisters.
+
+What the link proves, and what it does not. The emailed invite proves someone can read that inbox. The team link
+proves someone has the link **and** knows a parent's email or mobile number as the roster has it. That is a lower
+bar, so:
+
+- There is no link until a director makes one. **Replace with a new link** kills the old one; **Turn off** kills it
+  and any invite it handed out.
+- Only an address or number the PROGRAM put on the roster matches. One typed by a parent at sign-up never does.
+- A parent who already has an account is sent to "Get back in". Using either the link or the emailed invite retires
+  the other, so nobody ends up with two accounts.
+- Every director gets a notification for each sign-up through the link, and the Team link box lists them with
+  **Not the right person? Remove**. Removing deletes that parent account, withdraws the yes it gave (the athlete is
+  paused, with every workout kept) and leaves the roster as it was, so the right parent can sign up.
+- When email is on, the roster's address is emailed that an account was set up. On hold, it is not.
+- Wrong answers are counted per network and cut off; an invite handed out through the link lasts an hour.
+
+Tell the coach: post it only where the team's parents are, not on a public page.
+
+Code: `offdays/team_link.py`, routes `/api/join/{code}` and `/api/coach/team-link`, `tests/test_team_link.py`,
+`scripts/ui/walk-team-link.mjs`.

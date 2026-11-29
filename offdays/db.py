@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 40
+SCHEMA_VERSION = 41
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS organizations (
     -- The one administrator who can add and remove the others and hand the program over (offdays/admins.py).
     -- NULL means the earliest active director, which is who started the program.
     owner_user_id INTEGER,
+    -- One link for the whole program, for staff to paste into the team's own chat (offdays/team_link.py). NULL
+    -- means there is none: a director makes it, and can replace it or turn it off. It is not a credential on its
+    -- own (a parent must also match the roster), so it is kept as it is and can be shown again.
+    team_link_code TEXT,
+    team_link_made_at TEXT,
     -- Terms the director agreed to at sign-up, and the permission inside them
     -- to show the program's name and badge on the 0FFDAYS website. The wall
     -- only lists a program whose image 0FFDAYS has approved (showcase_ok_logo
@@ -905,7 +910,10 @@ CREATE TABLE IF NOT EXISTS guardian_invites (
     expires_at  TEXT NOT NULL,
     redeemed_at TEXT,
     redeemed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    revoked_at  TEXT
+    revoked_at  TEXT,
+    -- How the invite reached the parent when it was not the usual way: 'team_link' for one handed out through
+    -- the program's shared link, so a director can see (and undo) the accounts that came that way.
+    via         TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_invites_athlete ON guardian_invites(athlete_id);
 
@@ -1482,8 +1490,13 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "credentials": [
         ("email_verified_at", "TEXT"),
     ],
+    "guardian_invites": [
+        ("via", "TEXT NOT NULL DEFAULT ''"),
+    ],
     "organizations": [
         ("owner_user_id", "INTEGER"),
+        ("team_link_code", "TEXT"),
+        ("team_link_made_at", "TEXT"),
         ("teamsnap_token", "TEXT NOT NULL DEFAULT ''"),
         ("teamsnap_user", "TEXT NOT NULL DEFAULT ''"),
         ("teamsnap_connected_at", "TEXT NOT NULL DEFAULT ''"),

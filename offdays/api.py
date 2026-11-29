@@ -35,6 +35,7 @@ from .config import CONFIG
 from . import assignments as assignments_mod
 from . import sender_email as sender_email_mod
 from . import access_requests as access_mod
+from . import team_link as team_link_mod
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -4174,7 +4175,90 @@ def redeem_guardian_invite(
         throttle.record_failure(store.conn, attempt)
         raise
     throttle.record_success(store.conn, attempt)
+    # A sign-up that came through the program's shared link: the director and the roster's address are told.
+    team_link_mod.joined(store.conn, int(result["guardian_id"]))
     return result
+
+
+class TeamLinkStart(BaseModel):
+    contact: str = Field(min_length=3, max_length=200)
+
+
+@app.get("/api/join/{code}")
+def team_link_program(code: str, store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Which program a shared team link belongs to, so the page can say so. Nothing else."""
+    org = team_link_mod.program(store.conn, code)
+    if org is None:
+        raise HTTPException(status_code=404, detail=team_link_mod.GONE)
+    return {"program": org["name"]}
+
+
+@app.post("/api/join/{code}")
+def team_link_start(
+    code: str, body: TeamLinkStart, request: Request, store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """A parent who came from the team's shared link says which roster parent they are.
+
+    The email or mobile number has to be one the PROGRAM put on the roster. A match with no account yet is handed
+    that family's invite (good for an hour) to finish the ordinary sign-up with. Wrong answers are counted per
+    network, so the link cannot be used to work through a list of addresses.
+    """
+    attempt = throttle.Attempt.for_link(_client_host(request), "teamlink")
+    try:
+        throttle.check(store.conn, attempt)
+    except throttle.Throttled as exc:
+        raise _throttled(exc) from None
+    try:
+        return team_link_mod.start(store.conn, code, body.contact)
+    except team_link_mod.TeamLinkError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except team_link_mod.NoMatch as exc:
+        throttle.record_failure(store.conn, attempt)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/coach/team-link")
+def team_link_status(principal: Principal = Depends(_staff), store: Store = Depends(get_store)) -> dict[str, Any]:
+    """The program's shared link, for a coach or director to copy. Who signed up through it is the director's."""
+    out = team_link_mod.status(store.conn, principal.org_id)
+    out["can_change"] = principal.role == "director"
+    if principal.role != "director":
+        out["signups"] = []
+    return out
+
+
+@app.post("/api/coach/team-link/{action}")
+def team_link_change(
+    action: str, principal: Principal = Depends(_staff), store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """`new` makes the link (or replaces it: the old one stops working), `off` turns it off. Director only."""
+    if principal.role != "director":
+        raise HTTPException(status_code=403, detail="only a director can change the team link")
+    if action == "new":
+        out = team_link_mod.make(store.conn, principal.org_id)
+    elif action == "off":
+        out = team_link_mod.turn_off(store.conn, principal.org_id)
+    else:
+        raise HTTPException(status_code=404, detail="not found")
+    out["can_change"] = True
+    return out
+
+
+@app.post("/api/coach/team-link/signups/{guardian_id}/remove")
+def team_link_remove(
+    guardian_id: int, principal: Principal = Depends(_staff), store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """A director removes a parent account that was made through the link by the wrong person.
+
+    Only accounts that came through the link, only in this program. The children and their training stay; a child
+    left with no parent is paused until a parent signs up, as with any parent who deletes their account.
+    """
+    if principal.role != "director":
+        raise HTTPException(status_code=403, detail="only a director can remove an account")
+    try:
+        return team_link_mod.remove(store.conn, principal.org_id, guardian_id)
+    except team_link_mod.TeamLinkError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 class LinkAthleteBody(BaseModel):
