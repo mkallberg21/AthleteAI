@@ -767,3 +767,22 @@ is a director (`role = 'director'`); the *owner* is `organizations.owner_user_id
 
 Code: `offdays/master.py`, `offdays/admin.py` (`enter`), `scripts/master_admin.py`, `tests/test_master_admin.py`,
 `scripts/ui/walk-master-admin.mjs`.
+
+## A new drill from the coach shows on the athlete's home screen
+
+When a coach or director puts a drill on a team's list, gives one player an extra drill, or makes a drill of their own
+for a team or a player, every athlete whose list really grew is told (`offdays/new_drills.py`).
+
+- **What the athlete sees:** a "New from your coach" card at the top of the home screen naming the drills and who added
+  them, the drill's button marked "New" in the list, and the Alerts count. Tapping a new drill opens it. The card goes
+  once every drill it names has been opened, or on "Got it".
+- **Who is told:** worked out per athlete by comparing what they could open before and after the change. So an athlete
+  who already had the drill through another team is not told, taking a drill away tells nobody, saving the same list
+  again tells nobody, and a drill taken off and put straight back the same day is not announced twice.
+- **Not announced:** a drill of the coach's own that is not yet put on a team or a player, and a director changing the
+  program's menu of drills. Those do not put anything in front of a particular athlete on purpose.
+- **Parents** get the usual in-app copy of what their child was sent. Nothing is emailed, so the email hold does not
+  come into it.
+- The routes answer with `athletes_notified`.
+
+Code: `offdays/new_drills.py`, `tests/test_new_drill_notice.py`, `scripts/ui/walk-new-drill-notice.mjs`.

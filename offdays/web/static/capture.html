@@ -44,6 +44,12 @@
 
   <!-- ---------- Home ---------- -->
   <section id="view-home">
+    <!-- A coach put a drill on this athlete's list. Stays until they open it or say they have seen it. -->
+    <div class="card hidden" id="new-drills-card" role="status" style="border:1px solid var(--accent)">
+      <h2 style="margin-bottom:4px">New from your coach</h2>
+      <div id="new-drills-list"></div>
+      <button class="secondary" id="new-drills-seen" style="margin-top:10px">Got it</button>
+    </div>
     <div class="card" id="drill-card">
       <h2>Pick a drill</h2>
       <p class="small muted" style="margin:-4px 0 8px">Tap one. The camera opens and the Start button is at the bottom of the screen.</p>
@@ -714,16 +720,64 @@ async function loadDrills() {
     const d = drills[i];
     const held = d.available === false;
     return `<button class="drill-btn ${held ? 'held' : ''}" data-i="${i}">
-      <b>${esc(d.name)}</b>
+      <b>${esc(d.name)}${NEW_DRILL_KEYS.has(d.key) ? ' <span class="pill ok" data-new-drill style="margin-left:6px;font-size:.7rem;vertical-align:middle">New</span>' : ''}</b>
       <span>${esc(d.description)}</span>
       ${held ? `<span class="held-note">${esc(d.reason)}</span>`
         : d.blurb ? `<span class="transfer-inline">${esc(d.blurb)}</span>` : ''}
     </button>`;
   }).join('');
   $('drill-list').querySelectorAll('button').forEach((btn) => {
-    btn.addEventListener('click', () => openCapture(drills[Number(btn.dataset.i)]));
+    btn.addEventListener('click', () => { const d = drills[Number(btn.dataset.i)]; sawNewDrill(d.key); openCapture(d); });
   });
+  renderNewDrills();
 }
+
+// ------------------------------------------------- new from your coach
+// A coach put a drill on this athlete's list (offdays/new_drills.py). The unread notification carries the drill keys
+// in its link ("drill:key,key"). It is shown at the top of the home screen and the drill's button is marked "New"
+// until the athlete opens that drill or presses "Got it".
+const NEW_DRILL_KEYS = new Set();
+let newDrillNotes = [];
+function noteDrillKeys(n) { return (n.link || '').slice('drill:'.length).split(',').filter(Boolean); }
+function takeNewDrillNotes(list) {
+  newDrillNotes = (list || []).filter((n) => n.kind === 'drill_new' && !n.read_at && (n.link || '').startsWith('drill:'));
+  const keys = new Set(newDrillNotes.flatMap(noteDrillKeys));
+  const changed = keys.size !== NEW_DRILL_KEYS.size || [...keys].some((k) => !NEW_DRILL_KEYS.has(k));
+  NEW_DRILL_KEYS.clear();
+  keys.forEach((k) => NEW_DRILL_KEYS.add(k));
+  return changed;
+}
+function renderNewDrills() {
+  const byKey = new Map((drills || []).map((d) => [d.key, d]));
+  // Only drills that are still on the list: one a coach added and then took away again is not offered here.
+  const rows = newDrillNotes.map((n) => ({ n, mine: noteDrillKeys(n).map((k) => byKey.get(k)).filter(Boolean) }))
+    .filter((r) => r.mine.length);
+  $('new-drills-card').classList.toggle('hidden', rows.length === 0);
+  $('new-drills-list').innerHTML = rows.map((r) => `
+    <p class="small muted" style="margin:8px 0 6px">${esc(r.n.title)}</p>
+    ${r.mine.map((d) => `<button class="drill-btn" data-new-key="${esc(d.key)}" style="margin-bottom:6px">
+      <b>${esc(d.name)}</b><span>${esc(d.description)}</span></button>`).join('')}`).join('');
+  $('new-drills-list').querySelectorAll('button[data-new-key]').forEach((btn) => btn.addEventListener('click', () => {
+    const d = byKey.get(btn.dataset.newKey);
+    sawNewDrill(d.key);
+    openCapture(d);
+  }));
+}
+async function markNewDrillsRead(notes) {
+  for (const n of notes) {
+    try { await api('/api/notifications/read', { method: 'POST', body: { notification_id: n.id } }); } catch { /* offline: it shows again next time */ }
+  }
+  await loadNotifications();
+}
+// Opening a new drill is seeing it: the notification is done once every drill it named has been opened.
+const openedNewDrills = new Set();
+function sawNewDrill(key) {
+  if (!NEW_DRILL_KEYS.has(key)) return;
+  openedNewDrills.add(key);
+  const done = newDrillNotes.filter((n) => noteDrillKeys(n).every((k) => openedNewDrills.has(k) || !drills.some((d) => d.key === k)));
+  if (done.length) markNewDrillsRead(done);
+}
+$('new-drills-seen').addEventListener('click', () => markNewDrillsRead(newDrillNotes));
 
 // ---------------------------------------------------------- age budget
 
@@ -1531,6 +1585,8 @@ async function loadNotifications() {
   const dot = $('bell-dot');
   dot.textContent = data.unread;
   dot.classList.toggle('hidden', data.unread === 0);
+  // A new drill from the coach is shown on the home screen itself, and its button is marked.
+  if (takeNewDrillNotes(data.notifications)) { try { await loadDrills(); } catch { renderNewDrills(); } } else renderNewDrills();
 
   $('notif-list').innerHTML = data.notifications.length
     ? data.notifications.map((n) => `

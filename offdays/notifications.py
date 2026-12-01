@@ -48,6 +48,8 @@ class Kind:
     COACH_DIGEST = "coach_digest"
     ASSIGNMENT_STALLED = "assignment_stalled"
     RECOGNITION = "recognition"
+    #: A coach put a drill on this athlete's list (offdays/new_drills.py).
+    DRILL_NEW = "drill_new"
 
 
 def _now() -> datetime:

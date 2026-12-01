@@ -37,6 +37,7 @@ from . import sender_email as sender_email_mod
 from . import access_requests as access_mod
 from . import team_link as team_link_mod
 from . import master as master_mod
+from . import new_drills as new_drills_mod
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -590,6 +591,10 @@ def create_custom_drill(
         raise HTTPException(status_code=403, detail="you are not assigned to that team")
     if body.athlete_id is not None and not _athlete_for_staff(store, principal, body.athlete_id):
         raise HTTPException(status_code=404, detail="no such player on your teams")
+    # Whoever this is being put in front of, and what they could already open, so they can be told what is new.
+    audience = (new_drills_mod.team_athletes(store.conn, principal.org_id, body.team_id) if body.team_id is not None
+                else [body.athlete_id] if body.athlete_id is not None else [])
+    had = new_drills_mod.snapshot(store.conn, principal.org_id, sport, audience)
     try:
         spec = library.create(
             store.conn, principal.org_id,
@@ -617,6 +622,7 @@ def create_custom_drill(
         "counted_as": {"key": base.key, "name": base.name,
                        "metric": base.metric.value},
         "placed": placed,
+        "athletes_notified": new_drills_mod.announce(store.conn, principal.org_id, sport, had, principal.display_name),
     }
 
 
@@ -711,13 +717,16 @@ def set_team_drills(
     if reason:
         raise HTTPException(status_code=403, detail=reason)
     sport = _org_sport(store, principal.org_id)
+    had = new_drills_mod.snapshot(
+        store.conn, principal.org_id, sport, new_drills_mod.team_athletes(store.conn, principal.org_id, team_id))
     try:
         keys = library.set_team_drills(
             store.conn, principal.org_id, sport, team_id, body.drill_keys,
             set_by=principal.id)
     except library.LibraryError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return {"team_id": team_id, "strict": bool(keys), "selected": keys}
+    return {"team_id": team_id, "strict": bool(keys), "selected": keys,
+            "athletes_notified": new_drills_mod.announce(store.conn, principal.org_id, sport, had, principal.display_name)}
 
 
 def _athlete_for_staff(store: Store, principal: Principal, athlete_id: int) -> bool:
@@ -784,12 +793,16 @@ def set_player_drills(
         raise HTTPException(
             status_code=403,
             detail="your director chooses the drills for your teams. Ask them to let you choose.")
+    sport = _org_sport(store, principal.org_id)
+    had = new_drills_mod.snapshot(store.conn, principal.org_id, sport, [athlete_id])
     try:
-        library.set_athlete_extras(store.conn, principal.org_id, _org_sport(store, principal.org_id), athlete_id,
+        library.set_athlete_extras(store.conn, principal.org_id, sport, athlete_id,
                                    body.drill_keys, set_by=principal.id)
     except library.LibraryError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return _player_drill_view(store, principal, athlete_id)
+    out = _player_drill_view(store, principal, athlete_id)
+    out["athletes_notified"] = new_drills_mod.announce(store.conn, principal.org_id, sport, had, principal.display_name)
+    return out
 
 
 class CoachPickSwitch(BaseModel):
