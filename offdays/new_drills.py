@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import sqlite3
 
-from . import clock, library
+from . import clock
+from . import library
 from . import notifications as notify
 
 KIND = "drill_new"
