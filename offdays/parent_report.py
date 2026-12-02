@@ -421,8 +421,7 @@ def render_html(report: Report, unsubscribe: str = "") -> str:
 
     footer = (
         f'<div style="font-size:12px;color:{MUTED};line-height:1.6">'
-        "This is about your own child only. We do not rank children against "
-        "their teammates here or anywhere else."
+        "This is about your own child only. Nobody is ranked in this report."
         + (f' <a href="{_esc(unsubscribe)}" style="color:{MUTED}">Stop these '
            "emails</a>." if unsubscribe else "")
         + "</div>"
@@ -496,8 +495,7 @@ def render_text(report: Report) -> str:
             lines += ["", title.upper()] + [f"  - {i}" for i in items]
     lines += [
         "",
-        "This is about your own child only. We do not rank children against "
-        "their teammates here or anywhere else.",
+        "This is about your own child only. Nobody is ranked in this report.",
     ]
     return "\n".join(lines)
 

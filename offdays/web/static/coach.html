@@ -3871,6 +3871,14 @@ async function openAthlete(id, days = 30) {
     const d = await api(`/api/coach/athletes/${id}/training?days=${days}`);
     wrap.innerHTML = renderAthleteDetail(d, days);
     wrap.querySelectorAll('[data-dd-days]').forEach((b) => b.addEventListener('click', () => openAthlete(id, Number(b.dataset.ddDays))));
+    wrap.querySelector('[data-dd-parent-week]').addEventListener('click', async (e) => {
+      // Opened inside the tap, or the browser blocks it as a pop-up once the answer arrives.
+      const tab = window.open('', '_blank');
+      try {
+        const res = await api(`/api/coach/athletes/${id}/parent-week`);
+        if (tab) { tab.document.open(); tab.document.write(res.html); tab.document.close(); }
+      } catch (err) { if (tab) tab.close(); e.target.textContent = err.message || 'Could not load it'; }
+    });
     wrap.querySelector('[data-dd-close]').focus();
     loadPlayerDrills(id, d.athlete.display_name);
   } catch (e) {
@@ -3933,7 +3941,8 @@ function renderAthleteDetail(d, days) {
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
       <div><h2 style="margin:0">${esc(a.display_name)}</h2>
         <div class="small muted">${esc(a.teams.join(', ') || 'No team')} &middot; Level ${a.level} &middot; ${a.streak}-day streak (best ${a.longest_streak})${a.last_active ? ` &middot; last trained ${esc(ddDay(a.last_active))}` : ' &middot; has not trained yet'}</div></div>
-      <button type="button" class="secondary inline" data-dd-close>Close</button></div>
+      <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="secondary inline" data-dd-parent-week title="The email this player's parents get each Monday">Parent's weekly email</button>
+      <button type="button" class="secondary inline" data-dd-close>Close</button></span></div>
     <div style="margin:10px 0">${[7, 30, 90].map((n) => `<button type="button" class="tiny${n === days ? '' : ' secondary'}" data-dd-days="${n}" aria-pressed="${n === days}">${n} days</button>`).join(' ')}</div>
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 0">
       <div><b style="font-size:1.4rem">${t.sessions}</b><div class="small muted">sessions</div></div>

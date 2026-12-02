@@ -836,3 +836,28 @@ email on the athlete's row ("Add another parent", or "Add a parent" when none is
 - `/api/coach/families` rows carry `parents` (every address, first one first, with `signed_up`) and `can_add_parent`.
 
 Code: `api.add_family_parent`, `api._invite_parent`, `tests/test_second_parent.py`, `scripts/ui/walk-second-parent.mjs`.
+
+## The weekly email to each parent
+
+Every parent gets an email about their own child's week (`offdays/parent_weekly.py`). One email per child, so a parent
+of two gets two. It is queued by the same hourly job, in the same step, as the coaches' weekly report (Monday from 6am
+by the program's clock, `notifications.coach_digests_due`), and covers the same Monday to Sunday week. It is not part
+of the paid parent plan: every signed-up parent gets it.
+
+- What is in it: days trained (with a Monday to Sunday strip), sessions, minutes, reps, what went well, where there
+  is room, each drill worked on, anything a coach sent, badges, and a "How to read these numbers" box in every email
+  (app training only, a camera can miss reps, an unfinished session is not counted).
+- The comparison is a quarter of the team ("Top quarter" to "Bottom quarter") on **days trained only**: the number a
+  family controls and a camera cannot miscount. Never a rank or an exact percentile. Not shown on a team of fewer
+  than 8 active players (`MIN_TEAM`), or for a week with no training.
+- It never names another child, never shows another child's number, and never says how many of the team are training.
+  A child with no training gets the plain fact, "Players on <team> trained in 0FFDAYS this week" when at least one
+  teammate did, and how to start.
+- Nothing is queued while the program's email is on hold, and releasing the hold sends no backlog. "Stop these emails"
+  switches off `guardian_digest` for that parent. Deduped on parent, child and week.
+- Preview: a parent sees last week's on the parent page ("See last week's", `GET /api/parent/athletes/{id}/week`); staff
+  see what a player's parents get from the player's card ("Parent's weekly email", `GET
+  /api/coach/athletes/{id}/parent-week`, own teams only).
+- The monthly report (`parent_report.py`) is unchanged and still compares nobody.
+
+Tests: `tests/test_parent_weekly.py`.

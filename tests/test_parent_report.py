@@ -141,8 +141,8 @@ class TestNoChildIsComparedToAnother:
 
     def test_the_footer_says_so_out_loud(self, store, family):
         report = parent_report.build(store.conn, family["kid"]["id"], TODAY)
-        assert "do not rank children" in parent_report.render_html(report)
-        assert "do not rank children" in parent_report.render_text(report)
+        assert "Nobody is ranked in this report." in parent_report.render_html(report)
+        assert "Nobody is ranked in this report." in parent_report.render_text(report)
 
 
 class TestAQuietMonthIsHonestAndKind:

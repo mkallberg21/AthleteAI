@@ -416,8 +416,27 @@ async function loadReports(athletes) {
   const reports = await Promise.all(athletes.map((a) =>
     // One child's report failing must not blank the others'.
     api(`/api/parent/athletes/${a.athlete_id}/report`).catch(() => null)));
-  $('reports').innerHTML = reports.filter(Boolean).map(renderReport).join('');
+  // The weekly email, one per child, shown on request exactly as it arrives.
+  const weekly = athletes.map((a) => `<div class="card">
+    <h2 style="margin:0">${esc(a.display_name)}: the weekly email</h2>
+    <p class="small muted" style="margin:6px 0 10px">Every Monday you get an email about ${esc(a.display_name.split(' ')[0])}'s week of training. It is about your own child only.</p>
+    <button type="button" class="secondary inline" data-week-email="${a.athlete_id}">See last week's</button>
+    <span class="small muted" data-week-note></span></div>`).join('');
+  $('reports').innerHTML = reports.filter(Boolean).map(renderReport).join('') + weekly;
 }
+$('reports').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-week-email]');
+  if (!btn) return;
+  // Opened now, inside the tap, or the browser blocks it as a pop-up once the answer arrives.
+  const tab = window.open('', '_blank');
+  try {
+    const res = await api(`/api/parent/athletes/${btn.dataset.weekEmail}/week`);
+    if (tab) { tab.document.open(); tab.document.write(res.html); tab.document.close(); }
+  } catch (err) {
+    if (tab) tab.close();
+    btn.parentElement.querySelector('[data-week-note]').textContent = ' ' + (err.message || 'Could not load it.');
+  }
+});
 
 /**
  * Planned absences.

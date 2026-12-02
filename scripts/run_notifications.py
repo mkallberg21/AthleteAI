@@ -114,6 +114,15 @@ def main() -> int:
             f"digests: {result['composed']} composed, {result['queued']} queued, "
             f"{result['not_queued']} not queued"
         )
+        # Each parent's email about their own child's week goes with it: same morning, same week. Its own try, so
+        # a fault in one family's email never costs the coaches theirs; deduped, so the next run picks it up.
+        try:
+            from offdays import parent_weekly
+
+            sent = parent_weekly.send(conn, dry_run=args.no_email)
+            print(f"parent weeks: {sent['composed']} composed, {sent['queued']} queued, {sent['not_queued']} not queued")
+        except Exception as exc:  # noqa: BLE001
+            print(f"parent weeks failed: {exc!r}")
 
     # Delivery runs on every tick, not just Monday. Queueing and sending are
     # separate steps so a retry does not have to wait a week for the next

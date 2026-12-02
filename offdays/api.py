@@ -78,6 +78,7 @@ from . import curriculum
 from . import evaluation as evaluation_mod
 from . import i18n
 from . import parent_report as parent_report_mod
+from . import parent_weekly as parent_weekly_mod
 from . import roster as roster_mod
 from . import season as season_mod
 from . import team_goals as team_goals_mod
@@ -5747,6 +5748,37 @@ def _shot_payload(store: Store, athlete_id: int) -> dict[str, Any]:
         "standing": shotspeed_mod.standing(store.conn, athlete_id, clock.today().isoformat()),
         "limits": list(shotspeed_mod.LIMITS),
     }
+
+
+def _parent_week(store: Store, athlete_id: int) -> dict[str, Any]:
+    week = parent_weekly_mod.build(store.conn, athlete_id)
+    if week is None:
+        raise HTTPException(status_code=404, detail="unknown athlete")
+    open_url = f"{CONFIG.app_base_url.rstrip('/')}/app/parent.html" if CONFIG.app_base_url else ""
+    return {**week.to_dict(), "html": parent_weekly_mod.render_html(week, open_url)}
+
+
+@app.get("/api/parent/athletes/{athlete_id}/week")
+def parent_week(
+    athlete_id: int,
+    principal: Principal = Depends(_principal),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """Last week for one child, to their own parent, with the email exactly as it arrives on Monday."""
+    guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
+    return _parent_week(store, athlete_id)
+
+
+@app.get("/api/coach/athletes/{athlete_id}/parent-week")
+def coach_parent_week(
+    athlete_id: int,
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """What this player's parents are sent on Monday, for the staff who will be asked about it. Own teams only."""
+    if not _athlete_for_staff(store, principal, athlete_id):
+        raise HTTPException(status_code=404, detail="no such player on your teams")
+    return _parent_week(store, athlete_id)
 
 
 @app.get("/api/parent/athletes/{athlete_id}/shot-speed")
