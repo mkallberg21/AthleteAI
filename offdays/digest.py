@@ -151,6 +151,8 @@ class TeamDigest:
     team_standings: list[dict[str, Any]] = field(default_factory=list)
     # The whole-program report only: one row per team, so a director reads every team they run in one email.
     teams: list[dict[str, Any]] = field(default_factory=list)
+    # The teams whose athletes these numbers are about, by name, so nobody has to guess which team a report means.
+    covers: list[str] = field(default_factory=list)
     # How far this roster has got with signing up. Counts only.
     families: dict[str, int] = field(default_factory=dict)
     target: str = ""
@@ -172,6 +174,9 @@ class TeamDigest:
             "attention": self.attention,
             "team_standings": self.team_standings,
             "teams": self.teams,
+            "covers": self.covers,
+            "scope": scope_label(self),
+            "covers_line": covers_line(self),
             "families": self.families,
             "target": self.target,
         }
@@ -424,7 +429,8 @@ def _headline(digest: TeamDigest, current: WeekStats) -> str:
     records = [k for k in digest.kpis if k.is_record]
     if records:
         top = max(records, key=lambda k: abs(k.delta_pct or 0))
-        return f"Program record: {top.label.lower()} hit {top.formatted()} this week."
+        # A team's report says so: "Program record" on one team's numbers reads as the whole club's.
+        return f"{'Team' if digest.team_id else 'Program'} record: {top.label.lower()} hit {top.formatted()} this week."
 
     improving = [k for k in digest.kpis if k.direction == "up"]
     if improving:
@@ -534,6 +540,9 @@ def compute(
 
     athlete_ids = _roster(conn, org_id, team_id)
     digest.roster_size = len(athlete_ids)
+    digest.covers = [digest.team_name] if team_id is not None else [
+        t["name"] for t in conn.execute("SELECT id, name FROM teams WHERE org_id = ? ORDER BY name, id", (org_id,)).fetchall()
+        if _roster(conn, org_id, int(t["id"]))]
     if not athlete_ids:
         digest.headline = "No athletes on this roster yet."
         return digest
@@ -618,6 +627,36 @@ def _families(conn: sqlite3.Connection, org_id: int, team_id: int | None) -> dic
         "parent_signed_up": int(with_parent),
         "athlete_signed_in": int(c["signed_in"] + c["training"]),
     }
+
+
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def scope_label(digest: "TeamDigest") -> str:
+    """What the report is about, with the team in it: the heading and the start of the subject line.
+
+    A team's report leads with the team. A program's report with one team names that team too, because to the
+    director that report IS the team's.
+    """
+    if digest.team_id:
+        return f"{digest.team_name} ({digest.org_name})" if digest.org_name else digest.team_name
+    if len(digest.covers) == 1:
+        return f"{digest.org_name}, {digest.covers[0]}"
+    return digest.org_name
+
+
+def covers_line(digest: "TeamDigest") -> str:
+    """The sentence under the heading that says whose numbers these are."""
+    n = digest.roster_size
+    players = f"{n} player{'' if n == 1 else 's'}"
+    if digest.team_id:
+        return f"This report is for the {digest.team_name} team only: {players}."
+    if not digest.covers:
+        return f"This report covers the whole program: {players}."
+    if len(digest.covers) == 1:
+        return f"This report is for the {digest.covers[0]} team, the only team in the program: {players}."
+    return f"This report covers all {len(digest.covers)} teams ({_names(digest.covers)}): {players}."
 
 
 def families_line(families: dict[str, int]) -> str:
@@ -806,7 +845,7 @@ def render_html(
   </table>
 </td></tr>""" if needs else ""
 
-    scope = digest.team_name if digest.team_id else digest.org_name
+    scope = scope_label(digest)
 
     return f"""<!doctype html>
 <html><head><meta charset="utf-8">
@@ -828,6 +867,7 @@ def render_html(
       Off-field training &middot; week of {_esc(digest.week_start)}</div>
     <div style="font-size:24px;font-weight:800;color:{INK};margin-top:6px;
                 line-height:1.15">{_esc(scope)}</div>
+    <div style="font-size:14px;color:{MUTED};margin-top:8px;line-height:1.45">{_esc(covers_line(digest))}</div>
   </td></tr>
 
   <tr><td style="padding:20px 22px 6px">
@@ -857,7 +897,6 @@ def render_html(
 
   <tr><td style="padding:16px 22px 22px;border-top:1px solid {LINE}">
     <div style="font-size:11px;color:{MUTED};line-height:1.6">
-      {digest.roster_size} athletes on this roster.
       No individual athlete is named in this email, by design. These are
       team numbers, meant to be shared.
       <br>Athletes' video is analyzed on their own phones and never uploaded.
@@ -880,9 +919,10 @@ def render_text(
     some strip HTML entirely, and a multipart email without it lands in spam
     more often.
     """
-    scope = digest.team_name if digest.team_id else digest.org_name
+    scope = scope_label(digest)
     lines = [
         f"{scope.upper()}: OFF-FIELD TRAINING",
+        covers_line(digest),
         f"Week of {digest.week_start} to {digest.week_end}",
         "",
         digest.headline,
@@ -925,7 +965,7 @@ def render_text(
 
     lines += [
         "",
-        f"{digest.roster_size} athletes on this roster. No individual athlete is",
+        "No individual athlete is",
         "named in this email, by design. Video is analyzed on athletes' own",
         "phones and never uploaded.",
     ]
@@ -936,7 +976,7 @@ def render_text(
 
 def subject_line(digest: TeamDigest) -> str:
     """Concrete enough that a coach opens it without opening it."""
-    scope = digest.team_name if digest.team_id else digest.org_name
+    scope = scope_label(digest)
     participation = digest.kpi("participation")
     if participation and participation.is_record:
         return f"{scope}: record week, {participation.formatted()} of the squad trained"

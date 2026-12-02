@@ -1819,7 +1819,8 @@ async function loadStaff(isDirector) {
 // ---------------------------------------------------------------- digest
 
 function renderDigest(d) {
-  $('digest-week').textContent = `${d.week_start} to ${d.week_end}`;
+  // Which team these numbers are about, in words, before the dates.
+  $('digest-week').textContent = `${d.covers_line ? d.covers_line + ' ' : ''}Week of ${d.week_start} to ${d.week_end}.`;
   $('digest-headline').textContent = d.headline;
 
   $('digest-kpis').innerHTML = d.kpis.map((k) => {

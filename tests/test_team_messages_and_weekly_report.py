@@ -289,6 +289,40 @@ class TestTheWeeklyReport:
             assert 'href="https://app.0ffdays.com/app/coach.html"' in html, "the dashboard link is a real link"
         assert D.ACCENT == "#008BFD"
 
+    def test_every_report_says_which_team_it_is_about(self, w):
+        """A director with one team got "Nashville Dogs" and had to guess that it meant 2031 Red."""
+        team = D.compute(w["conn"], w["org"], team_id=w["red"], today=THIS_MONDAY)
+        assert D.scope_label(team) == "2031 Red (Nashville Dogs)" and D.subject_line(team).startswith("2031 Red (Nashville Dogs): ")
+        assert D.covers_line(team) == "This report is for the 2031 Red team only: 3 players."
+        whole = D.compute(w["conn"], w["org"], today=THIS_MONDAY)
+        assert whole.covers == ["2031 Blue", "2031 Red"] and D.scope_label(whole) == "Nashville Dogs"
+        assert D.covers_line(whole) == "This report covers all 2 teams (2031 Blue and 2031 Red): 4 players."
+        for report in (team, whole):
+            line = D.covers_line(report)
+            assert line in D.render_html(report) and line in D.render_text(report)
+            assert report.to_dict()["covers_line"] == line
+
+    def test_a_one_team_programs_report_names_the_team(self, w):
+        w["conn"].execute("DELETE FROM team_members WHERE team_id = ?", (w["blue"],))
+        w["conn"].execute("UPDATE users SET active = 0 WHERE id = ?", (w["far"]["id"],))
+        w["conn"].commit()
+        only = D.compute(w["conn"], w["org"], today=THIS_MONDAY)
+        assert D.scope_label(only) == "Nashville Dogs, 2031 Red"
+        assert D.subject_line(only).startswith("Nashville Dogs, 2031 Red: ")
+        assert D.covers_line(only) == "This report is for the 2031 Red team, the only team in the program: 3 players."
+        assert "2031 Red" in D.render_html(only) and "2031 Red" in D.render_text(only)
+
+    def test_a_teams_record_is_called_the_teams(self, w):
+        self.week(w)
+        team = D.compute(w["conn"], w["org"], team_id=w["red"], today=THIS_MONDAY)
+        whole = D.compute(w["conn"], w["org"], today=THIS_MONDAY)
+        assert team.headline.startswith("Team record: ") and whole.headline.startswith("Program record: ")
+
+    def test_one_player_is_one_player(self, w):
+        w["conn"].execute("DELETE FROM team_members WHERE team_id = ? AND user_id <> ?", (w["blue"], w["far"]["id"]))
+        w["conn"].commit()
+        assert D.covers_line(D.compute(w["conn"], w["org"], team_id=w["blue"], today=THIS_MONDAY)).endswith(": 1 player.")
+
     def test_words_for_the_change(self):
         assert D.team_change({"trained": 3, "trained_before": 3}) == "same as the week before"
         assert D.team_change({"trained": 4, "trained_before": 3}) == "1 more than the week before"
