@@ -134,6 +134,40 @@ class _NoCacheMiddleware(BaseHTTPMiddleware):
         return response
 
 
+#: Routes that finished with a write still open, and how often (route template, never a real path with ids in it).
+LEFT_OPEN: dict[str, int] = {}
+
+
+class _NothingLeftOpenMiddleware(BaseHTTPMiddleware):
+    """Finish any write a request started and did not commit.
+
+    The server holds one SQLite connection. A write on it opens a transaction, and a route that returns without
+    committing leaves that transaction open until some later request happens to commit. Two things went wrong
+    while it sat open: every other process was locked out of the database (the hourly notifications job, the
+    Monday report and the fifteen minute clean-up all failed with "database is locked"), and a restart would
+    have thrown the pending write away.
+
+    This commits exactly what the next commit on the connection would have committed anyway, only now instead of
+    whenever. It also remembers which route did it, so the route itself can be fixed.
+    """
+
+    async def dispatch(self, request: Request, call_next: ASGIApp) -> Response:
+        try:
+            return await call_next(request)
+        finally:
+            store = _store
+            if store is not None and store.conn.in_transaction:
+                route = request.scope.get("route")
+                where = f"{request.method} {getattr(route, 'path', None) or 'unmatched'}"
+                try:
+                    store.conn.commit()
+                except Exception:  # noqa: BLE001 - never turn a finished response into an error
+                    logger.exception("could not close the write left open by %s", where)
+                if where not in LEFT_OPEN:
+                    logger.warning("%s returned with a write still open; committed it", where)
+                LEFT_OPEN[where] = LEFT_OPEN.get(where, 0) + 1
+
+
 class TokenLoginRequest(BaseModel):
     """POST body for the non-JavaScript sign-in fallback.
 
@@ -200,6 +234,7 @@ app = FastAPI(
 )
 
 app.add_middleware(_NoCacheMiddleware)
+app.add_middleware(_NothingLeftOpenMiddleware)
 
 _store: Store | None = None
 
@@ -2390,7 +2425,10 @@ def vapid_key() -> dict[str, Any]:
 
 
 class BroadcastRequest(BaseModel):
-    team_id: int
+    #: One team, several, or every team the sender runs.
+    team_id: int | None = None
+    team_ids: list[int] = Field(default_factory=list, max_length=200)
+    all_teams: bool = False
     title: str = Field(min_length=1, max_length=120)
     body: str = Field(default="", max_length=500)
 
@@ -2402,18 +2440,41 @@ def coach_broadcast(
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
-    team = store.conn.execute(
-        "SELECT org_id FROM teams WHERE id = ?", (body.team_id,)
-    ).fetchone()
-    if team is None:
-        raise HTTPException(status_code=404, detail="unknown team")
-    if team["org_id"] != principal.org_id:
-        raise HTTPException(status_code=403, detail="team belongs to another program")
-    if not principal.can_see_team(body.team_id):
-        raise HTTPException(status_code=403, detail="you are not assigned to that team")
-    sent = notify.broadcast(store.conn, body.team_id, body.title, body.body, principal.id)
-    _send_now(store, notify.take_mail_ids(), background)
-    return {"sent": sent}
+    """A message from a coach or director to the athletes on one team, several, or all of their teams.
+
+    Every parent is given the same words: a copy in the parent's own feed always, and by email unless the
+    program's email is on hold (offdays/message_copy.py). A coach reaches only the teams they are assigned to;
+    a director or admin reaches any team in the program. An athlete on two of the teams gets it once.
+    """
+    mine = [int(r["id"]) for r in store.conn.execute(
+        "SELECT id FROM teams WHERE org_id = ? ORDER BY id", (principal.org_id,)).fetchall()]
+    if body.all_teams:
+        wanted = [t for t in mine if principal.can_see_team(t)]
+    else:
+        wanted = list(dict.fromkeys(([body.team_id] if body.team_id is not None else []) + body.team_ids))
+    if not wanted:
+        raise HTTPException(status_code=400, detail="Choose a team to send to.")
+    for team_id in wanted:
+        team = store.conn.execute("SELECT org_id FROM teams WHERE id = ?", (team_id,)).fetchone()
+        if team is None:
+            raise HTTPException(status_code=404, detail="unknown team")
+        if team["org_id"] != principal.org_id:
+            raise HTTPException(status_code=403, detail="team belongs to another program")
+        if not principal.can_see_team(team_id):
+            raise HTTPException(status_code=403, detail="you are not assigned to that team")
+    notify.take_mail_ids()  # only this message's copies are counted below
+    out = notify.broadcast_teams(store.conn, wanted, body.title, body.body, principal.id,
+                                 from_name=principal.display_name)
+    queued = notify.take_mail_ids()
+    _send_now(store, queued, background)
+    return {
+        "sent": out["sent"],
+        "teams": len(wanted),
+        "parents_copied": out["parents_copied"],
+        "parent_emails": len(queued),
+        # While this is true parents read their copy in the app only; nothing was emailed and nothing is queued.
+        "email_held": not mailer.can_send(store.conn, principal.org_id),
+    }
 
 
 class NudgeMessageRequest(BaseModel):
@@ -3052,6 +3113,22 @@ def change_plan(
 # Weekly digest
 # ----------------------------------------------------------------------
 
+def _digest_team(principal: Principal, store: Store, team_id: int | None) -> int | None:
+    """Which team's report this caller may read: one of their own, in their own program.
+
+    With no team asked for, a coach assigned to teams gets their first team's report (the one their Monday
+    email carries), and a director or an unassigned coach gets the whole program's.
+    """
+    if team_id is None:
+        return min(principal.team_ids) if principal.team_ids else None
+    team = store.conn.execute("SELECT org_id FROM teams WHERE id = ?", (team_id,)).fetchone()
+    if team is None or team["org_id"] != principal.org_id:
+        raise HTTPException(status_code=404, detail="unknown team")
+    if not principal.can_see_team(team_id):
+        raise HTTPException(status_code=403, detail="you are not assigned to that team")
+    return team_id
+
+
 @app.get("/api/coach/digest")
 def get_digest(
     team_id: int | None = None,
@@ -3059,7 +3136,7 @@ def get_digest(
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
     """Last week's team numbers, as data."""
-    report = digest_mod.compute(store.conn, principal.org_id, team_id=team_id)
+    report = digest_mod.compute(store.conn, principal.org_id, team_id=_digest_team(principal, store, team_id))
     return {"subject": digest_mod.subject_line(report), **report.to_dict()}
 
 
@@ -3074,7 +3151,7 @@ def preview_digest(
     A coach who wants to forward it, print it, or paste it into a team channel
     can do so from here without waiting for Monday.
     """
-    report = digest_mod.compute(store.conn, principal.org_id, team_id=team_id)
+    report = digest_mod.compute(store.conn, principal.org_id, team_id=_digest_team(principal, store, team_id))
     dashboard = (
         f"{CONFIG.app_base_url.rstrip('/')}/app/coach.html"
         if CONFIG.app_base_url else ""
@@ -3099,10 +3176,7 @@ def send_digest(
     Queued first even for a manual send, so a failure is retried by the same
     worker that handles the Monday run rather than silently lost.
     """
-    if body.team_id is not None and not principal.can_see_team(body.team_id):
-        raise HTTPException(status_code=403, detail="you are not assigned to that team")
-
-    report = digest_mod.compute(store.conn, principal.org_id, team_id=body.team_id)
+    report = digest_mod.compute(store.conn, principal.org_id, team_id=_digest_team(principal, store, body.team_id))
     recipient = body.to or store.conn.execute(
         "SELECT email FROM users WHERE id = ?", (principal.id,)
     ).fetchone()["email"]

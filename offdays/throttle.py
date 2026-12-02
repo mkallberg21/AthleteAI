@@ -167,11 +167,13 @@ def record_success(conn: sqlite3.Connection, attempt: Attempt) -> None:
     if not attempt.keys:
         return
     placeholders = ",".join("?" for _ in attempt.keys)
-    cur = conn.execute(
-        f"DELETE FROM auth_attempts WHERE key IN ({placeholders})", attempt.keys
-    )
-    if cur.rowcount:
-        conn.commit()
+    # Look before deleting. This runs on every signed-in request, and a DELETE that matches nothing still opens a
+    # write on the shared connection. Left uncommitted, that write locked every other process out of the database
+    # (the hourly job and the Monday report failed with "database is locked") until some later request committed.
+    if conn.execute(f"SELECT 1 FROM auth_attempts WHERE key IN ({placeholders}) LIMIT 1", attempt.keys).fetchone() is None:
+        return
+    conn.execute(f"DELETE FROM auth_attempts WHERE key IN ({placeholders})", attempt.keys)
+    conn.commit()
 
 
 def state(conn: sqlite3.Connection, key: str) -> dict | None:

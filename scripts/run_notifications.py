@@ -105,12 +105,10 @@ def main() -> int:
     if clips:
         print(f"deleted {clips} shared clips past their expiry")
 
-    # The coach digest goes out once a week. Gated on the weekday rather than on
-    # a separate cron entry so there is one scheduled job to configure, and
-    # deduped by week so running it twice on a Monday is harmless.
-    from datetime import date
-
-    if args.digest or date.today().weekday() == 0:
+    # The weekly report goes out on Monday morning by the program's clock, and on a later day of the week if
+    # Monday's run did not happen (notify.coach_digests_due). One scheduled job to configure, and deduped by week
+    # so running it twice is harmless.
+    if args.digest or notify.coach_digests_due(conn):
         result = notify.send_coach_digests(conn, dry_run=args.no_email)
         print(
             f"digests: {result['composed']} composed, {result['queued']} queued, "

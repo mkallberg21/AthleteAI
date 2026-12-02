@@ -708,22 +708,70 @@ def notify_badges(conn: sqlite3.Connection, athlete_id: int, badge_keys: list[st
 
 
 def broadcast(
-    conn: sqlite3.Connection, team_id: int, title: str, body: str, sender_id: int
+    conn: sqlite3.Connection, team_id: int, title: str, body: str, sender_id: int,
+    from_name: str = "", stamp: str | None = None,
 ) -> int:
-    """A coach message to a whole team."""
+    """A coach or director's message to a whole team. Parents get their copy through `enqueue`."""
     made = 0
-    stamp = _iso(_now())
+    stamp = stamp or _message_stamp()
     for athlete in conn.execute(
         "SELECT u.id FROM users u JOIN team_members tm ON tm.user_id = u.id "
         "WHERE tm.team_id = ? AND u.role = 'athlete' AND u.active = 1",
         (team_id,),
-    ):
+    ).fetchall():
         if enqueue(
             conn, athlete["id"], Kind.COACH_MESSAGE, title, body,
-            dedupe_key=f"{Kind.COACH_MESSAGE}:{sender_id}:{stamp}",
+            dedupe_key=f"{Kind.COACH_MESSAGE}:{sender_id}:{stamp}", from_name=from_name,
         ):
             made += 1
     return made
+
+
+def _message_stamp() -> str:
+    """One per message. The random tail keeps two messages sent in the same second from being taken for one."""
+    import secrets
+
+    return f"{_iso(_now())}:{secrets.token_hex(4)}"
+
+
+def broadcast_teams(
+    conn: sqlite3.Connection, team_ids: list[int], title: str, body: str, sender_id: int, from_name: str = ""
+) -> dict[str, int]:
+    """One message to several teams.
+
+    An athlete on two of the teams gets it once, because every team shares the one stamp. Returns how many athletes
+    it reached and how many parents were given their in-app copy.
+    """
+    stamp = _message_stamp()
+    sent = sum(broadcast(conn, t, title, body, sender_id, from_name=from_name, stamp=stamp) for t in team_ids)
+    key = f"{Kind.COACH_MESSAGE}:{sender_id}:{stamp}"
+    parents = conn.execute(
+        "SELECT COUNT(DISTINCT user_id) AS n FROM notifications WHERE is_copy = 1 AND kind = ? "
+        "AND substr(dedupe_key, -length(?)) = ?", (Kind.COACH_MESSAGE, key, key)).fetchone()["n"]
+    return {"sent": sent, "parents_copied": int(parents)}
+
+
+#: The weekly report goes out on Monday from this hour, by the program's clock.
+DIGEST_HOUR = 6
+
+
+def coach_digests_due(conn: sqlite3.Connection, now: datetime | None = None) -> bool:
+    """Is it time to send last week's report?
+
+    Monday from six in the morning by the program's clock (offdays/clock.py), not the server's: by the server's
+    clock "Monday" began on Sunday evening, when the week being reported had not finished. And Tuesday to
+    Thursday if Monday's run did not happen, so a bad Monday costs a day and not the week's report. From Friday
+    it is left: the next one is nearer than the last.
+    """
+    from . import digest as digest_mod
+
+    local = (now or clock.now_utc()).astimezone(clock.zone())
+    if local.weekday() > 3 or (local.weekday() == 0 and local.hour < DIGEST_HOUR):
+        return False
+    start, _ = digest_mod.last_complete_week(local.date())
+    return conn.execute(
+        "SELECT 1 FROM notifications WHERE kind = ? AND dedupe_key LIKE ? LIMIT 1",
+        (Kind.COACH_DIGEST, f"{Kind.COACH_DIGEST}:{start.isoformat()}:%")).fetchone() is None
 
 
 def notify_inactive(conn: sqlite3.Connection, quiet_days: int = 7, today: date | None = None) -> int:

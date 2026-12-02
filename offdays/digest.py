@@ -96,7 +96,7 @@ class KPI:
     def formatted(self, value: float | None = None) -> str:
         raw = self.value if value is None else value
         if raw is None:
-            return "–"
+            return "n/a"
         if self.unit == "percent":
             return f"{raw * 100:.0f}%"
         if self.unit == "score":
@@ -149,6 +149,10 @@ class TeamDigest:
     # Counts only -- never names. The dashboard has the names.
     attention: dict[str, int] = field(default_factory=dict)
     team_standings: list[dict[str, Any]] = field(default_factory=list)
+    # The whole-program report only: one row per team, so a director reads every team they run in one email.
+    teams: list[dict[str, Any]] = field(default_factory=list)
+    # How far this roster has got with signing up. Counts only.
+    families: dict[str, int] = field(default_factory=dict)
     target: str = ""
 
     def kpi(self, key: str) -> KPI | None:
@@ -167,6 +171,8 @@ class TeamDigest:
             "milestones": self.milestones,
             "attention": self.attention,
             "team_standings": self.team_standings,
+            "teams": self.teams,
+            "families": self.families,
             "target": self.target,
         }
 
@@ -363,7 +369,7 @@ def build_kpis(
         value=float(current.athlete_days),
         previous=float(previous.athlete_days),
         best=best(lambda w: float(w.athlete_days)),
-        blurb="Athlete-days across the squad -- the raw amount of showing up.",
+        blurb="Athlete-days across the squad: the raw amount of showing up.",
     )
 
     offhand = KPI(
@@ -566,12 +572,71 @@ def compute(
         1 for aid in athlete_ids if store.load_state(aid).rest_recommended
     )
 
+    digest.families = _families(conn, org_id, team_id)
+
     if team_id is None:
         from .leaderboard import team_standings
 
         digest.team_standings = team_standings(conn, org_id, "week")
+        digest.teams = _team_rows(conn, org_id, start, end, prev_start, prev_end)
 
     return digest
+
+
+def _team_rows(conn: sqlite3.Connection, org_id: int, start: date, end: date,
+               prev_start: date, prev_end: date) -> list[dict[str, Any]]:
+    """One line per team for the same week, in name order. Empty when the program has fewer than two teams."""
+    rows = []
+    for team in conn.execute("SELECT id, name FROM teams WHERE org_id = ? ORDER BY name, id", (org_id,)).fetchall():
+        ids = _roster(conn, org_id, int(team["id"]))
+        if not ids:
+            continue
+        now = measure_week(conn, ids, start, end)
+        before = measure_week(conn, ids, prev_start, prev_end)
+        rows.append({
+            "team_id": int(team["id"]), "team_name": team["name"], "roster": len(ids),
+            "trained": now.active_athletes, "trained_before": before.active_athletes,
+            "sessions": now.sessions, "not_trained": len(ids) - now.active_athletes,
+        })
+    return rows if len(rows) > 1 else []
+
+
+def _families(conn: sqlite3.Connection, org_id: int, team_id: int | None) -> dict[str, int]:
+    """How many on this roster have a parent signed up and have signed in themselves."""
+    from . import funnel
+
+    f = funnel.funnel(conn, org_id, team_ids=[team_id] if team_id is not None else None)
+    c = f["counts"]
+    ids = [a["athlete_id"] for a in f["athletes"]]
+    # Counted from the parent accounts themselves. An athlete's stage says how far the athlete has got, and an
+    # athlete old enough to sign up alone gets all the way to training with no parent at all.
+    with_parent = conn.execute(
+        f"SELECT COUNT(DISTINCT athlete_id) AS n FROM guardians WHERE athlete_id IN ({','.join('?' for _ in ids)})",
+        ids).fetchone()["n"] if ids else 0
+    return {
+        "athletes": int(f["total"]),
+        "parent_signed_up": int(with_parent),
+        "athlete_signed_in": int(c["signed_in"] + c["training"]),
+    }
+
+
+def families_line(families: dict[str, int]) -> str:
+    """One sentence on sign-up, or nothing once everyone is in."""
+    total = families.get("athletes", 0)
+    signed = families.get("athlete_signed_in", 0)
+    if not total or signed >= total:
+        return ""
+    parents = families.get("parent_signed_up", 0)
+    return (f"{signed} of {total} athletes have signed in so far, and {parents} of {total} have a parent signed up. "
+            "The Families tab shows who is waiting on what.")
+
+
+def team_change(row: dict[str, Any]) -> str:
+    """"2 more than the week before", in words that survive a count of one or none."""
+    diff = row["trained"] - row["trained_before"]
+    if diff == 0:
+        return "same as the week before"
+    return f"{abs(diff)} {'more' if diff > 0 else 'fewer'} than the week before"
 
 
 # ---------------------------------------------------------------------------
@@ -591,7 +656,7 @@ PAPER = "#f4f6f8"
 CARD = "#ffffff"
 UP = "#0f7a54"
 DOWN = "#a8531f"
-ACCENT = "#d6491a"
+ACCENT = "#008BFD"
 
 FONT = (
     "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
@@ -650,7 +715,7 @@ def _kpi_cell(kpi: KPI) -> str:
       <div style="font-size:12px;color:{color};font-weight:600">
         {arrow} {_esc(kpi.change_text())}
         <span style="color:{MUTED};font-weight:400">
-          (was {_esc(kpi.formatted(kpi.previous)) if kpi.previous is not None else "&mdash;"})</span>
+          (was {_esc(kpi.formatted(kpi.previous)) if kpi.previous is not None else "n/a"})</span>
       </div>
       <div style="font-size:12px;color:{MUTED};line-height:1.45;margin-top:8px">
         {_esc(kpi.blurb)}</div>
@@ -689,25 +754,35 @@ def render_html(
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{milestones}</table>
 </td></tr>""" if milestones else ""
 
-    standings = ""
-    if digest.team_standings:
-        rows_html = "".join(
-            f'<tr><td style="padding:6px 0;font-size:14px;color:{INK}">'
-            f'<b>{t["rank"]}.</b> {_esc(t["team_name"])}</td>'
-            f'<td align="right" style="padding:6px 0;font-size:14px;color:{INK};'
-            f'font-weight:700">{t["xp_per_athlete"]:,.0f}</td>'
-            f'<td align="right" style="padding:6px 0;font-size:12px;color:{MUTED}">'
-            f'{t["participation"] * 100:.0f}% training</td></tr>'
-            for t in digest.team_standings
-        )
-        standings = f"""
+    head = (f'font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{MUTED};'
+            f'padding:0 0 6px;border-bottom:1px solid {LINE}')
+    cell = f'padding:8px 0;font-size:14px;color:{INK};border-bottom:1px solid {LINE}'
+    team_rows = "".join(
+        f'<tr><td style="{cell}"><b>{_esc(t["team_name"])}</b></td>'
+        f'<td align="right" style="{cell}"><b>{t["trained"]} of {t["roster"]}</b> trained'
+        f'<div style="font-size:12px;color:{MUTED}">{_esc(team_change(t))}</div></td>'
+        f'<td align="right" style="{cell}">{t["sessions"]:,}'
+        f'<div style="font-size:12px;color:{MUTED}">session{"" if t["sessions"] == 1 else "s"}</div></td></tr>'
+        for t in digest.teams
+    )
+    teams_block = f"""
 <tr><td style="padding:18px 22px 4px">
   <div style="font-size:13px;font-weight:700;letter-spacing:.06em;
-              text-transform:uppercase;color:{MUTED};margin-bottom:6px">
-    Team standings <span style="font-weight:400;text-transform:none;
-    letter-spacing:0">&mdash; XP per athlete, so squad size doesn't decide it</span></div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows_html}</table>
-</td></tr>"""
+              text-transform:uppercase;color:{MUTED};margin-bottom:8px">Team by team</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    <tr><td style="{head}">Team</td><td align="right" style="{head}">Athletes</td>
+        <td align="right" style="{head}">Sessions</td></tr>
+    {team_rows}
+  </table>
+</td></tr>""" if digest.teams else ""
+
+    sign_up = families_line(digest.families)
+    families_block = f"""
+<tr><td style="padding:14px 22px 4px">
+  <div style="font-size:13px;font-weight:700;letter-spacing:.06em;
+              text-transform:uppercase;color:{MUTED};margin-bottom:6px">Getting everyone in</div>
+  <div style="font-size:14px;color:{INK};line-height:1.5">{_esc(sign_up)}</div>
+</td></tr>""" if sign_up else ""
 
     needs = attention_lines(digest.attention)
 
@@ -720,8 +795,8 @@ def render_html(
         For your eyes only</div>
       <div style="font-size:13px;color:{MUTED};line-height:1.55">
         {_esc(" &middot; ".join(needs))}.
-        <br>Names are in your dashboard, deliberately not in this email &mdash;
-        it gets forwarded.
+        <br>Names are in your dashboard and deliberately not in this email,
+        because it gets forwarded.
       </div>
       {f'<div style="margin-top:10px"><a href="{_esc(dashboard_url)}" '
        f'style="display:inline-block;background:{INK};color:#fff;text-decoration:none;'
@@ -737,7 +812,7 @@ def render_html(
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>{_esc(scope)} &mdash; week of {_esc(digest.week_start)}</title>
+<title>{_esc(scope)}: week of {_esc(digest.week_start)}</title>
 </head>
 <body style="margin:0;padding:0;background:{PAPER};font-family:{FONT}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
@@ -763,7 +838,8 @@ def render_html(
   <tr><td style="padding:8px 16px">{kpi_table}</td></tr>
 
   {milestones_block}
-  {standings}
+  {teams_block}
+  {families_block}
 
   <tr><td style="padding:18px 22px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
@@ -782,9 +858,9 @@ def render_html(
   <tr><td style="padding:16px 22px 22px;border-top:1px solid {LINE}">
     <div style="font-size:11px;color:{MUTED};line-height:1.6">
       {digest.roster_size} athletes on this roster.
-      No individual athlete is named in this email, by design &mdash; these are
+      No individual athlete is named in this email, by design. These are
       team numbers, meant to be shared.
-      <br>Athletes' video is analysed on their own phones and never uploaded.
+      <br>Athletes' video is analyzed on their own phones and never uploaded.
       {f'<br><a href="{_esc(unsubscribe_url)}" style="color:{MUTED}">'
        f'Stop receiving this weekly email</a>' if unsubscribe_url else ''}
     </div>
@@ -806,7 +882,7 @@ def render_text(
     """
     scope = digest.team_name if digest.team_id else digest.org_name
     lines = [
-        f"{scope.upper()} - OFF-FIELD TRAINING",
+        f"{scope.upper()}: OFF-FIELD TRAINING",
         f"Week of {digest.week_start} to {digest.week_end}",
         "",
         digest.headline,
@@ -821,15 +897,18 @@ def render_text(
 
     if digest.milestones:
         lines += ["", "WHAT THE SQUAD DID"]
-        lines += [f"  - {m}" for m in digest.milestones]
+        lines += [f"  * {m}" for m in digest.milestones]
 
-    if digest.team_standings:
-        lines += ["", "TEAM STANDINGS (XP per athlete)"]
+    if digest.teams:
+        lines += ["", "TEAM BY TEAM"]
         lines += [
-            f"  {t['rank']}. {t['team_name']}: {t['xp_per_athlete']:,.0f}"
-            f"  ({t['participation'] * 100:.0f}% training)"
-            for t in digest.team_standings
+            f"  {t['team_name']}: {t['trained']} of {t['roster']} trained ({team_change(t)}), "
+            f"{t['sessions']:,} session{'' if t['sessions'] == 1 else 's'}"
+            for t in digest.teams
         ]
+
+    if families_line(digest.families):
+        lines += ["", "GETTING EVERYONE IN", "  " + families_line(digest.families)]
 
     lines += ["", f"BEAT THIS: {digest.target}"]
 
@@ -847,7 +926,7 @@ def render_text(
     lines += [
         "",
         f"{digest.roster_size} athletes on this roster. No individual athlete is",
-        "named in this email, by design. Video is analysed on athletes' own",
+        "named in this email, by design. Video is analyzed on athletes' own",
         "phones and never uploaded.",
     ]
     if unsubscribe_url:

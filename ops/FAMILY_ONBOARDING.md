@@ -786,3 +786,34 @@ for a team or a player, every athlete whose list really grew is told (`offdays/n
 - The routes answer with `athletes_notified`.
 
 Code: `offdays/new_drills.py`, `tests/test_new_drill_notice.py`, `scripts/ui/walk-new-drill-notice.mjs`.
+
+## Messages to the teams, and the weekly report
+
+**Message your athletes** (dashboard card, `POST /api/coach/broadcast`). A director or admin can send to one team,
+several (`team_ids`) or every team (`all_teams`); a coach reaches only the teams they are assigned to. The athlete
+reads it in Alerts. Every parent gets the same words: a copy in the parent's own feed always, and an email unless the
+program's email is on hold (`offdays/message_copy.py`; nothing is queued while held, so releasing the hold sends no
+backlog). An athlete on two of the teams gets it once. The answer says how many athletes it reached, how many parents
+were copied, how many emails went out, and whether email is held. Messages go one way; replies are by email.
+
+**The weekly report** (`offdays/digest.py`, `notifications.send_coach_digests`). Every Monday from six in the morning
+by the program's clock, the hourly job emails last week's numbers to the director, the admins and every coach:
+
+- a coach gets one email for each team they are assigned to;
+- the director's and admins' covers the whole program, with a "Team by team" table (athletes who trained out of the
+  roster, the change on the week before, sessions) when there are two or more teams;
+- both say how far sign-up has got ("9 of 21 athletes have signed in so far...") until everyone is in;
+- no athlete is named, on purpose, because the email gets forwarded. Names are one button away on the dashboard.
+
+It respects the program's email hold (the in-app copy still lands) and each person's own "Email it to me on Mondays"
+switch. If Monday's run does not happen it is made up on Tuesday to Thursday, once (`notifications.coach_digests_due`).
+A coach can read only their own teams' report, and nobody can read another program's (`api._digest_team`).
+
+**"database is locked".** The server holds one SQLite connection, and a write that is not committed keeps every other
+process out. `throttle.record_success` ran a DELETE on every signed-in request and committed only when it removed
+something, so the hourly job, the Monday report and the fifteen minute clean-up failed for hours at a time. It now
+looks before it deletes, and `api._NothingLeftOpenMiddleware` commits and names (`api.LEFT_OPEN`, and a log line) any
+route that returns with a write still open. To check the box: `grep -c "database is locked" ~/offdays-logs/*.log`
+should stop growing.
+
+Code: `tests/test_team_messages_and_weekly_report.py`, `scripts/ui/walk-team-message.mjs`.
