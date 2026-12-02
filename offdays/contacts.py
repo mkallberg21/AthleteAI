@@ -28,6 +28,11 @@ from typing import Any
 from . import csv_safe
 
 
+#: The most parent addresses the program keeps for one athlete. A roster brings up to two; a director can add more
+#: from the Families tab when the first parent has not signed up.
+MAX_EMAILS_PER_ATHLETE = 3
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 

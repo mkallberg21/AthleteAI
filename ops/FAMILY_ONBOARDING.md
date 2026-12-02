@@ -817,3 +817,22 @@ route that returns with a write still open. To check the box: `grep -c "database
 should stop growing.
 
 Code: `tests/test_team_messages_and_weekly_report.py`, `scripts/ui/walk-team-message.mjs`.
+
+## Adding another parent from the Families tab
+
+When the parent the roster named has not signed the athlete up, a director, admin or coach can add another parent's
+email on the athlete's row ("Add another parent", or "Add a parent" when none is on file). `POST
+/api/coach/families/parent` with `athlete_id`, `email`, optional `name`.
+
+- The new parent gets an invite of their own. The first parent's invite is left alone: there is one live invite per
+  **address**, not per athlete, so whichever parent opens theirs first signs the athlete up. "Resend invite to parent"
+  goes to the first address; each later address has its own "Resend" (`email` on `/api/coach/families/nudge`).
+- The address is kept as a roster address (`guardian_contacts.source = 'roster'`), because the program supplied it. So
+  it works with the team link, and it is added for a brother or sister the roster lists under the same parent (only
+  ones the person adding it can see), so one invite covers the family.
+- While email is on hold nothing is sent; the row shows the invite to send by hand, the same as a resend.
+- At most three addresses per athlete (`contacts.MAX_EMAILS_PER_ATHLETE`). Refused: an address already on file, one that
+  bounced or unsubscribed, another program's athlete, a coach's athlete on a team they do not run.
+- `/api/coach/families` rows carry `parents` (every address, first one first, with `signed_up`) and `can_add_parent`.
+
+Code: `api.add_family_parent`, `api._invite_parent`, `tests/test_second_parent.py`, `scripts/ui/walk-second-parent.mjs`.

@@ -657,15 +657,19 @@ button.tiny:hover, a.tiny:hover { border-color: var(--accent); text-decoration: 
    re-skin styled only .form-input / .form-label and left every plain
    <input> on coach.html at the browser default. These are the same rules
    the dashboard had before the re-skin, in the new tokens. */
+/* [class="fold-item"] too: a card that folds marks each of its direct children with that class, so a bare field
+   sitting straight inside one no longer matched :not([class]) and fell back to the browser's own look (the
+   "Message your athletes" card). */
 input:not([class]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
-select:not([class]) {
+input[class="fold-item"]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+select:not([class]), select[class="fold-item"] {
   font: inherit; font-size: 1rem; width: 100%; padding: 0.7rem 0.9rem; min-height: 44px;
   background: var(--surface-2); color: var(--text);
   border: 1.5px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 10px;
   -webkit-appearance: none; appearance: none;
 }
-input:not([class]):focus, select:not([class]):focus { outline: none; border-color: var(--accent); }
-label:not([class]) {
+input:not([class]):focus, select:not([class]):focus, input[class="fold-item"]:focus, select[class="fold-item"]:focus { outline: none; border-color: var(--accent); }
+label:not([class]), label[class="fold-item"] {
   display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-muted);
   text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;
 }

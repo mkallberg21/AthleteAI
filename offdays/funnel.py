@@ -130,6 +130,17 @@ def funnel(
         (Scope.PARTICIPATION, *params),
     ).fetchall()
 
+    # Every parent address the program holds, per athlete, oldest first: the first is the one "Resend" goes to.
+    from . import contacts
+
+    parents: dict[int, list[dict[str, Any]]] = {}
+    for c in conn.execute(
+        "SELECT athlete_id, name, email, guardian_id FROM guardian_contacts WHERE org_id = ? AND email <> '' ORDER BY id",
+        (org_id,),
+    ).fetchall():
+        parents.setdefault(int(c["athlete_id"]), []).append(
+            {"name": c["name"] or "", "email": c["email"], "signed_up": c["guardian_id"] is not None})
+
     athletes = []
     counts = {k: 0 for k, _, _ in STAGES}
     for r in rows:
@@ -144,6 +155,8 @@ def funnel(
             "who": WHO[stage],
             "parent_name": r["parent_name"] or "",
             "parent_email": r["parent_email"] or "",
+            "parents": parents.get(int(r["athlete_id"]), []),
+            "can_add_parent": len(parents.get(int(r["athlete_id"]), [])) < contacts.MAX_EMAILS_PER_ATHLETE,
             "last_invited_at": r["last_invited_at"],
             "link_sent_at": r["link_sent_at"],
             "last_seen_at": r["last_seen_at"],

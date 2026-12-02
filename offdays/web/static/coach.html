@@ -12,7 +12,7 @@
 <meta name="theme-color" content="#0A0A0B">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=4">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=4">
-<link rel="stylesheet" href="styles.css?v=42">
+<link rel="stylesheet" href="styles.css?v=43">
 <style id="home-style">
 /* The director's home. Kept here, not in styles.css, so it ships without re-pinning the shared stylesheet. */
 #home-card .home-tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin:0 0 12px; }
@@ -639,6 +639,18 @@
       </div>
       <div id="team-link-status" class="small" role="status" style="margin-top:8px"></div>
       <div id="team-link-signups" class="small" style="margin-top:8px"></div>
+    </div>
+    <!-- Another parent for one athlete, when the first has not signed up. Outside the list so a refresh does not wipe it. -->
+    <div id="fam-add-box" class="hidden" style="border:1px solid var(--border);border-radius:10px;padding:12px;margin:0 0 12px">
+      <b id="fam-add-title">Add another parent</b>
+      <p class="small muted" style="margin:4px 0 8px">This parent gets an invite of their own. The first parent's invite still works, so whichever of them opens it first signs the athlete up.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <div style="flex:1 1 160px"><label for="fam-add-name">Parent's name (optional)</label><input id="fam-add-name" maxlength="120" autocomplete="off" placeholder="Pat Cole"></div>
+        <div style="flex:1 1 220px"><label for="fam-add-email">Parent's email</label><input id="fam-add-email" type="email" maxlength="200" autocomplete="off" placeholder="pat@example.com"></div>
+        <button type="button" class="inline" id="fam-add-send">Add and invite</button>
+        <button type="button" class="secondary inline" id="fam-add-cancel">Cancel</button>
+      </div>
+      <div id="fam-add-err" class="err hidden"></div>
     </div>
     <div id="fam-bulk-result" class="fam-result hidden" role="status"></div>
     <div id="fam-bar" class="fam-bar hidden">
@@ -4811,9 +4823,15 @@ function renderFamilies() {
       : a.who === 'athlete' ? '<span class="pill">athlete</span>'
       : a.who === 'program' ? '<span class="pill bad">coach or director</span>'
       : '<span class="pill ok">done</span>';
-    const parent = a.parent_name || a.parent_email
+    // Every parent address on file, the first first. A later one can be invited again by itself.
+    const others = (a.parents || []).filter((p) => p.email !== a.parent_email);
+    const parent = (a.parent_name || a.parent_email
       ? `${esc(a.parent_name)}${a.parent_name && a.parent_email ? ' &middot; ' : ''}${esc(a.parent_email)}`
-      : 'No parent on file';
+      : 'No parent on file')
+      + others.map((p) => `<br>${esc(p.name)}${p.name ? ' &middot; ' : ''}${esc(p.email)}${p.signed_up ? ' <span class="pill ok">signed up</span>'
+        : a.can_nudge ? ` <button type="button" class="tiny" data-nudge="${a.athlete_id}" data-nudge-email="${esc(p.email)}">Resend</button>` : ''}`).join('')
+      + (a.can_add_parent && a.stage !== 'training'
+        ? `<br><button type="button" class="tiny" data-add-parent="${a.athlete_id}" data-add-name="${esc(a.display_name)}">${a.parent_email ? 'Add another parent' : 'Add a parent'}</button>` : '');
     const action = resent.has(a.athlete_id) ? resentHtml(resent.get(a.athlete_id))
       : a.can_nudge
       ? `<button class="secondary inline" data-nudge="${a.athlete_id}" title="Makes a fresh invite for this athlete's parent. Nothing is sent until you send it.">Resend invite to parent</button>`
@@ -5149,7 +5167,7 @@ $('families').addEventListener('click', async (e) => {
   btn.textContent = 'Sending…';
   try {
     const res = await api('/api/coach/families/nudge', {
-      method: 'POST', body: { athlete_id: Number(btn.dataset.nudge), intro: $('msg-intro').value },
+      method: 'POST', body: { athlete_id: Number(btn.dataset.nudge), intro: $('msg-intro').value, email: btn.dataset.nudgeEmail || '' },
     });
     // The program is not sending email, and this sends nothing: it hands the
     // director the invite to send himself. Kept, because the redraw below
@@ -5163,6 +5181,40 @@ $('families').addEventListener('click', async (e) => {
     btn.textContent = before;
     alert(err.message || 'Could not send the invite.');
   }
+});
+
+// ---- Another parent for one athlete (POST /api/coach/families/parent).
+let famAddFor = null;
+function famAddClose() { famAddFor = null; $('fam-add-box').classList.add('hidden'); $('fam-add-err').classList.add('hidden'); }
+$('families').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-add-parent]');
+  if (!btn) return;
+  famAddFor = Number(btn.dataset.addParent);
+  $('fam-add-title').textContent = `Add another parent for ${btn.dataset.addName}`;
+  $('fam-add-name').value = ''; $('fam-add-email').value = '';
+  $('fam-add-err').classList.add('hidden');
+  $('fam-add-box').classList.remove('hidden');
+  $('fam-add-box').scrollIntoView({ block: 'nearest' });
+  $('fam-add-email').focus();
+});
+$('fam-add-cancel').addEventListener('click', famAddClose);
+$('fam-add-email').addEventListener('input', () => $('fam-add-err').classList.add('hidden'));
+$('fam-add-send').addEventListener('click', async () => {
+  const err = $('fam-add-err');
+  err.classList.add('hidden');
+  const email = $('fam-add-email').value.trim();
+  if (!famAddFor || !email) { err.textContent = 'Type the parent\u2019s email address.'; err.classList.remove('hidden'); return; }
+  $('fam-add-send').disabled = true;
+  try {
+    const res = await api('/api/coach/families/parent', { method: 'POST', body: {
+      athlete_id: famAddFor, email, name: $('fam-add-name').value.trim(), intro: $('msg-intro').value } });
+    // Same as a resend: with email on hold this hands back the invite to send by hand, shown on the athlete's row.
+    resent.set(famAddFor, res);
+    famAddClose();
+    renderFamilies();
+    loadFamilies();
+  } catch (e) { err.textContent = e.message || 'Could not add that parent.'; err.classList.remove('hidden'); }
+  $('fam-add-send').disabled = false;
 });
 
 async function loadParents(isDirector) {

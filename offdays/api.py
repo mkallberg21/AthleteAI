@@ -3924,6 +3924,8 @@ def coach_families(
 class NudgeRequest(BaseModel):
     athlete_id: int
     intro: str = Field(default="", max_length=invites_mod.MAX_INTRO)
+    #: Which of the athlete's parents on file. Empty is the first one.
+    email: str = Field(default="", max_length=200)
 
 
 def _send_now(store: Store, queued: list[int], background: BackgroundTasks) -> None:
@@ -3935,8 +3937,39 @@ def _send_now(store: Store, queued: list[int], background: BackgroundTasks) -> N
         background.add_task(mailer.flush, store.conn, only_ids=list(queued))
 
 
+def _invite_parent(principal: Principal, store: Store, athlete_id: int, email: str, intro: str,
+                   queued: list[int] | None, family: list[int]) -> dict[str, Any]:
+    """Make an invite for this athlete addressed to `email`, send it if the program is sending, and hand back the
+    message either way so a director whose email is on hold can send it themselves."""
+    invite = guardians_mod.create_invite(store.conn, athlete_id, principal.id, email)
+    sent = invites_mod.deliver(
+        store.conn, invite, intro=intro, queued_ids=queued,
+        **store._invite_sender(principal.org_id, principal.id)
+    )
+    subject, html, text = invites_mod.compose(
+        athlete_name=invite["athlete_name"], code=invite["code"], also=invite.get("also_names") or (),
+        intro=intro, reply_to=invites_mod.staff_reply_to(store.conn, principal.id),
+        **store._invite_sender(principal.org_id, principal.id),
+    )
+    return {
+        "athlete_id": athlete_id,
+        "covers": [invite["athlete_name"], *(invite.get("also_names") or [])],
+        "family_ids": family,
+        "invite_id": invite["invite_id"],
+        "display_name": invite["athlete_name"],
+        "email": email,
+        "code": invite["code"],
+        "link": invites_mod.invite_link(invite["code"]),
+        "subject": subject,
+        "text": text,
+        "html": html,
+        "emailed": sent,
+        "smtp_configured": mailer.can_send(store.conn, principal.org_id),
+    }
+
+
 def _nudge_one(principal: Principal, store: Store, athlete_id: int, intro: str = "",
-               queued: list[int] | None = None) -> dict[str, Any]:
+               queued: list[int] | None = None, email: str = "") -> dict[str, Any]:
     """Make a fresh parent invite for one athlete and send it if the program is sending.
 
     The one place this happens, for the single button and for "many at once", so the two cannot drift apart.
@@ -3959,11 +3992,18 @@ def _nudge_one(principal: Principal, store: Store, athlete_id: int, intro: str =
             status_code=409,
             detail="a parent is already signed up for this athlete; the next step is theirs",
         )
-    contact = store.conn.execute(
-        "SELECT email FROM guardian_contacts WHERE athlete_id = ? AND email <> '' "
-        "ORDER BY id LIMIT 1",
-        (athlete_id,),
-    ).fetchone()
+    wanted = (email or "").strip().lower()
+    if wanted:
+        contact = store.conn.execute(
+            "SELECT email FROM guardian_contacts WHERE athlete_id = ? AND lower(email) = ?", (athlete_id, wanted)).fetchone()
+        if contact is None:
+            raise HTTPException(status_code=404, detail="that address is not on file for this athlete")
+    else:
+        contact = store.conn.execute(
+            "SELECT email FROM guardian_contacts WHERE athlete_id = ? AND email <> '' "
+            "ORDER BY id LIMIT 1",
+            (athlete_id,),
+        ).fetchone()
     if contact is None:
         raise HTTPException(status_code=409, detail="no parent email on file for this athlete")
     # One live invite per family: retire this athlete's and any brother's or sister's under the same address.
@@ -3973,36 +4013,10 @@ def _nudge_one(principal: Principal, store: Store, athlete_id: int, intro: str =
             c.execute(
                 "UPDATE guardian_invites SET revoked_at = ? WHERE athlete_id = ? "
                 "AND redeemed_at IS NULL AND revoked_at IS NULL "
-                "AND (athlete_id = ? OR lower(COALESCE(email,'')) = lower(?))",
+                "AND ((athlete_id = ? AND COALESCE(email,'') = '') OR lower(COALESCE(email,'')) = lower(?))",
                 (guardians_mod._iso(guardians_mod._now()), aid, athlete_id, contact["email"]),
             )
-    invite = guardians_mod.create_invite(
-        store.conn, athlete_id, principal.id, contact["email"]
-    )
-    sent = invites_mod.deliver(
-        store.conn, invite, intro=intro, queued_ids=queued,
-        **store._invite_sender(principal.org_id, principal.id)
-    )
-    subject, html, text = invites_mod.compose(
-        athlete_name=invite["athlete_name"], code=invite["code"], also=invite.get("also_names") or (),
-        intro=intro, reply_to=invites_mod.staff_reply_to(store.conn, principal.id),
-        **store._invite_sender(principal.org_id, principal.id),
-    )
-    return {
-        "athlete_id": athlete_id,
-        "covers": [invite["athlete_name"], *(invite.get("also_names") or [])],
-        "family_ids": family,
-        "invite_id": invite["invite_id"],
-        "display_name": invite["athlete_name"],
-        "email": contact["email"],
-        "code": invite["code"],
-        "link": invites_mod.invite_link(invite["code"]),
-        "subject": subject,
-        "text": text,
-        "html": html,
-        "emailed": sent,
-        "smtp_configured": mailer.can_send(store.conn, principal.org_id),
-    }
+    return _invite_parent(principal, store, athlete_id, contact["email"], intro, queued, family)
 
 
 @app.post("/api/coach/families/nudge", status_code=201)
@@ -4021,7 +4035,75 @@ def nudge_family(
     parent's, and the dashboard says so instead of sending mail.
     """
     queued: list[int] = []
-    made = _nudge_one(principal, store, body.athlete_id, invites_mod.clean_intro(body.intro), queued)
+    made = _nudge_one(principal, store, body.athlete_id, invites_mod.clean_intro(body.intro), queued, email=body.email)
+    _send_now(store, queued, background)
+    return made
+
+
+class AddParentRequest(BaseModel):
+    athlete_id: int
+    email: str = Field(min_length=3, max_length=200)
+    name: str = Field(default="", max_length=120)
+    intro: str = Field(default="", max_length=invites_mod.MAX_INTRO)
+
+
+@app.post("/api/coach/families/parent", status_code=201)
+def add_family_parent(
+    body: AddParentRequest,
+    background: BackgroundTasks,
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """Put another parent's address on file for an athlete and invite them.
+
+    For the family where the parent the roster named has not signed up: the director or coach adds the other
+    parent, who gets an invite of their own. The first parent's invite stays good, so whichever of them gets to it
+    first signs the athlete up. The address is kept as a roster address (the program supplied it), so it also works
+    with the team link, and it is added for a brother or sister the roster lists under the same parent, so one
+    invite covers the family. While email is on hold nothing is sent and the message is handed back to send by hand.
+    """
+    conn = store.conn
+    owner = conn.execute(
+        "SELECT org_id FROM users WHERE id = ? AND role = 'athlete' AND active = 1", (body.athlete_id,)).fetchone()
+    if owner is None:
+        raise HTTPException(status_code=404, detail="unknown athlete")
+    if owner["org_id"] != principal.org_id:
+        raise HTTPException(status_code=403, detail="athlete belongs to another program")
+    if not store.staff_can_see_athlete(principal, body.athlete_id):
+        raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
+    email = body.email.strip().lower()
+    if not mailer.looks_like_email(email):
+        raise HTTPException(status_code=400, detail="That does not look like an email address.")
+
+    def on_file(athlete_id: int) -> list[str]:
+        return [r["email"].lower() for r in conn.execute(
+            "SELECT email FROM guardian_contacts WHERE athlete_id = ? AND email <> '' ORDER BY id", (athlete_id,))]
+
+    have = on_file(body.athlete_id)
+    if email in have:
+        raise HTTPException(status_code=409, detail="That address is already on file for this athlete. Use Resend to invite it again.")
+    if len(have) >= contacts_mod.MAX_EMAILS_PER_ATHLETE:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This athlete already has {contacts_mod.MAX_EMAILS_PER_ATHLETE} parent addresses on file, which is the most we keep.")
+    if mailer.is_suppressed(conn, email):
+        raise HTTPException(status_code=400, detail=f"{email} has unsubscribed or bounced, so 0FFDAYS cannot email it.")
+
+    # A brother or sister the roster lists under one of this athlete's parents gets the new parent too.
+    family = {body.athlete_id}
+    for known in have:
+        family |= {int(r["id"]) for r in guardians_mod.family_athletes(conn, principal.org_id, known)}
+    for athlete_id in sorted(family):
+        theirs = on_file(athlete_id)
+        if athlete_id != body.athlete_id and (
+                email in theirs or len(theirs) >= contacts_mod.MAX_EMAILS_PER_ATHLETE
+                or not store.staff_can_see_athlete(principal, athlete_id)):
+            continue
+        contacts_mod.upsert(conn, org_id=principal.org_id, athlete_id=athlete_id, name=body.name.strip(),
+                            email=email, source="roster")
+    covered = [int(r["id"]) for r in guardians_mod.family_athletes(conn, principal.org_id, email)]
+    queued: list[int] = []
+    made = _invite_parent(principal, store, body.athlete_id, email, invites_mod.clean_intro(body.intro), queued, covered)
     _send_now(store, queued, background)
     return made
 
