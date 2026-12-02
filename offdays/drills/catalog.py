@@ -318,7 +318,7 @@ WALL_BALL = DrillSpec(
 
 QUICK_STICK = DrillSpec(
     key="lax_quick_stick",
-    name="Quick Stick",
+    name="Quick Stick (Wristers)",
     sport="lacrosse",
     category=Category.SKILL,
     stimulus=Stimulus.SKILL,
