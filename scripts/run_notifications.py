@@ -123,6 +123,14 @@ def main() -> int:
             print(f"parent weeks: {sent['composed']} composed, {sent['queued']} queued, {sent['not_queued']} not queued")
         except Exception as exc:  # noqa: BLE001
             print(f"parent weeks failed: {exc!r}")
+        # And a new invite for every family that has still not signed up (offdays/weekly_invites.py).
+        try:
+            from offdays import weekly_invites
+
+            again = weekly_invites.send(conn, dry_run=args.no_email)
+            print("weekly invites: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in again.items()))
+        except Exception as exc:  # noqa: BLE001
+            print(f"weekly invites failed: {exc!r}")
 
     # Delivery runs on every tick, not just Monday. Queueing and sending are
     # separate steps so a retry does not have to wait a week for the next

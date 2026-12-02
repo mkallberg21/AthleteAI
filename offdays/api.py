@@ -3400,6 +3400,21 @@ def unsubscribe(token: str) -> str:
     )
 
 
+@app.get("/api/email/stop", response_class=HTMLResponse)
+def stop_reminders(token: str) -> str:
+    """Take an address off the list. For a parent who has no account yet and wants the weekly invite to stop.
+
+    Unauthenticated for the same reason as unsubscribe: they are holding an email, not a login. The address is
+    suppressed, so nothing more is sent to it, and the Families tab shows it as unsubscribed.
+    """
+    address = mailer.verify_stop(token)
+    page = "<!doctype html><meta charset='utf-8'><body style='font-family:system-ui;padding:40px;max-width:32rem'>"
+    if address is None:
+        return page + "<h2>That link is not valid</h2><p>It may have been altered in transit. Reply to the email and we will take you off the list.</p></body>"
+    mailer.suppress(get_store().conn, address, "unsubscribed")
+    return page + "<h2>Done</h2><p>0FFDAYS will not email this address again. If that was a mistake, ask your coach to invite you again.</p></body>"
+
+
 @app.post("/api/email/unsubscribe")
 def unsubscribe_one_click(token: str) -> dict[str, Any]:
     """The POST an email client sends for List-Unsubscribe-Post."""

@@ -28,6 +28,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from . import clock
+from . import guardians
 from .digest import ACCENT, CARD, FONT, INK, LINE, MUTED, PAPER, _esc, last_complete_week
 from .drills import DRILLS_BY_KEY
 
@@ -65,6 +66,12 @@ class Week:
     previous: WeekStats = field(default_factory=WeekStats)
     #: Has this athlete ever had a counted session?
     ever_trained: bool = False
+    #: Has this athlete ever signed in on a phone?
+    signed_in: bool = False
+    #: Has a parent said yes to training? Without it there is no sign-in link to give.
+    said_yes: bool = False
+    #: A NEW sign-in link for the athlete, put in by `send` only. Making one retires the last, so a preview never does.
+    signin_link: str = ""
     #: Index into BANDS, or None when there is nothing fair to say.
     band: int | None = None
     #: Did any OTHER player on the team train this week? A yes or no, never a count.
@@ -165,7 +172,17 @@ def _words(week: Week) -> None:
         if week.teammates_trained:
             room.append(f"Players on {week.team_name} trained in 0FFDAYS this week. Every week {first} waits is work "
                         "those teammates have already put in.")
-        room.append(f"Ten minutes is enough to get going: {first} opens 0FFDAYS on a phone, picks a drill and props the phone up.")
+        if week.signed_in:
+            room.append(f"Ten minutes is enough to get going: {first} opens 0FFDAYS on a phone, picks a drill and props the phone up.")
+        elif not week.said_yes:
+            room.append(f"{first} cannot sign in until you say yes to training. Open 0FFDAYS, say yes, and the page gives "
+                        f"you {first}'s sign-in link.")
+        elif week.signin_link:
+            room.append(f"{first} has not signed in yet. The new sign-in link below is all {first} needs: send it to "
+                        f"{first}'s phone.")
+        else:
+            room.append(f"{first} has not signed in yet. Each Monday's email brings a new sign-in link to send to "
+                        f"{first}'s phone, and your 0FFDAYS parent page has one at any time.")
         return
 
     week.headline = f"{first} trained on {_plural(nd, 'day')} this week."
@@ -192,12 +209,12 @@ def _words(week: Week) -> None:
                     + (" The week before included some." if prev.sport_sessions else ""))
 
 
-def build(conn: sqlite3.Connection, athlete_id: int, today: date | None = None) -> Week | None:
+def build(conn: sqlite3.Connection, athlete_id: int, today: date | None = None, signin_link: str = "") -> Week | None:
     """Last complete week for one child, or None if we do not know them."""
     today = today or clock.today()
     start, end = last_complete_week(today)
     row = conn.execute(
-        "SELECT u.display_name, o.sport FROM users u JOIN organizations o ON o.id = u.org_id "
+        "SELECT u.display_name, u.last_seen_at, o.sport FROM users u JOIN organizations o ON o.id = u.org_id "
         "WHERE u.id = ? AND u.role = 'athlete' AND u.active = 1", (athlete_id,)).fetchone()
     if row is None:
         return None
@@ -209,6 +226,9 @@ def build(conn: sqlite3.Connection, athlete_id: int, today: date | None = None) 
     week.previous = _measure(conn, athlete_id, start - timedelta(days=7), start - timedelta(days=1))
     week.ever_trained = conn.execute(
         "SELECT 1 FROM sessions WHERE athlete_id = ? AND status = 'counted' LIMIT 1", (athlete_id,)).fetchone() is not None
+    week.signed_in = week.ever_trained or bool(row["last_seen_at"])
+    week.said_yes = guardians.has_consent(conn, athlete_id, guardians.Scope.PARTICIPATION)
+    week.signin_link = signin_link
     week.badges = [r["title"].replace("Badge unlocked: ", "") for r in conn.execute(
         "SELECT title FROM notifications WHERE user_id = ? AND kind = 'badge' AND is_copy = 0 "
         "AND local_day(created_at) BETWEEN ? AND ? ORDER BY id", span)]
@@ -259,6 +279,9 @@ def _band_line(week: Week) -> str:
             if week.band is not None else "")
 
 
+_LINK_NOTE = ("Send this to {first}'s phone. Opening it there signs {first} in, with nothing to type. It is a new "
+              "link, so any sign-in link you were given before no longer works.")
+
 BAND_NOTE = ("Measured on days trained only, because that is the part a family controls. No other player is named "
              "and no other player's numbers are shown, here or to any other family.")
 
@@ -303,6 +326,17 @@ def render_html(week: Week, open_url: str = "", unsubscribe: str = "") -> str:
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:10px"><tr>{cells}</tr></table>'
             f'<div style="font-size:12px;color:{MUTED};margin-top:8px;line-height:1.5">{_esc(BAND_NOTE)}</div></td></tr>')
 
+    link_block = ""
+    if week.signin_link:
+        from . import mailer
+
+        link_title = first + "'s sign-in link"
+        link_block = (
+            f'<tr><td style="padding:18px 22px 4px">{_head(link_title)}'
+            f'<div style="font-size:14px;color:{INK};line-height:1.5">{_esc(_LINK_NOTE.format(first=first))}</div>'
+            f'<div style="margin-top:12px"><a href="{_esc(week.signin_link)}" style="display:inline-block;background:{ACCENT};'
+            f'color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;padding:11px 18px;border-radius:8px">'
+            f'Sign {_esc(first)} in</a></div>{mailer.link_fallback_html(week.signin_link)}</td></tr>')
     button = (f'<tr><td style="padding:16px 22px 0"><a href="{_esc(open_url)}" style="display:inline-block;background:{ACCENT};'
               f'color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;padding:11px 18px;border-radius:8px">'
               f'Open 0FFDAYS</a></td></tr>') if open_url else ""
@@ -329,7 +363,8 @@ def render_html(week: Week, open_url: str = "", unsubscribe: str = "") -> str:
   <tr><td style="padding:6px 16px 4px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{strip}</tr></table></td></tr>
   {_bullets("What went well", week.went_well, ACCENT)}
   {_bullets("Where there is room" if cur.days else "Getting started", week.room, MUTED)}
-  {button if not cur.days else ""}
+  {link_block}
+  {button if not cur.days and not week.signin_link else ""}
   {drills_block}
   {_bullets("What the coaches said", [f"{s['title']}: {s['body']}" for s in week.said], ACCENT)}
   {band_block}
@@ -353,7 +388,9 @@ def render_text(week: Week, open_url: str = "", unsubscribe: str = "") -> str:
                          ("WHERE THERE IS ROOM" if cur.days else "GETTING STARTED", week.room)):
         if items:
             lines += [title, *[f"  * {i}" for i in items], ""]
-    if not cur.days and open_url:
+    if week.signin_link:
+        lines += [f"{first.upper()}'S SIGN-IN LINK", _LINK_NOTE.format(first=first), week.signin_link, ""]
+    elif not cur.days and open_url:
         lines += [f"Open 0FFDAYS: {open_url}", ""]
     if cur.drills:
         lines.append(f"WHAT {first.upper()} WORKED ON")
@@ -375,6 +412,39 @@ def render_text(week: Week, open_url: str = "", unsubscribe: str = "") -> str:
 # ---------------------------------------------------------------------------
 # Sending
 # ---------------------------------------------------------------------------
+
+def _will_go(conn: sqlite3.Connection, pair: sqlite3.Row, key: str) -> bool:
+    """Would the mailer take this one? Asked BEFORE a new sign-in link is made, because making one retires the last:
+    a link made for an email that is then not sent would leave the family with no working link at all."""
+    from . import mailer
+
+    email = pair["email"] or ""
+    return (mailer.looks_like_email(email) and not mailer.is_suppressed(conn, email)
+            and mailer.wants(conn, int(pair["guardian_id"]), mailer.Kind.GUARDIAN_DIGEST)
+            and conn.execute("SELECT 1 FROM email_outbox WHERE dedupe_key = ?", (key,)).fetchone() is None)
+
+
+def _new_signin_link(conn: sqlite3.Connection, pair: sqlite3.Row, week: Week, start: date) -> str:
+    """A new sign-in link for an athlete who has never signed in, for the parent to pass on. Empty when there is none
+    to give: the athlete is already in (a new link would sign their phone out), no parent has said yes, or another
+    parent's email for this athlete already carried this week's link (a second one would kill the first)."""
+    if week.signed_in or not week.said_yes:
+        return ""
+    athlete_id = int(pair["athlete_id"])
+    if conn.execute("SELECT 1 FROM email_outbox WHERE dedupe_key LIKE ? LIMIT 1",
+                    (f"parent_week:%:{athlete_id}:{start.isoformat()}",)).fetchone():
+        return ""
+    before = conn.execute("SELECT link_sent_at FROM users WHERE id = ?", (athlete_id,)).fetchone()["link_sent_at"]
+    try:
+        link = guardians.athlete_signin_link(conn, int(pair["guardian_id"]), athlete_id)["link"]
+    except guardians.GuardianError:
+        return ""
+    # "Link sent" on the director's Families tab means the PARENT asked for the link. An email that carried one does
+    # not show the parent passed it on, so the athlete's place on that board is left where it was.
+    conn.execute("UPDATE users SET link_sent_at = ? WHERE id = ?", (before, athlete_id))
+    conn.commit()
+    return link
+
 
 def send(conn: sqlite3.Connection, today: date | None = None, dry_run: bool = False) -> dict[str, int]:
     """Queue last week's email for every parent, one per child. Safe to run repeatedly: deduped on parent, child, week.
@@ -402,12 +472,19 @@ def send(conn: sqlite3.Connection, today: date | None = None, dry_run: bool = Fa
         if dry_run or mailer.mail_held(conn, pair["org_id"]):
             stats["not_queued"] += 1
             continue
+        key = f"parent_week:{pair['guardian_id']}:{pair['athlete_id']}:{start.isoformat()}"
+        if not _will_go(conn, pair, key):
+            stats["not_queued"] += 1
+            continue
+        link = _new_signin_link(conn, pair, week, start)
+        if link:
+            week = build(conn, int(pair["athlete_id"]), today, signin_link=link)
         unsubscribe = mailer.unsubscribe_url(int(pair["guardian_id"]), mailer.Kind.GUARDIAN_DIGEST)
         queued = mailer.enqueue(
             conn, to_email=pair["email"] or "", subject=subject_line(week),
             html=render_html(week, open_url, unsubscribe), text=render_text(week, open_url, unsubscribe),
             kind=mailer.Kind.GUARDIAN_DIGEST,
-            dedupe_key=f"parent_week:{pair['guardian_id']}:{pair['athlete_id']}:{start.isoformat()}",
+            dedupe_key=key,
             user_id=int(pair["guardian_id"]),
         )
         stats["queued" if queued else "not_queued"] += 1

@@ -107,6 +107,30 @@ def unsubscribe_url(user_id: int, kind: str) -> str:
     return f"{base}/api/email/unsubscribe?token={unsubscribe_token(user_id, kind)}"
 
 
+def stop_token(email: str) -> str:
+    """A signed token naming one ADDRESS, for mail to someone with no account (a parent who has not signed up)."""
+    address = email.strip().lower()
+    signature = hmac.new(_secret(), f"stop:{address}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return f"{address.encode('utf-8').hex()}.{signature}"
+
+
+def verify_stop(token: str) -> str | None:
+    """The address if the token is genuine, else None."""
+    try:
+        packed, signature = token.split(".", 1)
+        address = bytes.fromhex(packed).decode("utf-8")
+    except (ValueError, AttributeError):
+        return None
+    if not hmac.compare_digest(signature, stop_token(address).rsplit(".", 1)[-1]):
+        return None
+    return address
+
+
+def stop_url(email: str) -> str:
+    base = CONFIG.app_base_url.rstrip("/") if CONFIG.app_base_url else ""
+    return f"{base}/api/email/stop?token={stop_token(email)}"
+
+
 # ---------------------------------------------------------------------------
 # Preferences and suppression
 # ---------------------------------------------------------------------------

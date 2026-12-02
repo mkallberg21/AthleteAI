@@ -861,3 +861,30 @@ of the paid parent plan: every signed-up parent gets it.
 - The monthly report (`parent_report.py`) is unchanged and still compares nobody.
 
 Tests: `tests/test_parent_weekly.py`.
+
+## A new link every week for families that are not in yet
+
+Both run in the same Monday step as the weekly emails (`scripts/run_notifications.py`).
+
+**A parent who has not signed up** gets a new invite (`offdays/weekly_invites.py`): the last invite to that address is
+retired and a new one emailed, subject "Reminder: ...", saying it replaces any link sent before.
+
+- Only an address that has been invited before (the first invite is the director's call), whose child has no parent
+  signed up. It stops by itself when any parent signs the child up.
+- Not within 5 days of the last invite to that address (`REMIND_GAP_DAYS`), so a director's own resend is not
+  doubled and a second run in a week sends nothing.
+- Nothing while email is on hold, and nothing to an address that bounced or asked to stop. In all of those the old
+  invite is left working.
+- One per family address. It goes out under the name of whoever invited them last, else the director.
+- Every reminder has "Stop these reminders" (`GET /api/email/stop`, `mailer.stop_url`): these parents have no account,
+  so the address itself is suppressed and nothing more is sent to it.
+
+**A parent who has signed up but whose athlete has never signed in** gets a new sign-in link for the athlete inside
+their weekly email (`parent_weekly._new_signin_link`), with a "Sign <name> in" button. Making a link retires the one
+before, so one is made only when all of these hold: a parent has said yes to training, the athlete has never signed
+in (a new link would sign a phone out), this parent's email will actually be queued (not switched off, not held, not
+already sent this week), and no other parent's email for this athlete carried this week's link. Without a yes the
+email says to say yes first. `link_sent_at` is left as it was, so the Families tab still shows "Parent has not sent
+the athlete their link" until the parent asks for it or the athlete signs in. A preview never makes a link.
+
+Tests: `tests/test_weekly_links.py`.
