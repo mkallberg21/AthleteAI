@@ -132,6 +132,17 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"weekly invites failed: {exc!r}")
 
+    # The weekly challenge, each team's weekly goal and anything earned and not yet handed over (offdays/challenges.py).
+    # Every tick, not only Monday: it is deduped by week, and a team made on a Wednesday gets its week then.
+    try:
+        from offdays import challenges
+
+        swept = challenges.sweep(conn)
+        if any(swept.values()):
+            print("challenges: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in swept.items()))
+    except Exception as exc:  # noqa: BLE001
+        print(f"challenges failed: {exc!r}")
+
     # Delivery runs on every tick, not just Monday. Queueing and sending are
     # separate steps so a retry does not have to wait a week for the next
     # scheduled composition.

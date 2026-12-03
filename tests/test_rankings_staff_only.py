@@ -328,7 +328,7 @@ class TestTheAthleteSeesTheBadgesTheyCanStillEarn:
     def test_a_brand_new_athlete_is_shown_first_rep_first_and_the_level_badges_start_at_zero(self, client, program):
         fresh = program["store"].create_user(program["org"], "athlete", "Brand New", birth_year=2013, dominant_hand="right")
         me = client.get("/api/me", headers={"Authorization": f"Bearer {fresh['token']}"}).json()
-        assert [b["key"] for b in me["locked_badges"]][:3] == ["first_session", "all_rounder", "streak_7"]
+        assert [b["key"] for b in me["locked_badges"]][:3] == ["first_session", "rookie_week", "all_rounder"]
         by = {b["key"]: b for b in me["locked_badges"]}
         assert (by["level_10"]["have"], by["level_25"]["have"]) == (0, 0), "everyone starts at level 1: nothing climbed yet"
 

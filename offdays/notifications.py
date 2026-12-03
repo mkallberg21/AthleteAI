@@ -50,6 +50,8 @@ class Kind:
     RECOGNITION = "recognition"
     #: A coach put a drill on this athlete's list (offdays/new_drills.py).
     DRILL_NEW = "drill_new"
+    #: The weekly challenge, a challenge earned, a team goal reached (offdays/challenges.py). In-app only.
+    CHALLENGE = "challenge"
 
 
 def _now() -> datetime:

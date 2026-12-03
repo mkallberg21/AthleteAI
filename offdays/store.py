@@ -31,6 +31,7 @@ from . import goalie
 from . import rewatch
 from . import notifications
 from . import recognition
+from . import challenges as challenges_mod
 from . import leaderboard as leaderboard_mod
 from . import library
 from .drills.catalog import ALL_DRILLS
@@ -3741,6 +3742,12 @@ class Store:
             recognised = self.award_recognition(
                 athlete_id, sessions_before, date.fromisoformat(today),
             )
+            # Rookie Week, the weekly challenge and the team goal, the moment they are earned (offdays/challenges.py).
+            # The hourly job picks up anything this misses, so a fault here must never cost the athlete the session.
+            try:
+                challenges_mod.settle(self.conn, athlete_id, date.fromisoformat(today))
+            except Exception:  # noqa: BLE001
+                logging.getLogger(__name__).exception("challenge settle failed for athlete %s", athlete_id)
 
         result = {
             "session_id": session_id,
@@ -4054,6 +4061,7 @@ class Store:
             distinct_drills=int(agg["drills"]),
             current_streak=streak.current,
             longest_streak=streak.longest,
+            rookie_days=challenges_mod.best_week_days(self.conn, athlete_id),
         )
 
     def _sport_of_athlete(self, athlete_id: int) -> str:

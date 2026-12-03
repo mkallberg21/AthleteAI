@@ -50,6 +50,9 @@
       <div id="new-drills-list"></div>
       <button class="secondary" id="new-drills-seen" style="margin-top:10px">Got it</button>
     </div>
+    <a href="#challenge-card" id="challenge-strip" class="small hidden"
+       style="display:block;margin:0 2px 8px;color:var(--accent);text-decoration:none;font-weight:700"></a>
+
     <div class="card" id="drill-card">
       <h2>Pick a drill</h2>
       <p class="small muted" style="margin:-4px 0 8px">Tap one. The camera opens and the Start button is at the bottom of the screen.</p>
@@ -68,6 +71,17 @@
     </div>
 
     <div class="conn" id="conn"><i></i><span id="conn-text">Online</span></div>
+
+    <!-- Straight under the drill picker: the reason to train today sits next to the way to do it. -->
+    <div class="card hidden" id="challenge-card">
+      <h2>Challenges</h2>
+      <div id="challenge-list"></div>
+    </div>
+
+    <div class="card hidden" id="goal-card">
+      <h2>Your squad</h2>
+      <div id="goal-list"></div>
+    </div>
 
     <div class="card hidden" id="film-card">
       <div class="budget-head">
@@ -200,11 +214,6 @@
       <div id="week-plan-assignments" style="margin-top:10px"></div>
       <div id="week-plan-budget" style="margin-top:10px"></div>
       <div id="week-plan-film" style="margin-top:10px"></div>
-    </div>
-
-    <div class="card hidden" id="goal-card">
-      <h2>Your squad</h2>
-      <div id="goal-list"></div>
     </div>
 
     <div class="card hidden" id="assign-card">
@@ -593,7 +602,7 @@ const BADGE_ICONS = {
   first_session: '\u{1F3C1}', wall_100: '\u{1F3AF}', wall_1000: '\u{1F525}',
   wall_10000: '\u{1F451}', streak_7: '\u{1F4C5}', streak_30: '\u{26A1}',
   streak_100: '\u{1F480}', ambidextrous: '\u{1F91D}', offhand_1000: '\u{1F4AA}',
-  early_bird: '\u{1F305}', all_rounder: '\u{1F31F}', level_10: '\u{1F947}', level_25: '\u{1F3C6}',
+  rookie_week: '\u{1F680}', early_bird: '\u{1F305}', all_rounder: '\u{1F31F}', level_10: '\u{1F947}', level_25: '\u{1F3C6}',
 };
 
 // ---------------------------------------------------------------- home
@@ -1488,6 +1497,55 @@ async function loadTrainingLoad() {
 // ---------------------------------------------------------- assignments
 
 /**
+ * Rookie Week and this week's challenge. Both run themselves (offdays/challenges.py): nobody sets them, and a new
+ * weekly one starts every Monday. This athlete's own progress only.
+ */
+async function loadChallenges() {
+  let data;
+  try {
+    data = await api('/api/me/challenges');
+  } catch {
+    // Offline: leave whatever is rendered rather than blanking it.
+    return;
+  }
+  const rows = [];
+  const strip = [];
+  const head = (title, n) => `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+      <b>${esc(title)}</b><span class="budget-n">${n}</span></div>`;
+  const r = data.rookie;
+  if (r) {
+    strip.push(`${r.title} ${r.have}/${r.need}`);
+    rows.push(`
+      <div id="rookie-row" style="margin-top:12px">
+        ${head(r.title, `${r.have}/${r.need}`)}
+        <div class="small muted">${esc(r.ask)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">
+          ${r.steps.map((s) => `<span class="pill ${s.done ? 'ok' : ''}">${s.done ? '&#10003; ' : ''}${esc(s.label)}</span>`).join('')}
+        </div>
+        <div class="small ${r.done ? 'muted' : ''}">${esc(r.note)}</div>
+      </div>`);
+  }
+  const w = data.weekly;
+  if (w) {
+    const left = w.days_left === 0 ? 'Ends today' : `${w.days_left} day${w.days_left === 1 ? '' : 's'} left`;
+    strip.push(`${w.title} ${w.have}/${w.need}`);
+    rows.push(`
+      <div id="weekly-row" style="margin-top:16px">
+        ${head(`This week: ${w.title}`, `${w.have}/${w.need}`)}
+        <div class="small muted">${esc(w.ask)} ${left}.</div>
+        <div class="qbar" style="margin:8px 0"><i class="${w.done ? 'good' : 'mid'}" style="width:${Math.round((100 * w.have) / w.need)}%"></i></div>
+        <div class="small ${w.done ? 'muted' : ''}">${esc(w.note)}${
+          w.earned_so_far ? ` Weekly challenges earned so far: ${w.earned_so_far}.` : ''}</div>
+      </div>`);
+  }
+  // One line above the drill picker, so the reason to train today is seen without scrolling. Tapping it goes to the card.
+  $('challenge-strip').classList.toggle('hidden', strip.length === 0);
+  $('challenge-strip').textContent = strip.join('  ·  ');
+  $('challenge-card').classList.toggle('hidden', rows.length === 0);
+  $('challenge-list').innerHTML = rows.join('');
+}
+
+/**
  * The squad's shared number, and this athlete's own standing in it.
  *
  * Their own only. No teammate's status appears here, because a screen that
@@ -1496,6 +1554,7 @@ async function loadTrainingLoad() {
  * about ranking.
  */
 async function loadGoals() {
+  loadChallenges();
   let goals = [];
   try {
     goals = (await api('/api/me/goals')).goals;
@@ -1516,6 +1575,7 @@ async function loadGoals() {
         <i class="${g.target_met ? 'good' : 'mid'}" style="width:${g.fraction * 100}%"></i>
       </span>
       <span class="small ${g.i_count ? 'muted' : ''}">${esc(g.my_note)}</span>
+      ${g.reward ? `<span class="small" style="display:block;margin-top:6px"><b>Reward from your coach:</b> ${esc(g.reward)}</span>` : ''}
     </div>`).join('');
 }
 

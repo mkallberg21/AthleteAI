@@ -472,6 +472,8 @@ class BadgeSpec:
 
 BADGES: tuple[BadgeSpec, ...] = (
     BadgeSpec("first_session", "First Rep", "Logged your first session.", "bronze"),
+    # Three different days inside any one week (offdays/challenges.py). The badge for getting started properly.
+    BadgeSpec("rookie_week", "Rookie Week", "Trained on 3 different days inside one week.", "bronze"),
     # Counted on the athlete's own sport's skill drills, whatever those are.
     # These used to count lacrosse wall ball and nothing else, which made three
     # of the fourteen badges permanently unreachable for every other sport in
@@ -517,6 +519,8 @@ class AthleteStats:
     distinct_drills: int = 0
     current_streak: int = 0
     longest_streak: int = 0
+    #: The most different days trained inside any one week, up to three.
+    rookie_days: int = 0
 
 
 def badge_progress(stats: AthleteStats) -> dict[str, tuple[int, int]]:
@@ -528,6 +532,7 @@ def badge_progress(stats: AthleteStats) -> dict[str, tuple[int, int]]:
     level = level_for_xp(stats.total_xp)
     return {
         "first_session": (stats.session_count, 1),
+        "rookie_week": (stats.rookie_days, 3),
         "wall_100": (stats.skill_reps, 100),
         "wall_1000": (stats.skill_reps, 1_000),
         "wall_10000": (stats.skill_reps, 10_000),

@@ -1100,8 +1100,19 @@
       roster above.
     </p>
 
+    <p class="small" id="auto-week"></p>
+    <label for="g-reward">Reward when the team reaches its weekly goal (optional)</label>
+    <div style="display:flex;gap:8px;align-items:center">
+      <input id="g-reward" maxlength="120" placeholder="The team picks the practice playlist" style="flex:1">
+      <button id="g-reward-save" class="secondary inline">Save</button>
+    </div>
+    <p class="small muted" id="g-reward-note">
+      Players see this on their home screen next to the team goal. It stays for every week until you change it.
+      Leave it empty and the goal runs with no reward.
+    </p>
+
     <details id="goal-form-wrap">
-      <summary class="small">Set a goal</summary>
+      <summary class="small">Set an extra goal by hand</summary>
       <label for="g-team">Team</label>
       <select id="g-team"></select>
 
@@ -4353,8 +4364,8 @@ function renderGoals(goals) {
   $('goals').innerHTML = goals.length ? goals.map((g) => `
     <div class="budget-row" style="flex-wrap:wrap">
       <span class="budget-label">
-        <b>${esc(g.title)}</b>
-        <span class="small muted">${esc(g.bar)} each, to ${esc(g.ends_on)}</span>
+        <b>${esc(g.title)}</b>${g.auto ? ' <span class="pill">automatic</span>' : ''}
+        <span class="small muted">${esc(g.bar)} each, to ${esc(g.ends_on)}${g.reward ? `. Reward: ${esc(g.reward)}` : ''}</span>
       </span>
       <span class="budget-n">${g.counted}/${g.target_athletes}</span>
       <span class="qbar" style="flex:1 1 120px">
@@ -4373,7 +4384,38 @@ async function loadGoals() {
   const { goals } = await api(
     `/api/coach/goals${teamId ? `?team_id=${teamId}` : ''}`);
   renderGoals(goals);
+  await loadAutoWeek();
 }
+
+// The weekly challenge and team goal set themselves (offdays/challenges.py). This says what this week's are, and
+// holds the one thing a coach may add: a reward.
+function autoTeamId() { return Number($('team').value || $('g-team').value || 0); }
+async function loadAutoWeek() {
+  const teamId = autoTeamId();
+  if (!teamId) { $('auto-week').textContent = ''; return; }
+  try {
+    const c = await api(`/api/coach/challenges?team_id=${teamId}`);
+    $('auto-week').innerHTML = `<b>Set automatically for ${esc(c.team)} this week:</b> ${esc(c.weekly.title)}
+      (${esc(c.weekly.ask)}) ${c.weekly.earned} of ${c.players} players have earned it, and ${c.rookie.earned}
+      ${c.rookie.earned === 1 ? 'has' : 'have'} finished Rookie Week. A new challenge and a new team goal start every
+      Monday. You do not need to do anything.`;
+    if (document.activeElement !== $('g-reward')) $('g-reward').value = c.reward || '';
+  } catch (e) { $('auto-week').textContent = ''; }
+}
+$('g-reward-save').addEventListener('click', async () => {
+  const teamId = autoTeamId();
+  if (!teamId) return;
+  const btn = $('g-reward-save');
+  btn.disabled = true;
+  try {
+    const saved = await api(`/api/coach/teams/${teamId}/goal-reward`, { method: 'PUT', body: { reward: $('g-reward').value } });
+    $('g-reward').value = saved.reward;
+    $('g-reward-note').textContent = saved.reward
+      ? 'Saved. Players see it next to this week\'s team goal, and every week after.'
+      : 'Saved. The weekly goal runs with no reward.';
+    await loadGoals();
+  } catch (e) { showError(e.message); } finally { btn.disabled = false; }
+});
 
 $('g-create').addEventListener('click', async () => {
   const err = $('g-err');

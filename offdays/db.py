@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 42
+SCHEMA_VERSION = 43
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -134,6 +134,8 @@ CREATE TABLE IF NOT EXISTS teams (
     -- beat. Staff see them on the dashboard; athletes and parents do not.
     daily_wall_ball INTEGER NOT NULL DEFAULT 0,
     daily_shots     INTEGER NOT NULL DEFAULT 0,
+    -- What the coach has promised the team for reaching the weekly team goal (offdays/challenges.py). Empty = none.
+    goal_reward     TEXT NOT NULL DEFAULT '',
     -- Athletes self-serve onboarding with this code; no email needed, which
     -- matters when the athletes are 12 and do not have school email.
     join_code   TEXT NOT NULL UNIQUE,
@@ -748,9 +750,27 @@ CREATE TABLE IF NOT EXISTS team_goals (
     starts_on            TEXT NOT NULL,
     ends_on              TEXT NOT NULL,
     created_at           TEXT NOT NULL,
-    active               INTEGER NOT NULL DEFAULT 1
+    active               INTEGER NOT NULL DEFAULT 1,
+    -- 1 on the goal the app makes for each team each Monday (offdays/challenges.py); 0 on one a coach set by hand.
+    auto                 INTEGER NOT NULL DEFAULT 0,
+    -- The coach's own promise for reaching it, copied from the team when the week's goal is made.
+    reward               TEXT NOT NULL DEFAULT '',
+    -- When the team was told it got there, so it is told once.
+    met_at               TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_team_goals_team ON team_goals(team_id, active);
+
+-- A challenge an athlete has earned: Rookie Week once (period ''), a weekly challenge once per week (period = that
+-- Monday). The row is what stops the same win being announced twice.
+CREATE TABLE IF NOT EXISTS challenge_wins (
+    id            INTEGER PRIMARY KEY,
+    athlete_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL,
+    period        TEXT NOT NULL DEFAULT '',
+    challenge_key TEXT NOT NULL,
+    earned_at     TEXT NOT NULL,
+    UNIQUE (athlete_id, kind, period)
+);
 
 CREATE TABLE IF NOT EXISTS assignments (
     id              INTEGER PRIMARY KEY,
@@ -1475,6 +1495,12 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("age_group", "TEXT NOT NULL DEFAULT ''"),
         ("daily_wall_ball", "INTEGER NOT NULL DEFAULT 0"),
         ("daily_shots", "INTEGER NOT NULL DEFAULT 0"),
+        ("goal_reward", "TEXT NOT NULL DEFAULT ''"),
+    ],
+    "team_goals": [
+        ("auto", "INTEGER NOT NULL DEFAULT 0"),
+        ("reward", "TEXT NOT NULL DEFAULT ''"),
+        ("met_at", "TEXT"),
     ],
     "sessions": [
         ("completed_at", "TEXT"),

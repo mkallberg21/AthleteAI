@@ -38,6 +38,7 @@ from . import access_requests as access_mod
 from . import team_link as team_link_mod
 from . import master as master_mod
 from . import new_drills as new_drills_mod
+from . import challenges as challenges_mod
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -2211,9 +2212,14 @@ def list_team_goals(
         if not principal.can_see_team(team_id):
             raise HTTPException(
                 status_code=403, detail="you are not assigned to that team")
+        _own_team(store, principal, team_id)
+        challenges_mod.ensure_team_goal(store.conn, team_id)
         goals = team_goals_mod.for_team(
             store.conn, team_id, include_finished=include_finished)
     else:
+        for row in store.conn.execute("SELECT id FROM teams WHERE org_id = ?", (principal.org_id,)).fetchall():
+            if principal.can_see_team(int(row["id"])):
+                challenges_mod.ensure_team_goal(store.conn, int(row["id"]))
         goals = [
             g for g in team_goals_mod.for_org(store.conn, principal.org_id)
             if principal.can_see_team(g.team_id)
@@ -2247,12 +2253,65 @@ def my_team_goals(
     feature; no teammate's individual standing is, because that would make
     this a leaderboard with extra steps.
     """
+    for row in store.conn.execute("SELECT team_id FROM team_members WHERE user_id = ?", (principal.id,)).fetchall():
+        challenges_mod.ensure_team_goal(store.conn, int(row["team_id"]))
     return {
         "goals": [
             standing.to_dict()
             for standing in team_goals_mod.for_athlete(store.conn, principal.id)
         ]
     }
+
+
+@app.get("/api/me/challenges")
+def my_challenges(
+    principal: Principal = Depends(_athlete),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """Rookie Week and this week's challenge, for this athlete only (offdays/challenges.py).
+
+    Nothing here is about anybody else: no teammate's progress, no count of who has earned it.
+    """
+    return {
+        "rookie": challenges_mod.rookie(store.conn, principal.id),
+        "weekly": challenges_mod.weekly(store.conn, principal.id),
+    }
+
+
+class TeamReward(BaseModel):
+    reward: str = Field(default="", max_length=challenges_mod.REWARD_MAX)
+
+
+def _own_team(store: Store, principal: Principal, team_id: int) -> None:
+    if store.conn.execute(
+            "SELECT 1 FROM teams WHERE id = ? AND org_id = ?", (team_id, principal.org_id)).fetchone() is None:
+        raise HTTPException(status_code=404, detail="no such team")
+    if not principal.can_see_team(team_id):
+        raise HTTPException(status_code=403, detail="you are not assigned to that team")
+
+
+@app.get("/api/coach/challenges")
+def coach_challenges(
+    team_id: int,
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """This week's automatic challenge for a team, how many have earned it, and the reward on file."""
+    _own_team(store, principal, team_id)
+    challenges_mod.ensure_team_goal(store.conn, team_id)
+    return challenges_mod.coach_view(store.conn, team_id)
+
+
+@app.put("/api/coach/teams/{team_id}/goal-reward")
+def set_team_goal_reward(
+    team_id: int,
+    body: TeamReward,
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """What the coach promises the team for reaching the weekly goal. Kept for every week until changed."""
+    _own_team(store, principal, team_id)
+    return {"reward": challenges_mod.set_reward(store.conn, team_id, body.reward)}
 
 
 @app.post("/api/coach/assignments", status_code=201)

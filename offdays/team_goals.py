@@ -69,6 +69,10 @@ class Goal:
     starts_on: str
     ends_on: str
     active: bool = True
+    #: Made by the app for the week (offdays/challenges.py) rather than set by a coach.
+    auto: bool = False
+    #: What the coach has promised the team for getting there. Empty when nothing has been.
+    reward: str = ""
 
     #: Filled by `progress`. Counts only -- never a list of people.
     counted: int = 0
@@ -120,6 +124,8 @@ class Goal:
             "starts_on": self.starts_on,
             "ends_on": self.ends_on,
             "active": self.active,
+            "auto": self.auto,
+            "reward": self.reward,
             "counted": self.counted,
             "eligible": self.eligible,
             "excused": self.excused,
@@ -138,6 +144,8 @@ def _row_to_goal(row: sqlite3.Row) -> Goal:
         per_athlete_sessions=int(row["per_athlete_sessions"]),
         starts_on=row["starts_on"], ends_on=row["ends_on"],
         active=bool(row["active"]),
+        auto=bool(row["auto"]) if "auto" in row.keys() else False,
+        reward=(row["reward"] or "") if "reward" in row.keys() else "",
     )
 
 
