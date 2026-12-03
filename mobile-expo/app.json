@@ -1,0 +1,57 @@
+{
+  "expo": {
+    "name": "0FFDAYS",
+    "slug": "offdays",
+    "version": "1.0.0",
+    "scheme": "offdays",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0A0B",
+    "ios": {
+      "bundleIdentifier": "com.offdays.app",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSCameraUsageDescription": "0FFDAYS uses the camera to count your reps. The video stays on your phone: it is never uploaded or saved anywhere else.",
+        "NSMicrophoneUsageDescription": "0FFDAYS listens for the ball hitting the wall to count your reps. Audio is analysed on your phone and is never recorded or sent anywhere.",
+        "NSMotionUsageDescription": "0FFDAYS uses your phone's motion sensors to check it is propped up steady while it counts.",
+        "WKAppBoundDomains": [
+          "app.0ffdays.com"
+        ]
+      }
+    },
+    "android": {
+      "package": "com.offdays.app",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0A0B",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0A0A0B",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180
+        }
+      ]
+    ]
+  }
+}
