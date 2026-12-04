@@ -52,6 +52,12 @@
           "imageWidth": 180
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "6f9f9e54-396d-495c-be24-dbf1dcae7e5f"
+      }
+    },
+    "owner": "mkallberg"
   }
 }
