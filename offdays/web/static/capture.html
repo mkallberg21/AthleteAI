@@ -297,6 +297,7 @@
         </div>
         <div class="hud">
           <div class="repcount"><span id="reps">0</span><small id="rep-label">reps</small></div>
+          <div id="beat-line" class="hidden" aria-live="polite" style="font-weight:600;font-size:.95rem;margin-top:2px;text-shadow:0 1px 3px rgba(0,0,0,.8)"></div>
           <div class="repcount hidden" id="shot-live"><span id="shot-mph">&ndash;</span><small>mph, last shot</small></div>
           <div class="hands" id="hands"></div>
         </div>
@@ -474,6 +475,9 @@
   <section id="view-result" class="hidden">
     <div class="card">
       <h1 id="result-title">Session complete</h1>
+      <div id="r-beat" class="hidden" style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--go, #2ecc71);border-radius:10px">
+        <b id="r-beat-headline"></b><br><span class="small" id="r-beat-detail"></span>
+      </div>
       <div class="stat-row">
         <div class="stat"><b id="r-reps">0</b><span>Reps</span></div>
         <div class="stat"><b id="r-left">0</b><span>Left</span></div>
@@ -1850,6 +1854,30 @@ function stopListening() {
   soundCounter = null;
 }
 
+// "7 more to beat yesterday", under the rep count. Only ever good news: it is shown when beating the athlete's own
+// last day on this drill is within today's limit, counts down as reps land, and says so when it is passed. With
+// no signal, or nothing to beat, it stays hidden.
+let beatLast = null;
+function beatWords(left, when) {
+  if (left > 0) return `${left} more to beat ${when}`;
+  return `You beat ${when}`;
+}
+function drawBeatLine(liveCount) {
+  const line = $('beat-line');
+  if (!beatLast || !beatLast.show) { line.classList.add('hidden'); return; }
+  const words = beatWords(beatLast.to_beat - (liveCount || 0), beatLast.when);
+  if (line.textContent !== words) line.textContent = words;
+  line.classList.remove('hidden');
+}
+async function loadBeatLine(drillKey) {
+  beatLast = null;
+  drawBeatLine(0);
+  try {
+    const got = await api(`/api/drills/${encodeURIComponent(drillKey)}/last-time`);
+    if (activeDrill && activeDrill.key === drillKey) { beatLast = got; drawBeatLine(Number($('reps').textContent) || 0); }
+  } catch { /* offline or not for this drill: nothing is shown */ }
+}
+
 async function openCapture(drill) {
   activeDrill = drill;
   counter = new RepCounter(drill);
@@ -1892,6 +1920,7 @@ async function openCapture(drill) {
   $('hint').textContent = drill.setup_hint;
   loadTechnique(drill.key);
   $('reps').textContent = '0';
+  loadBeatLine(drill.key);
   $('rep-label').textContent = drill.metric === 'hold' ? 'seconds'
     : drill.shot ? 'shots' : 'reps';
   // Clocked shooting: the distance picker, remembered per phone, and the
@@ -2091,6 +2120,7 @@ function renderLoop() {
 
     if (ballCounter && !ballConfirms && !soundCounter) {
       $('reps').textContent = ballCounter.count;
+      drawBeatLine(ballCounter.count);
       if (activeDrill.tracks_handedness) {
         const { left, right } = ballCounter.handCounts();
         const l = $('h-left'), r = $('h-right');
@@ -2102,6 +2132,7 @@ function renderLoop() {
     } else {
       const live = soundCounter || counter;
       $('reps').textContent = live.count;
+      drawBeatLine(live.count);
       if (soundCounter && soundCounter.lastMph !== undefined) {
         const mph = soundCounter.lastMph;
         $('shot-mph').textContent = mph === null ? '\u2013' : Math.round(mph);
@@ -3093,6 +3124,10 @@ function showResult(result) {
     queued: 'Saved. It will send itself.',
   };
   $('result-title').textContent = titles[result.status] || 'Session complete';
+  // More than the last day on this drill (offdays/beat_last.py). Said once, and only when it is true.
+  const beat = result.status === 'counted' ? result.beat_last : null;
+  $('r-beat').classList.toggle('hidden', !beat);
+  if (beat) { $('r-beat-headline').textContent = beat.headline; $('r-beat-detail').textContent = beat.detail; }
   $('r-log').classList.toggle('hidden', result.status !== 'rejected');
 
   // The moment a kid is most likely to read it: they just finished the work,

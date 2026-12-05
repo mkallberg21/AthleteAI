@@ -39,6 +39,7 @@ from . import family
 from . import film
 from . import staff_film
 from . import clip_for
+from . import beat_last
 from . import signin_life
 from . import iq_shelf
 from . import rtp
@@ -3809,6 +3810,13 @@ class Store:
             except Exception:  # noqa: BLE001
                 logging.getLogger(__name__).exception("challenge settle failed for athlete %s", athlete_id)
 
+        beaten = None
+        if verdict.status == "counted":
+            try:
+                beaten = beat_last.after(self.conn, athlete_id, drill, today, scored.reps_total)
+            except Exception:  # noqa: BLE001 - praise must never cost the athlete the session
+                logging.getLogger(__name__).exception("beat-last failed for athlete %s", athlete_id)
+
         result = {
             "session_id": session_id,
             "status": verdict.status,
@@ -3837,6 +3845,8 @@ class Store:
                 for k in new_badges
             ],
             "counted_for_day": today,
+            # More reps than the last day on this drill: said once, in the session that passed it (beat_last.py).
+            **({"beat_last": beaten} if beaten else {}),
             "quality": report.to_dict(),
             # What "right" looks like for the thing that scored lowest. A
             # score without a fix is a mark out of ten, which is exactly what

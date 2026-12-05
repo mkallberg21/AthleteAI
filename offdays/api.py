@@ -46,6 +46,7 @@ from . import clip_share
 from . import signin_life
 from . import second_step
 from . import access_log
+from . import beat_last
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -928,6 +929,18 @@ def set_coach_drill_choice(
     library.set_coach_may_pick(
         store.conn, principal.org_id, body.user_id, body.allowed, set_by=principal.id)
     return {"user_id": body.user_id, "can_choose_drills": body.allowed}
+
+
+@app.get("/api/drills/{drill_key}/last-time")
+def drill_last_time(
+    drill_key: str,
+    principal: Principal = Depends(_athlete),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """How many more reps today would beat this athlete's own last day on this drill (offdays/beat_last.py)."""
+    if drill_key not in DRILLS_BY_KEY:
+        raise HTTPException(status_code=404, detail=f"unknown drill: {drill_key}")
+    return beat_last.before(store, principal.id, DRILLS_BY_KEY[drill_key], clock.today().isoformat())
 
 
 @app.get("/api/drills/{drill_key}")

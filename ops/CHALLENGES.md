@@ -59,3 +59,19 @@ staff in the alert when the team gets there ("You promised: ..."). Empty means t
 - Athlete: one line above the drill picker, the Challenges card under it, and the reward on the "Your squad" card.
 - Coach and director: the goals card on the Today tab says what was set automatically and how many have earned it.
   Counts only.
+
+## More than last time
+
+Code: `offdays/beat_last.py`. Tests: `tests/test_beat_last.py`. Walk: `scripts/ui/walk-beat-last.mjs`.
+
+An athlete who does more reps of a drill than on the last day they did that drill is told so, in two places:
+under the rep count while training ("7 more to beat yesterday", then "You beat yesterday"), and on the result
+screen ("12 more reps than yesterday. You beat your own count. Nice work.").
+
+- Only ever good news. Doing fewer says nothing.
+- The whole day is compared, so two short sessions today count together. It is said once per drill per day.
+- Never shown when beating last time would mean going past the day's limit for that drill, or when the athlete's
+  training load is flagged.
+- Counted sessions only. Rep drills only. No points, badge or rank comes with it.
+- "Last time" is the last earlier day on that drill, however long ago: "yesterday", the weekday within a week,
+  otherwise "last time".
