@@ -111,6 +111,17 @@
     <div id="kidlogins"></div>
   </div>
 
+  <div class="card" id="signout-card">
+    <h2>Sign out everywhere</h2>
+    <p class="small muted">
+      Lost a phone, or signed in on one that is not yours? This ends your sign-in on every phone and browser,
+      this one included. You get back in with your email and password, or with a link sent to your email.
+      To do the same for your athlete, send them a new sign-in link above: the old one stops working everywhere.
+    </p>
+    <button class="secondary inline" id="signout-all">Sign out everywhere</button>
+    <div id="signout-err" class="err hidden"></div>
+  </div>
+
   <div class="card" id="account-card">
     <h2>Delete my account</h2>
     <p class="small muted">
@@ -893,6 +904,18 @@ $('signout').addEventListener('click', logout);
 
 // A parent deletes their own account. Both app stores require this to be
 // possible from inside the app, not by emailing someone.
+$('signout-all').addEventListener('click', async () => {
+  if (!window.confirm('Sign out on every phone and browser, including this one?')) return;
+  $('signout-err').classList.add('hidden');
+  try {
+    await api('/api/me/sign-out-everywhere', { method: 'POST' });
+    logout();
+  } catch (e) {
+    $('signout-err').textContent = e.message || 'Could not sign out.';
+    $('signout-err').classList.remove('hidden');
+  }
+});
+
 $('account-delete').addEventListener('click', async () => {
   const alsoKids = $('account-kids').checked;
   const typed = window.prompt(

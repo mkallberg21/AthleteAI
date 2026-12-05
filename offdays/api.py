@@ -43,6 +43,7 @@ from . import challenges as challenges_mod
 from . import app_push
 from . import clip_for
 from . import clip_share
+from . import signin_life
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -386,6 +387,9 @@ def _principal(
         # sent, and the message has to reach them rather than a lockout.
         if "season has ended" in str(exc):
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        # Nor is a real code that was switched off: the person is told why and how to get back in.
+        if str(exc) in (signin_life.EXPIRED, signin_life.USE_PASSWORD):
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
         throttle.record_failure(store.conn, attempt)
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     throttle.record_success(store.conn, attempt)
@@ -1619,6 +1623,20 @@ def _staff_only(principal: Principal = Depends(_principal)) -> Principal:
     return principal
 
 
+@app.post("/api/me/sign-out-everywhere")
+def sign_out_everywhere(
+    principal: Principal = Depends(_principal), store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """End every sign-in this person has, on every phone and browser (offdays/signin_life.py)."""
+    if principal.role == "athlete":
+        raise HTTPException(
+            status_code=403,
+            detail="A parent does this for an athlete: sending a new sign-in link signs every other phone out.")
+    if not signin_life.has_way_back(store.conn, principal.id):
+        raise HTTPException(status_code=400, detail=signin_life.NO_WAY_BACK)
+    return signin_life.sign_out_everywhere(store.conn, principal.id)
+
+
 @app.get("/api/me/password")
 def my_password(
     principal: Principal = Depends(_staff_only), store: Store = Depends(get_store)
@@ -2065,7 +2083,8 @@ def resend_staff_link(
     may_pick = library.coach_may_pick(store.conn, principal.org_id, user_id)
     token = fresh_token(store.conn)
     with transaction(store.conn) as c:
-        c.execute("UPDATE users SET token_hash = ? WHERE id = ?", (hash_token(token), user_id))
+        c.execute("UPDATE users SET token_hash = ?, token_at = ? WHERE id = ?",
+                  (hash_token(token), signin_life.stamp(), user_id))
     sender = store._invite_sender(principal.org_id, principal.id)
     queued: list[int] = []
     email = (coach["email"] or "").strip()

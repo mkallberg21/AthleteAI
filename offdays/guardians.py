@@ -564,9 +564,9 @@ def athlete_signin_link(
     token = fresh_token(conn)
     with transaction(conn) as c:
         c.execute(
-            "UPDATE users SET token_hash = ?, claim_code_hash = NULL, "
+            "UPDATE users SET token_hash = ?, token_at = ?, claim_code_hash = NULL, "
             "claim_expires_at = NULL, link_sent_at = ? WHERE id = ?",
-            (hash_token(token), _iso(_now()), athlete_id),
+            (hash_token(token), _iso(_now()), _iso(_now()), athlete_id),
         )
         # A new link is the parent's off switch for every phone, so it also signs out any phone a coach let in.
         from . import access_requests

@@ -39,6 +39,7 @@ from . import family
 from . import film
 from . import staff_film
 from . import clip_for
+from . import signin_life
 from . import iq_shelf
 from . import rtp
 from . import wellness
@@ -3183,6 +3184,12 @@ class Store:
             "WHERE token_hash = ? AND active = 1",
             (hash_token(token),),
         ).fetchone()
+        if row is not None:
+            # A real code that has stopped being a way in: unused for ninety days, or the code of a coach or
+            # director who has since made a password (offdays/signin_life.py).
+            reason = signin_life.refusal(self.conn, int(row["id"]))
+            if reason:
+                raise StoreError(reason)
         if row is None:
             # Not a six-character code: it may be a session minted by an email and
             # password sign-in (any role, once they have made a login).
@@ -3207,8 +3214,9 @@ class Store:
                 "opens the next one. Nothing is lost."
             )
 
-        if row["role"] in ("athlete", "coach", "director"):
-            # The funnel reads this for athletes, and the director's home reads it for coaches; once a day is
+        if row["role"] in ("athlete", "coach", "director", "guardian"):
+            # The funnel reads this for athletes, and the director's home reads it for coaches; for everyone it is
+            # what keeps a sign-in that is being used from expiring (offdays/signin_life.py). Once a day is
             # enough and keeps the sign-in path from writing on every request.
             today = clock.today().isoformat()
             self.conn.execute(
@@ -4765,9 +4773,9 @@ class Store:
         token = fresh_token(self.conn)
         with transaction(self.conn) as c:
             c.execute(
-                "UPDATE users SET token_hash = ?, claim_code_hash = NULL, "
+                "UPDATE users SET token_hash = ?, token_at = ?, claim_code_hash = NULL, "
                 "claim_expires_at = NULL WHERE id = ?",
-                (hash_token(token), row["id"]),
+                (hash_token(token), _iso(_now()), row["id"]),
             )
         return {
             "athlete_id": row["id"],

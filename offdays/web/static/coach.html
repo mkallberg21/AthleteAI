@@ -380,6 +380,8 @@
       <p class="small muted" style="margin:6px 0 0">At least 10 characters. A few unrelated words works well.</p>
     </div>
     <div id="pw-change" class="hidden">
+      <p class="small" style="margin:8px 0 0"><button type="button" class="tiny" id="signout-all">Sign out everywhere</button>
+        <span class="muted">Ends your sign-in on every phone and browser, this one included. Use it if a phone is lost.</span></p>
       <p class="small" style="margin:8px 0 0">Signed in with <b id="pw-who"></b>.
         <span id="pw-verified" class="pill ok hidden">confirmed</span>
         <span id="pw-unverified" class="pill warn hidden">not confirmed yet</span></p>
@@ -4621,6 +4623,14 @@ function pwNote(msg, bad) {
   const n = $('pw-note'); n.textContent = msg; n.classList.remove('hidden');
   n.style.color = bad ? 'var(--danger)' : '';
 }
+$('signout-all').addEventListener('click', async () => {
+  if (!window.confirm('Sign out on every phone and browser, including this one?')) return;
+  try {
+    await api('/api/me/sign-out-everywhere', { method: 'POST' });
+    logout();
+  } catch (e) { pwNote(e.message || 'Could not sign out.', true); }
+});
+
 $('pw-save').addEventListener('click', async () => {
   const btn = $('pw-save'); btn.disabled = true; $('pw-note').classList.add('hidden');
   try {

@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 47
+SCHEMA_VERSION = 48
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -186,7 +186,9 @@ CREATE TABLE IF NOT EXISTS users (
     -- signed in with it. Together with the invite and consent tables these
     -- say which family is stuck where, and who the director should nudge.
     link_sent_at     TEXT,
-    last_seen_at     TEXT
+    last_seen_at     TEXT,
+    -- When the sign-in code was last replaced (offdays/signin_life.py). Empty: it is the one made with the account.
+    token_at         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_users_external ON users(org_id, external_id);
 CREATE INDEX IF NOT EXISTS idx_users_org_role ON users(org_id, role);
@@ -1573,6 +1575,7 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("camera_focal", "REAL"),
         ("link_sent_at", "TEXT"),
         ("last_seen_at", "TEXT"),
+        ("token_at", "TEXT"),
     ],
     # One entry per table. A dict literal keeps only the LAST duplicate key,
     # so a second "organizations" block here would silently drop the first
@@ -1715,6 +1718,12 @@ def _backfill_memberships(conn: sqlite3.Connection) -> None:
     )
 
 
+def _utc_stamp() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat()
+
+
 def migrate(conn: sqlite3.Connection) -> int:
     """Bring an existing database up to the current schema.
 
@@ -1731,6 +1740,10 @@ def migrate(conn: sqlite3.Connection) -> int:
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_mirror ON sessions(athlete_id, mirrored_from) "
                  "WHERE mirrored_from IS NOT NULL")
     _backfill_memberships(conn)
+    # The day unused sign-ins started to expire here (offdays/signin_life.py). Set once: codes older than the rule
+    # get their ninety days from this day, so the upgrade itself signs nobody out.
+    conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('signin_expiry_from', ?)",
+                 (_utc_stamp(),))
     conn.commit()
 
     # Existing programs get a plan matching what they already run, rather than
