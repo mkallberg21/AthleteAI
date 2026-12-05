@@ -506,6 +506,13 @@
     </div>
   </div>
 
+  <div class="card card--wide hidden" id="access-card">
+    <h2>Who has opened player records</h2>
+    <p class="small muted">Every time a coach, a director or a 0FFDAYS admin opens one player's record, it is
+      written down: who, which player, which day. The last 30 days. A parent can see the same list for their own child.</p>
+    <div id="access-list" class="small"></div>
+  </div>
+
   <div class="card card--wide hidden" id="admins-card">
     <h2>Admins</h2>
     <p class="small muted" id="admins-blurb"></p>
@@ -1598,7 +1605,19 @@ function syncCoachFields() {
 }
 
 // Admins: other people with a director's access. Only the owner adds, removes or hands the program over.
+async function loadAccessLog(isDirector) {
+  $('access-card').classList.toggle('hidden', !isDirector);
+  if (!isDirector) return;
+  let d;
+  try { d = await api('/api/org/access-log'); } catch { $('access-card').classList.add('hidden'); return; }
+  $('access-list').innerHTML = d.looks.length ? `<table class="table"><thead><tr><th>Day</th><th>Who</th><th>Player</th><th>Times</th></tr></thead><tbody>${
+    d.looks.map((r) => `<tr><td data-label="Day">${esc(fmtDate(r.day))}</td><td data-label="Who">${esc(r.who)} <span class="muted">(${esc(r.role)})</span></td>
+      <td data-label="Player">${esc(r.athlete)}</td><td data-label="Times">${r.looks}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">Nobody has opened a player\u2019s record since this started being kept.</p>';
+}
+
 async function loadAdmins(isDirector) {
+  loadAccessLog(isDirector);
   $('admins-card').classList.toggle('hidden', !isDirector);
   if (!isDirector) return;
   let d;
@@ -6869,7 +6888,7 @@ async function initTeamDrills() {
     'teams-home': 'teams', 'team-detail-card': 'teams',
     'roster-card': 'today', 'team-drills-card': 'today', 'goals-card': 'today', 'film-card': 'today', 'shelf-card': 'today',
     'suggest-card': 'today',
-    'teams-card': 'settings', 'staff-card': 'settings', 'admins-card': 'settings', 'iq-card': 'settings', 'ball-card': 'settings',
+    'teams-card': 'settings', 'staff-card': 'settings', 'admins-card': 'settings', 'access-card': 'settings', 'iq-card': 'settings', 'ball-card': 'settings',
     'evaluation-card': 'settings', 'bulk-teams-card': 'settings', 'bulk-coaches-card': 'settings',
     'contact-card': 'settings', 'password-card': 'settings', 'badge-card': 'settings', 'season-card': 'settings',
     'billing-card': 'settings', 'specialisation-card': 'settings', 'recognition-card': 'settings',

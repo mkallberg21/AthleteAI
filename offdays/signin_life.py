@@ -102,4 +102,7 @@ def sign_out_everywhere(conn: sqlite3.Connection, user_id: int) -> dict[str, Any
         sessions = c.execute("DELETE FROM staff_sessions WHERE user_id = ?", (user_id,)).rowcount
         phones = c.execute("DELETE FROM device_tokens WHERE user_id = ?", (user_id,)).rowcount
         browsers = c.execute("DELETE FROM push_subscriptions WHERE user_id = ?", (user_id,)).rowcount
+        # Every device is a new device again: the next sign-in needs the emailed code (offdays/second_step.py).
+        c.execute("DELETE FROM trusted_devices WHERE user_id = ?", (user_id,))
+        c.execute("DELETE FROM login_challenges WHERE user_id = ?", (user_id,))
     return {"signed_out": True, "sessions_ended": sessions, "phones_forgotten": phones + browsers}
