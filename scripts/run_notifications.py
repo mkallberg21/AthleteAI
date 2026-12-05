@@ -156,6 +156,13 @@ def main() -> int:
                 f"{stats['failed']} failed, {stats['suppressed']} suppressed"
             )
 
+    try:
+        from offdays import access_log
+
+        access_log.prune(conn)
+    except Exception as exc:  # noqa: BLE001
+        print(f"access log prune failed: {exc!r}")
+
     # Alerts to phones that have the app (offdays/app_push.py). Daytime only; what is held goes in the morning.
     try:
         from offdays import app_push

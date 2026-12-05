@@ -111,6 +111,13 @@
     <div id="kidlogins"></div>
   </div>
 
+  <div class="card hidden" id="looks-card">
+    <h2>Who has looked at your athlete&rsquo;s record</h2>
+    <p class="small muted">Every time a coach, a director or a 0FFDAYS admin opens your athlete&rsquo;s own record,
+      it is written down. The last 90 days.</p>
+    <div id="looks-list" class="small"></div>
+  </div>
+
   <div class="card" id="signout-card">
     <h2>Sign out everywhere</h2>
     <p class="small muted">
@@ -592,6 +599,7 @@ async function load() {
   }).catch(() => { $('mylogin-card').classList.add('hidden'); });
   await loadDecisions();
   await loadReports(data.athletes);
+  loadLooks(data.athletes);
 
   $('away-card').classList.toggle('hidden', !data.athletes.length);
   $('away-athlete').innerHTML = data.athletes
@@ -904,6 +912,19 @@ $('signout').addEventListener('click', logout);
 
 // A parent deletes their own account. Both app stores require this to be
 // possible from inside the app, not by emailing someone.
+async function loadLooks(athletes) {
+  $('looks-card').classList.toggle('hidden', !athletes.length);
+  const parts = [];
+  for (const a of athletes) {
+    let d;
+    try { d = await api(`/api/guardians/athletes/${a.athlete_id}/access-log`); } catch { continue; }
+    const rows = d.looks.map((r) => `<li>${esc(r.who)} (${esc(r.role)}), ${esc(r.day)}${r.looks > 1 ? `, ${r.looks} times` : ''}</li>`).join('');
+    parts.push(`<p style="margin:8px 0 4px"><b>${esc(a.display_name)}</b></p>`
+      + (rows ? `<ul style="margin:0;padding-left:18px">${rows}</ul>` : '<p class="muted" style="margin:0">Nobody has opened it since this started being kept.</p>'));
+  }
+  $('looks-list').innerHTML = parts.join('');
+}
+
 $('signout-all').addEventListener('click', async () => {
   if (!window.confirm('Sign out on every phone and browser, including this one?')) return;
   $('signout-err').classList.add('hidden');

@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 48
+SCHEMA_VERSION = 49
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1418,6 +1418,45 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
     expires_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_staff_sessions_user ON staff_sessions(user_id);
+
+-- A device a coach or director has finished signing in on with the emailed code (offdays/second_step.py).
+-- Only a hash of the device's own random name is kept.
+CREATE TABLE IF NOT EXISTS trusted_devices (
+    id           INTEGER PRIMARY KEY,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_hash  TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT NOT NULL,
+    UNIQUE (user_id, device_hash)
+);
+
+-- A sign-in waiting for its emailed code. Short lived; hashes only.
+CREATE TABLE IF NOT EXISTS login_challenges (
+    token_hash  TEXT PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash   TEXT NOT NULL,
+    device_hash TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    tries       INTEGER NOT NULL DEFAULT 0
+);
+
+-- Who opened one player's record, one line per viewer, player and day (offdays/access_log.py). The viewer's name
+-- is kept as it was, so the line still reads true after a coach leaves.
+CREATE TABLE IF NOT EXISTS access_log (
+    id         INTEGER PRIMARY KEY,
+    org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    staff_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    viewer     TEXT NOT NULL,
+    role       TEXT NOT NULL,
+    athlete_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day        TEXT NOT NULL,
+    looks      INTEGER NOT NULL DEFAULT 1,
+    last_at    TEXT NOT NULL,
+    UNIQUE (viewer, role, athlete_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_access_log_athlete ON access_log(athlete_id, day);
+CREATE INDEX IF NOT EXISTS idx_access_log_org ON access_log(org_id, day);
 
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,

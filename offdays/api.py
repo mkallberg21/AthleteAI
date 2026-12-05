@@ -44,6 +44,8 @@ from . import app_push
 from . import clip_for
 from . import clip_share
 from . import signin_life
+from . import second_step
+from . import access_log
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -815,12 +817,23 @@ def set_team_drills(
             "athletes_notified": new_drills_mod.announce(store.conn, principal.org_id, sport, had, principal.display_name)}
 
 
+def _staff_sees(store: Store, principal: Principal, athlete_id: int) -> bool:
+    """May this staff member reach this one player's record? A yes is written down (offdays/access_log.py)."""
+    allowed = store.staff_can_see_athlete(principal, athlete_id)
+    if allowed and principal.is_staff:
+        if principal.master_admin:
+            access_log.note(store.conn, principal.org_id, None, principal.master_admin, "0FFDAYS admin", athlete_id)
+        else:
+            access_log.note(store.conn, principal.org_id, principal.id, principal.display_name, principal.role, athlete_id)
+    return allowed
+
+
 def _athlete_for_staff(store: Store, principal: Principal, athlete_id: int) -> bool:
     """An active athlete in this program that this staff member may see (a coach: only their own teams' players)."""
     row = store.conn.execute(
         "SELECT id FROM users WHERE id = ? AND org_id = ? AND role = 'athlete' AND active = 1",
         (athlete_id, principal.org_id)).fetchone()
-    return row is not None and store.staff_can_see_athlete(principal, athlete_id)
+    return row is not None and _staff_sees(store, principal, athlete_id)
 
 
 def _player_drill_view(store: Store, principal: Principal, athlete_id: int) -> dict[str, Any]:
@@ -1609,6 +1622,45 @@ class SetPasswordRequest(BaseModel):
 class PasswordLoginRequest(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=400)
+    #: This browser's own random name, so a device that has finished the second step is not asked again.
+    device: str | None = Field(default=None, max_length=100)
+
+
+class SecondStepRequest(BaseModel):
+    challenge: str = Field(min_length=10, max_length=200)
+    code: str = Field(min_length=1, max_length=20)
+    device: str = Field(min_length=16, max_length=100)
+
+
+def _signed_in(store: Store, row: Any) -> dict[str, Any]:
+    return {
+        "role": row["role"],
+        "athlete_id": row["id"],
+        "display_name": row["display_name"],
+        "org_id": row["org_id"],
+        "token": passwords_mod.start_session(store.conn, int(row["id"])),
+        "side": _side_words(store, row["org_id"]),
+    }
+
+
+@app.post("/api/login/second-step")
+def password_login_second_step(
+    request: Request, body: SecondStepRequest, store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """The emailed code, typed on a device this coach or director has not signed in on before."""
+    attempt = throttle.Attempt.for_link(_client_host(request), "secondstep")
+    try:
+        throttle.check(store.conn, attempt)
+    except throttle.Throttled as exc:
+        raise _throttled(exc) from None
+    uid = second_step.finish(store.conn, body.challenge, body.code, body.device)
+    row = store.conn.execute(
+        "SELECT id, org_id, role, display_name, active FROM users WHERE id = ?", (uid,)).fetchone() if uid else None
+    if row is None or not row["active"]:
+        throttle.record_failure(store.conn, attempt)
+        raise HTTPException(status_code=401, detail=second_step.WRONG)
+    throttle.record_success(store.conn, attempt)
+    return _signed_in(store, row)
 
 
 class PasswordResetRequest(BaseModel):
@@ -1689,14 +1741,44 @@ def password_login(
         throttle.record_failure(store.conn, attempt)
         raise HTTPException(status_code=401, detail=_BAD_LOGIN)
     throttle.record_success(store.conn, attempt)
-    return {
-        "role": row["role"],
-        "athlete_id": row["id"],
-        "display_name": row["display_name"],
-        "org_id": row["org_id"],
-        "token": passwords_mod.start_session(store.conn, int(row["id"])),
-        "side": _side_words(store, row["org_id"]),
-    }
+    # A coach or director on a device they have not signed in on before also types a code sent to their email
+    # (offdays/second_step.py). If the email cannot be sent right now, the password alone lets them in.
+    if second_step.applies(store.conn, int(row["id"]), row["role"]):
+        if not second_step.valid_device(body.device):
+            raise HTTPException(status_code=401, detail=second_step.OUT_OF_DATE)
+        if not second_step.trusted(store.conn, int(row["id"]), body.device):
+            asked = second_step.start(store.conn, int(row["id"]), body.device)
+            if asked is not None:
+                return {"second_step": True, **asked}
+    return _signed_in(store, row)
+
+
+@app.get("/api/org/access-log")
+def org_access_log(
+    days: int = Query(default=30, ge=1, le=365),
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """The director's view of who has opened players' records (offdays/access_log.py)."""
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="director role required")
+    return {"days": days, "looks": access_log.for_org(store.conn, principal.org_id, days)}
+
+
+@app.get("/api/guardians/athletes/{athlete_id}/access-log")
+def athlete_access_log(
+    athlete_id: int,
+    principal: Principal = Depends(_principal),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """A parent's view of who has opened their own child's record."""
+    if principal.role != "guardian":
+        raise HTTPException(status_code=403, detail="parent role required")
+    try:
+        guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
+    except guardians_mod.GuardianError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"days": 90, "looks": access_log.for_athlete(store.conn, athlete_id, 90)}
 
 
 class CreateLoginStart(BaseModel):
@@ -2180,7 +2262,7 @@ def athlete_profile(
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
     if principal.id != athlete_id:
-        if not principal.is_staff or not store.staff_can_see_athlete(principal, athlete_id):
+        if not principal.is_staff or not _staff_sees(store, principal, athlete_id):
             raise HTTPException(status_code=403, detail="not permitted")
     return store.athlete_profile(athlete_id)
 
@@ -4044,7 +4126,7 @@ def create_guardian_invite(
         raise HTTPException(status_code=404, detail="unknown athlete")
     if owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=403, detail="athlete belongs to another program")
-    if not store.staff_can_see_athlete(principal, body.athlete_id):
+    if not _staff_sees(store, principal, body.athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     invite = guardians_mod.create_invite(
         store.conn, body.athlete_id, principal.id, body.email
@@ -4163,7 +4245,7 @@ def _nudge_one(principal: Principal, store: Store, athlete_id: int, intro: str =
         raise HTTPException(status_code=404, detail="unknown athlete")
     if owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=403, detail="athlete belongs to another program")
-    if not store.staff_can_see_athlete(principal, athlete_id):
+    if not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     if store.conn.execute(
         "SELECT 1 FROM guardians WHERE athlete_id = ?", (athlete_id,)
@@ -4249,7 +4331,7 @@ def add_family_parent(
         raise HTTPException(status_code=404, detail="unknown athlete")
     if owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=403, detail="athlete belongs to another program")
-    if not store.staff_can_see_athlete(principal, body.athlete_id):
+    if not _staff_sees(store, principal, body.athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     email = body.email.strip().lower()
     if not mailer.looks_like_email(email):
@@ -4277,7 +4359,7 @@ def add_family_parent(
         theirs = on_file(athlete_id)
         if athlete_id != body.athlete_id and (
                 email in theirs or len(theirs) >= contacts_mod.MAX_EMAILS_PER_ATHLETE
-                or not store.staff_can_see_athlete(principal, athlete_id)):
+                or not _staff_sees(store, principal, athlete_id)):
             continue
         contacts_mod.upsert(conn, org_id=principal.org_id, athlete_id=athlete_id, name=body.name.strip(),
                             email=email, source="roster")
@@ -4363,7 +4445,7 @@ def _message_sample(principal: Principal, store: Store, body: MessagePreviewRequ
         row = store.conn.execute(
             "SELECT display_name FROM users WHERE id = ? AND org_id = ? AND role = 'athlete'",
             (body.athlete_id, principal.org_id)).fetchone()
-        if row is not None and store.staff_can_see_athlete(principal, body.athlete_id):
+        if row is not None and _staff_sees(store, principal, body.athlete_id):
             name = row["display_name"]
     reply_to = invites_mod.staff_reply_to(store.conn, principal.id)
     sending = mailer.can_send(store.conn, principal.org_id)
@@ -6094,7 +6176,7 @@ def coach_athlete_training(
     row = store.conn.execute(
         "SELECT id FROM users WHERE id = ? AND org_id = ? AND role = 'athlete' AND active = 1",
         (athlete_id, principal.org_id)).fetchone()
-    if row is None or not store.staff_can_see_athlete(principal, athlete_id):
+    if row is None or not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=404, detail="no such player on your teams")
     profile = store.athlete_profile(athlete_id)
     log = store.drill_log(athlete_id, days)
@@ -6143,7 +6225,7 @@ def coach_shot_speed(
     Per athlete on purpose: there is no endpoint that lists speeds across a
     team, so nothing can be sorted into a ranking from here.
     """
-    if not store.staff_can_see_athlete(principal, athlete_id):
+    if not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=403, detail="that athlete is not on your teams")
     return _shot_payload(store, athlete_id)
 
@@ -7530,7 +7612,7 @@ def coach_overview_player(
         "SELECT org_id FROM users WHERE id = ? AND role = 'athlete' AND active = 1", (athlete_id,)).fetchone()
     if owner is None or owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=404, detail="unknown athlete")
-    if not store.staff_can_see_athlete(principal, athlete_id):
+    if not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     return overview_mod.player_detail(store.conn, principal.org_id, athlete_id, window)
 

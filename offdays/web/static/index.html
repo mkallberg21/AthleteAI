@@ -589,6 +589,46 @@ async function signIn(token, { button, error }) {
 // like a code, so everything after this is the same sign-in.
 function showFieldError(el, message) { el.textContent = message; el.classList.remove('hidden'); }
 
+
+// A coach or director on a device they have not used before also types a code sent to their email.
+function deviceName() {
+  let d = '';
+  try { d = localStorage.getItem('offdays.device') || ''; } catch { /* private mode */ }
+  if (d.length < 16) {
+    d = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('offdays.device', d); } catch { /* private mode: asked again next time */ }
+  }
+  return d;
+}
+function askSecondStep(form, body, device, err, done) {
+  let box = form.parentNode.querySelector('.second-step');
+  if (box) box.remove();
+  box = document.createElement('form');
+  box.className = 'second-step';
+  box.style.marginTop = '12px';
+  box.innerHTML = `<label class="form-label" style="text-transform:none;letter-spacing:normal">Code we emailed to <span class="second-to"></span></label>
+    <input type="text" class="form-input second-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6 digit code">
+    <p class="small muted" style="margin:6px 0">This is a device you have not signed in on before, so we sent a code to your email. It lasts 10 minutes.</p>
+    <button type="submit">Finish signing in</button>`;
+  box.querySelector('.second-to').textContent = body.sent_to || 'your email';
+  form.insertAdjacentElement('afterend', box);
+  box.querySelector('.second-code').focus();
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    err.classList.add('hidden');
+    const btn = box.querySelector('button'); btn.disabled = true;
+    try {
+      const res = await fetch('/api/login/second-step', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challenge: body.challenge, code: box.querySelector('.second-code').value.trim(), device }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(res.status === 429 ? 'Too many tries. Wait a minute and try again.' : (out.detail || 'Sign in failed.'));
+      done(out);
+    } catch (ex) { btn.disabled = false; showFieldError(err, ex.message); }
+  });
+}
+
 document.querySelectorAll('.pw-signin').forEach((form) => {
   const panel = form.closest('.role-panel');
   const p = panel.id === 'panel-coach' ? 'coach' : 'director';
@@ -599,13 +639,18 @@ document.querySelectorAll('.pw-signin').forEach((form) => {
     if (!email || !password) return showFieldError(err, 'Enter your email and password.');
     const btn = form.querySelector('button[type="submit"]'); btn.disabled = true;
     try {
+      const device = deviceName();
       const res = await fetch('/api/login/password', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, device }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(res.status === 429
         ? 'Too many tries. Wait a minute and try again.' : (body.detail || 'Sign in failed.'));
+      if (body.second_step) {
+        btn.disabled = false;
+        return askSecondStep(form, body, device, err, (out) => { setToken(out.token); window.location.href = 'coach.html'; });
+      }
       setToken(body.token);
       window.location.href = 'coach.html';
     } catch (ex) { btn.disabled = false; showFieldError(err, ex.message); }
@@ -657,10 +702,15 @@ const LOGIN_HOMES = { athlete: 'capture.html', guardian: 'parent.html' };
         if (!email || !password) return showFieldError(err, 'Enter your email and password.');
         const btn = e.target.querySelector('button[type="submit"]'); btn.disabled = true;
         try {
+          const device = deviceName();
           const res = await fetch('/api/login/password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password }) });
+            body: JSON.stringify({ email, password, device }) });
           const body = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(res.status === 429 ? 'Too many tries. Wait a minute and try again.' : (body.detail || 'Sign in failed.'));
+          if (body.second_step) {
+            btn.disabled = false;
+            return askSecondStep(e.target, body, device, err, (out) => { setToken(out.token); window.location.href = LOGIN_HOMES[out.role] || 'coach.html'; });
+          }
           setToken(body.token);
           window.location.href = LOGIN_HOMES[body.role] || 'coach.html';
         } catch (ex) { btn.disabled = false; showFieldError(err, ex.message); }

@@ -808,6 +808,7 @@ def erase_athlete(
             "DELETE FROM badges WHERE athlete_id = ?",
             "DELETE FROM challenge_wins WHERE athlete_id = ?",
             "DELETE FROM device_tokens WHERE user_id = ?",
+            "DELETE FROM access_log WHERE athlete_id = ?",
             "DELETE FROM recovery_days WHERE athlete_id = ?",
             "DELETE FROM wellness_checkins WHERE athlete_id = ?",
             "DELETE FROM discomfort_reports WHERE athlete_id = ?",
