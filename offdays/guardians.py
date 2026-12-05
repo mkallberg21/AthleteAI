@@ -831,6 +831,13 @@ def erase_athlete(
                 "DELETE FROM users WHERE id = ?",
             ):
                 removed += c.execute(sql, (athlete_id,)).rowcount
+            # The files of videos a coach uploaded for this one player go too. Done last, so nothing is deleted
+            # from disk for an erasure that failed part way.
+            if own_files:
+                from . import staff_film
+
+                for name in own_files:
+                    staff_film.remove(name)
 
         c.execute(
             "INSERT INTO erasure_log(athlete_ref, requested_by, scope, rows_removed, created_at) "

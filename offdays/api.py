@@ -41,6 +41,7 @@ from . import new_drills as new_drills_mod
 from . import challenges as challenges_mod
 from . import app_push
 from . import clip_for
+from . import clip_share
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -3496,7 +3497,9 @@ def unsubscribe(token: str) -> str:
         "<!doctype html><meta charset='utf-8'>"
         "<body style='font-family:system-ui;padding:40px;max-width:32rem;line-height:1.6'>"
         f"<h2>Unsubscribed</h2><p>{who} will no longer receive "
-        + ("an email copy of the messages your athlete is sent" if kind == mailer.Kind.MESSAGE_COPY else "the weekly email")
+        + ("an email copy of the messages your athlete is sent" if kind == mailer.Kind.MESSAGE_COPY
+           else "an email when another coach sends a film clip to a team" if kind == clip_share.MAIL_KIND
+           else "the weekly email")
         + ".</p>"
         "<p style='color:#5b6b7c'>Alerts inside the app are unaffected, and this "
         "changes nothing for your athletes. You can turn the email back on from "
@@ -5105,7 +5108,45 @@ def _clip_added(store: Store, principal: Principal, clip: dict[str, Any]) -> dic
     """Tell the athletes a new clip is for, and tell the coach who it reached and who cannot be shown it."""
     row = store.conn.execute("SELECT * FROM clips WHERE id = ?", (clip["id"],)).fetchone()
     reach = clip_for.announce(store.conn, row, store._row_to_clip(row), principal.display_name)
+    # A clip sent to one team is passed to the other coaches, who can send it to theirs (offdays/clip_share.py).
+    # Never allowed to undo the clip: it is saved and its players are told whatever happens here.
+    try:
+        reach["coaches_told"] = clip_share.tell_coaches(
+            store.conn, row, store._row_to_clip(row),
+            lambda user_id, role: store._team_scope(user_id, principal.org_id, role))
+    except Exception:  # noqa: BLE001
+        logger.exception("passing clip %s to the other coaches failed", clip["id"])
+        reach["coaches_told"] = 0
     return {**clip, "for": clip_for.label(store.conn, row), "for_kind": clip_for.picked(row), "reach": reach}
+
+
+def _clip_item(store: Store, principal: Principal, r: Any) -> dict[str, Any]:
+    item = store._row_to_clip(r).to_dict(include_answer=True)
+    if r["provider"] == "upload":
+        # So the coach can play back what was put up. The key is theirs alone and expires.
+        item["media_url"] = staff_film_mod.media_url(int(r["id"]), principal.id)
+    return item
+
+
+class SendClip(BaseModel):
+    team_id: int = Field(ge=1)
+
+
+@app.post("/api/coach/clips/{clip_id}/send", status_code=201)
+def send_clip_to_team(
+    clip_id: int,
+    body: SendClip,
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """One button: send a clip another team was sent to a team of your own (offdays/clip_share.py)."""
+    _own_team(store, principal, body.team_id)
+    try:
+        new_id = clip_share.send(store.conn, principal.org_id, clip_id, body.team_id, principal.id)
+    except clip_share.ShareError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    row = store.conn.execute("SELECT * FROM clips WHERE id = ?", (new_id,)).fetchone()
+    return _clip_added(store, principal, _clip_item(store, principal, row))
 
 
 def _may_see_clip(store: Store, principal: Principal, row: Any) -> bool:
@@ -5424,6 +5465,11 @@ def list_clips(
         clips.append(item)
     return {
         "clips": clips,
+        # Clips other teams were sent that this person could send to a team of theirs, one button each.
+        "shared": [{**_clip_item(store, principal, r), **clip_share.describe(store.conn, r),
+                    "mine": r["created_by"] == principal.id,
+                    "teams": clip_share.sendable(store.conn, r, principal.can_see_team)}
+                   for r in clip_share.offers(store.conn, principal.org_id, principal.can_see_team)],
         # Who this person may aim a clip at: their teams and the players on them.
         "audiences": {
             "teams": [{"id": int(t["id"]), "name": t["name"]} for t in store.conn.execute(

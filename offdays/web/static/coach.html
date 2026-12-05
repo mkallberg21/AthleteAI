@@ -837,6 +837,13 @@
       by age, and an athlete's whole day of film is single digits of minutes on purpose.
     </p>
     <div id="film-watchers"></div>
+    <div id="clip-shared-wrap" class="hidden" style="margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:10px">
+      <b>From other coaches</b>
+      <p class="small muted" style="margin:4px 0 8px">Clips sent to one team in the last 30 days. One press sends
+        a clip to your team too. Your players see nothing until you press it.</p>
+      <div id="clip-shared"></div>
+    </div>
+    <div class="small" id="clip-shared-status" style="margin:6px 0"></div>
     <details style="margin-top:12px">
       <summary class="small muted" style="cursor:pointer">Add a clip</summary>
       <label for="clip-url">YouTube, Instagram or Facebook link</label>
@@ -3497,6 +3504,7 @@ function renderClipList(clips, catalog) {
   }
   clipMinAges = (catalog && catalog.embed_min_age) || clipMinAges;
   fillClipFor(catalog && catalog.audiences);
+  renderSharedClipOffers((catalog && catalog.shared) || []);
   $('clip-list').innerHTML = (clips || []).map((c) => `
     <div class="budget-row" data-clip-row="${c.id}" data-provider="${esc(c.provider)}">
       <span class="budget-label">${esc(c.title)}
@@ -3508,6 +3516,43 @@ function renderClipList(clips, catalog) {
       <button class="secondary inline" data-retire="${c.id}">Remove</button>
     </div>`).join('');
 }
+
+// Clips another team was sent, each with a button per team of this coach's that does not have it yet.
+function renderSharedClipOffers(shared) {
+  $('clip-shared-wrap').classList.toggle('hidden', !shared.length);
+  const watch = (c) => c.media_url ? c.media_url
+    : c.provider === 'youtube' ? `https://www.youtube.com/watch?v=${encodeURIComponent(c.video_id)}${c.start_s ? `&t=${c.start_s}s` : ''}`
+      : /^https:\/\/www\.(instagram|facebook)\.com\//.test(c.page_url || '') ? c.page_url : '';
+  $('clip-shared').innerHTML = shared.map((c) => `
+    <div class="budget-row" data-shared-row="${c.id}" style="flex-wrap:wrap;gap:8px">
+      <span class="budget-label" style="flex:1 1 100%">${esc(c.title)}
+        <span class="small muted">&middot; ${c.mine ? 'You' : esc(c.from)} sent this to ${esc(c.from_team)}
+          &middot; ${esc(CLIP_FROM[c.provider] || c.provider)}</span>
+        ${watch(c) ? ` <a class="small" href="${esc(watch(c))}" target="_blank" rel="noopener noreferrer">Watch it</a>` : ''}
+        ${c.focus ? `<br><span class="small muted">What to watch for: ${esc(c.focus)}</span>` : ''}
+      </span>
+      <span>${c.teams.map((t) => `<button class="secondary inline" data-send-clip="${c.id}" data-team="${t.id}" data-team-name="${esc(t.name)}">Send to ${esc(t.name)}</button>`).join(' ')}</span>
+    </div>`).join('');
+}
+$('clip-shared').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-send-clip]');
+  if (!button) return;
+  const status = $('clip-shared-status');
+  status.style.color = ''; status.textContent = '';
+  button.disabled = true;
+  try {
+    const saved = await api(`/api/coach/clips/${button.dataset.sendClip}/send`, { method: 'POST', body: { team_id: Number(button.dataset.team) } });
+    await loadAll();
+    const cannot = saved.reach.cannot_see.length
+      ? ` Not shown to ${saved.reach.cannot_see.join(', ')}: too young for this kind of clip, or no birth year on file.` : '';
+    $('clip-shared-status').textContent = `Sent to ${button.dataset.teamName}. `
+      + (saved.reach.told === 1 ? '1 player was told.' : `${saved.reach.told} players were told.`) + cannot;
+  } catch (e) {
+    button.disabled = false;
+    status.style.color = 'var(--danger)';
+    status.textContent = e.message || 'Could not send that clip.';
+  }
+});
 
 $('clip-list').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-retire]');
@@ -3583,7 +3628,7 @@ function clipForNote() {
   const v = $('clip-for').value;
   $('clip-for-note').textContent = v.startsWith('athlete:')
     ? 'Only this player sees it. They get a message that you picked it, and their parents get the same words.'
-    : v.startsWith('team:') ? 'Only players on this team see it. They get a note in the app.'
+    : v.startsWith('team:') ? 'Only players on this team see it. They get a note in the app. The other coaches are shown it too, so they can send it to their teams.'
       : '';
 }
 $('clip-for').addEventListener('change', clipForNote);
@@ -3595,7 +3640,9 @@ function clipForChoice() {
 function clipReachWords(saved) {
   const reach = saved && saved.reach;
   if (!reach || !saved.for_kind) return '';
-  const told = reach.told === 1 ? '1 player was told.' : `${reach.told} players were told.`;
+  const told = (reach.told === 1 ? '1 player was told.' : `${reach.told} players were told.`)
+    + (reach.coaches_told ? (reach.coaches_told === 1 ? ' 1 other coach was emailed so they can send it to their team.'
+      : ` ${reach.coaches_told} other coaches were emailed so they can send it to their teams.`) : '');
   const cannot = reach.cannot_see.length
     ? ` Not shown to ${reach.cannot_see.join(', ')}: too young for this kind of clip, or no birth year on file.` : '';
   return ` For ${saved.for}. ${told}${cannot}`;

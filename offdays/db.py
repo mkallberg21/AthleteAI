@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 46
+SCHEMA_VERSION = 47
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -334,7 +334,9 @@ CREATE TABLE IF NOT EXISTS clips (
     -- Who it is for (offdays/clip_for.py). Both empty: everyone in the program. A team: only athletes on it.
     -- An athlete: only that athlete.
     for_team_id INTEGER,
-    for_athlete_id INTEGER
+    for_athlete_id INTEGER,
+    -- Set on a copy another coach sent to their own team (offdays/clip_share.py): the clip first sent.
+    shared_from INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_clips_org ON clips(org_id, active);
 
@@ -1645,6 +1647,7 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("rights_ok_at", "TEXT"),
         ("for_team_id", "INTEGER"),
         ("for_athlete_id", "INTEGER"),
+        ("shared_from", "INTEGER"),
     ],
 }
 

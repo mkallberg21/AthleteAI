@@ -883,12 +883,22 @@ class Store:
         row = self.conn.execute(
             "SELECT provider, video_id FROM clips WHERE id = ? AND org_id = ?", (clip_id, org_id)).fetchone()
         with transaction(self.conn) as conn:
+            size = conn.execute(
+                "SELECT media_bytes FROM clips WHERE id = ? AND org_id = ?", (clip_id, org_id)).fetchone()
             done = bool(conn.execute(
                 "UPDATE clips SET active = 0, media_bytes = 0 WHERE id = ? AND org_id = ?",
                 (clip_id, org_id),
             ).rowcount)
-        # A coach's own file is deleted with the clip, not kept: removing it has to mean it is gone.
-        if done and row is not None and row["provider"] == "upload":
+            # Another team may have been sent the same uploaded video (offdays/clip_share.py): one file, several
+            # clips. The file stays while any of them is live, and its size moves to one that is.
+            other = conn.execute(
+                "SELECT id FROM clips WHERE org_id = ? AND provider = 'upload' AND video_id = ? AND active = 1 "
+                "ORDER BY id LIMIT 1", (org_id, row["video_id"])).fetchone() \
+                if done and row is not None and row["provider"] == "upload" else None
+            if other is not None and size is not None and int(size["media_bytes"] or 0):
+                conn.execute("UPDATE clips SET media_bytes = ? WHERE id = ?", (int(size["media_bytes"]), other["id"]))
+        # A coach's own file is deleted with the last clip that uses it, not kept: removing it has to mean it is gone.
+        if done and row is not None and row["provider"] == "upload" and other is None:
             staff_film.remove(row["video_id"])
         return done
 

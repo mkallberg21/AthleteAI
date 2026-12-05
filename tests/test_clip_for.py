@@ -115,7 +115,7 @@ class TestWhoSeesIt:
 
     def test_a_clip_for_everyone_is_what_it_always_was(self, p):
         r = add(p)
-        assert r.status_code == 201 and r.json()["for"] == "Everyone" and r.json()["reach"] == {"told": 0, "cannot_see": []}
+        assert r.status_code == 201 and r.json()["for"] == "Everyone" and r.json()["reach"] == {"told": 0, "cannot_see": [], "coaches_told": 0}
         assert offered(p, "ryder") == offered(p, "blake") == {"Sliding early off the crease": ""}
 
     def test_what_was_picked_for_the_player_comes_first_then_the_team_then_the_rest(self, p):
@@ -149,7 +149,7 @@ class TestWhoSeesIt:
 class TestThePlayerIsTold:
     def test_one_player_gets_a_message_from_the_coach_saying_what_and_where(self, p):
         r = add(p, who="coach", for_athlete_id=p["ryder"]["id"])
-        assert r.json()["reach"] == {"told": 1, "cannot_see": []} and r.json()["for"] == "Ryder Cole"
+        assert r.json()["reach"] == {"told": 1, "cannot_see": [], "coaches_told": 0} and r.json()["for"] == "Ryder Cole"
         (note,) = alerts(p, "ryder", N.Kind.COACH_MESSAGE)
         assert note["title"] == "Coach Tommy picked a film clip for you"
         assert note["body"] == ("\u201cSliding early off the crease\u201d is in Film study on your home screen. "
@@ -177,7 +177,7 @@ class TestThePlayerIsTold:
     def test_a_team_gets_a_note_in_the_app_and_no_email(self, p):
         release(p)
         r = add(p, who="coach", for_team_id=p["red"])
-        assert r.json()["reach"] == {"told": 3, "cannot_see": []} and r.json()["for"] == "2031 Red"
+        assert r.json()["reach"] == {"told": 3, "cannot_see": [], "coaches_told": 0} and r.json()["for"] == "2031 Red"
         for who in ("ryder", "mason", "young"):
             (note,) = alerts(p, who, clip_for.KIND)
             assert note["title"] == "New film clip from Coach Tommy"
@@ -207,7 +207,7 @@ class TestTheCoachIsToldWhoCannotSeeIt:
     def test_for_a_team_it_is_saved_and_the_coach_is_told_who_is_left_out(self, p):
         r = add(p, video=FACEBOOK, for_team_id=p["red"])
         assert r.status_code == 201, r.text
-        assert r.json()["reach"] == {"told": 2, "cannot_see": ["Eli Young"]}
+        assert r.json()["reach"] == {"told": 2, "cannot_see": ["Eli Young"], "coaches_told": 0}
         assert alerts(p, "young", clip_for.KIND) == [], "not told about a clip they cannot open"
         assert offered(p, "young") == {}
 
