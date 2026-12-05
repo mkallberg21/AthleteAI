@@ -15,6 +15,7 @@ What is native:
 | The screen stays awake on the drill screen | `src/links.ts` `isTraining`, `expo-keep-awake` |
 | Android's back button goes back a page | `App.tsx` |
 | "No connection, try again" when the site cannot be reached | `App.tsx` |
+| Alerts on the phone: the page says who is signed in, the app registers the phone, a tap opens the alert's page | `src/bridge.ts`, `src/push.ts`, server `offdays/app_push.py` |
 | Camera, microphone and motion wording, app id `com.offdays.app`, icon, splash | `app.json` |
 
 `../mobile` is the earlier Capacitor shell that does the same job. It needs a Mac and Xcode to build for iPhone. This
@@ -24,7 +25,7 @@ one does not. Ship one of them, not both: they share the app id `com.offdays.app
 
 Proven on Windows:
 
-- [x] `npm run typecheck` is clean and `npm test` passes (9 tests on where links go).
+- [x] `npm run typecheck` is clean and `npm test` passes (15 tests on where links go and what the page may tell the app).
 - [x] `npx expo-doctor`: 20 of 20 checks pass.
 - [x] `npx expo export --platform ios --platform android` bundles for both.
 - [x] The generated iPhone settings carry the camera, microphone and motion wording, the app-bound domain, the
@@ -38,7 +39,9 @@ NOT proven:
 - [ ] Film clips (YouTube, Instagram, Facebook players) inside the web view.
 - [ ] Motion sensors.
 - [ ] A link in an email opening the app. This needs the Apple Team ID first (see below).
-- [ ] Push notifications. Not built.
+- [ ] Alerts on the phone. Built on both sides and tested on the server with a stand-in for the push service; never
+      seen arriving on a phone. iPhone needs the Apple account (Expo makes the push key during the first iPhone build).
+      Android would also need a Firebase project, which does not exist.
 
 ## First build (needs accounts only the owner can make)
 
@@ -56,7 +59,9 @@ NOT proven:
 Until this is done, a sign-in link tapped in an email opens Safari, not the app. It needs the Apple Team ID (ten
 characters, on the developer account's Membership page):
 
-1. Serve `https://app.0ffdays.com/.well-known/apple-app-site-association` naming `<TEAM_ID>.com.offdays.app` for `/app/*`.
+1. Set `OFFDAYS_APPLE_TEAM_ID=<TEAM_ID>` on the server and restart it. The server then answers
+   `https://app.0ffdays.com/.well-known/apple-app-site-association` for the sign-in page and the parent page
+   (`offdays/app_links.py`). Until it is set that address answers 404.
 2. Add `"associatedDomains": ["applinks:app.0ffdays.com"]` under `ios` in `app.json` and rebuild.
 
 Android is the same idea with `/.well-known/assetlinks.json` and the signing certificate's fingerprint, which Expo

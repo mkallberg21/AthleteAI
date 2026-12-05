@@ -21,6 +21,7 @@ from __future__ import annotations
 import pytest
 
 from offdays import api as api_module
+from offdays import app_push
 from offdays import health as health_module
 from offdays.db import connect
 from offdays.store import Store
@@ -37,10 +38,14 @@ def _isolated_api_store(tmp_path):
     api_module.REQUIRE_VERIFIED_SIGNUP = False
     health_module._probe_conn = api_module._store.conn
     health_module._db_ok = True
+    # No test may reach the real push service. The tests of it pass their own sender in.
+    previous_push = app_push.LIVE
+    app_push.LIVE = False
     try:
         yield
     finally:
         api_module.REQUIRE_VERIFIED_SIGNUP = previous_gate
+        app_push.LIVE = previous_push
         health_module._probe_conn, health_module._db_ok = previous_probe
         current = api_module._store
         api_module._store = previous

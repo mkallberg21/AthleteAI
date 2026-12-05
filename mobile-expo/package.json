@@ -4,8 +4,10 @@
   "main": "index.ts",
   "dependencies": {
     "expo": "~58.1.1",
+    "expo-constants": "~58.0.16",
     "expo-keep-awake": "~58.0.4",
     "expo-linking": "~58.0.17",
+    "expo-notifications": "~58.1.11",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
@@ -20,7 +22,7 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/links.test.ts",
+    "test": "node --test src/links.test.ts src/bridge.test.ts",
     "doctor": "expo-doctor"
   },
   "private": true

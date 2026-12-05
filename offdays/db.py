@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 44
+SCHEMA_VERSION = 45
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -521,11 +521,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- What the camera counted; reps_total is what counted toward the day
     -- after the rep cap. NULL means the same as reps_total.
     reps_seen        INTEGER,
+    -- Stamped by the clean-up on a session started and never finished. The session stays 'open'.
+    abandoned_at     TEXT,
     -- Set on a copy made for a linked program: the session it was copied from. A copy is never
     -- copied again, and the same source is copied into a program once.
-    mirrored_from    INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
-    -- Stamped by the clean-up on a session started and never finished. The session stays 'open'.
-    abandoned_at     TEXT
+    mirrored_from    INTEGER REFERENCES sessions(id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_athlete ON sessions(athlete_id, submitted_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
@@ -814,6 +814,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at  TEXT NOT NULL,
     read_at     TEXT,
     pushed_at   TEXT,
+    -- When this alert was handed to the push service for the phone app (offdays/app_push.py).
+    app_pushed_at TEXT,
     -- Collapses repeat nudges: one "streak at risk" per athlete per day, not
     -- one per cron tick.
     dedupe_key  TEXT NOT NULL,
@@ -847,6 +849,19 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     failed_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
+
+-- A phone with the 0FFDAYS app on it, and who is signed in there (offdays/app_push.py). The token is the push
+-- service's name for that phone. A phone belongs to whoever signed in on it last.
+CREATE TABLE IF NOT EXISTS device_tokens (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token       TEXT NOT NULL UNIQUE,
+    platform    TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    seen_at     TEXT NOT NULL,
+    failed_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id);
 
 -- A day the athlete deliberately rested while carrying enough load to warrant
 -- it. These count toward a streak.
@@ -1481,6 +1496,15 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     return conn
 
 
+def path_of(conn: sqlite3.Connection) -> str:
+    """The file this connection has open, so a background job can open its own connection to the same database
+    instead of sharing a transaction with a request. Empty for a database that is not a file."""
+    for row in conn.execute("PRAGMA database_list"):
+        if row["name"] == "main":
+            return row["file"] or ""
+    return ""
+
+
 # Columns added to existing tables after their initial release. `CREATE TABLE
 # IF NOT EXISTS` silently skips these on a database that already exists, so
 # they have to be applied explicitly or an upgraded deployment reads a schema it
@@ -1595,6 +1619,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("about_athlete_id", "INTEGER"),
         ("is_copy", "INTEGER NOT NULL DEFAULT 0"),
         ("from_name", "TEXT NOT NULL DEFAULT ''"),
+        # When this alert was handed to the push service for the phone app. Separate from pushed_at, which the
+        # browser push and the log channel use.
+        ("app_pushed_at", "TEXT"),
     ],
     "recognition_templates": [
         ("from_voice", "TEXT NOT NULL DEFAULT 'coach'"),

@@ -156,6 +156,16 @@ def main() -> int:
                 f"{stats['failed']} failed, {stats['suppressed']} suppressed"
             )
 
+    # Alerts to phones that have the app (offdays/app_push.py). Daytime only; what is held goes in the morning.
+    try:
+        from offdays import app_push
+
+        pushed = app_push.dispatch(conn)
+        if any(pushed.values()):
+            print("app push: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in pushed.items()))
+    except Exception as exc:  # noqa: BLE001
+        print(f"app push failed: {exc!r}")
+
     if args.generate_only:
         return 0
 

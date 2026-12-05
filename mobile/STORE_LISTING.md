@@ -60,12 +60,18 @@ Apple "App Privacy" and Google "Data safety". Based on `offdays/web/static/priva
 | Fitness / exercise data (reps, drills) | Yes | Yes | App functionality | No |
 | Videos | **Only** if a parent turns on clip sharing, one clip at a time | Yes | App functionality | No |
 | Audio | Not collected: processed on device | | | |
+| Device ID (push token) | Yes, only if notifications are allowed | Yes | App functionality (alerts) | Sent to Expo's push service, which delivers through Apple or Google |
 | Precise location | No | | | |
 | Contacts, photos, browsing history | No | | | |
 | Advertising or tracking data | No | | | |
 
 Tracking: **none.** Say "No" to tracking in Apple's App Tracking Transparency.
 Encryption: standard HTTPS only (`ITSAppUsesNonExemptEncryption` is already `false`).
+
+Notifications (added with the Expo app, `mobile-expo/`): the words of an alert pass through Expo's push service
+and Apple or Google on the way to the phone. That is a third party handling a child's first name, so it is in the
+privacy policy and must be in the privacy answers. It also bears on the Kids Category, which limits third parties:
+another reason to decide that category on purpose. Nothing is sent at night (8am to 9pm only).
 
 ## Known gaps that will block or delay review
 

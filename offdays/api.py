@@ -39,6 +39,7 @@ from . import team_link as team_link_mod
 from . import master as master_mod
 from . import new_drills as new_drills_mod
 from . import challenges as challenges_mod
+from . import app_push
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -168,6 +169,10 @@ class _NothingLeftOpenMiddleware(BaseHTTPMiddleware):
                 if where not in LEFT_OPEN:
                     logger.warning("%s returned with a write still open; committed it", where)
                 LEFT_OPEN[where] = LEFT_OPEN.get(where, 0) + 1
+            # A request that changed something may have made an alert for someone with the phone app: send it now
+            # rather than at the next hourly run (offdays/app_push.py). One cheap read when there is nothing.
+            if store is not None and request.method not in ("GET", "HEAD", "OPTIONS"):
+                app_push.dispatch_soon(store.conn)
 
 
 class TokenLoginRequest(BaseModel):
@@ -2472,6 +2477,45 @@ def subscribe_push(
         store.conn, principal.id, body.endpoint, body.p256dh, body.auth
     )
     return {"subscribed": True}
+
+
+@app.get("/.well-known/apple-app-site-association", include_in_schema=False)
+def apple_app_site_association() -> JSONResponse:
+    """Tells an iPhone which app may open this site's links (offdays/app_links.py). 404 until a Team ID is set."""
+    from . import app_links
+
+    body = app_links.association()
+    if body is None:
+        raise HTTPException(status_code=404, detail="no app is associated with this site")
+    return JSONResponse(body, media_type="application/json")
+
+
+class DeviceRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    platform: str = Field(default="", max_length=10)
+
+
+@app.post("/api/notifications/device", status_code=201)
+def register_device(
+    body: DeviceRequest,
+    principal: Principal = Depends(_principal),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """The phone app says: this person is signed in on this phone. Their alerts then also go to it."""
+    if not app_push.valid_token(body.token):
+        raise HTTPException(status_code=400, detail="That is not a device token.")
+    app_push.save_device(store.conn, principal.id, body.token, body.platform)
+    return {"registered": True}
+
+
+@app.post("/api/notifications/device/forget")
+def forget_device(
+    body: DeviceRequest,
+    principal: Principal = Depends(_principal),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """Signing out on a phone: stop sending this person's alerts to it."""
+    return {"forgotten": app_push.forget_device(store.conn, principal.id, body.token)}
 
 
 @app.get("/api/notifications/vapid-key")

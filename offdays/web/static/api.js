@@ -18,6 +18,17 @@ export function masterPass() {
   try { return sessionStorage.getItem(MASTER_KEY); } catch { return null; }
 }
 
+// Inside the 0FFDAYS phone app: say who is signed in (or that nobody is), so the app can register this phone for
+// that person's alerts and stop when they sign out. In a browser there is no app to tell and this does nothing.
+// A master admin's look at a program is never told: it is not that person's sign-in.
+function tellApp(token) {
+  try {
+    const app = window.ReactNativeWebView;
+    if (app && !masterPass()) app.postMessage(JSON.stringify({ type: 'offdays-auth', token: token || null }));
+  } catch { /* no app, or it is not listening */ }
+}
+try { tellApp(localStorage.getItem(TOKEN_KEY)); } catch { /* private mode */ }
+
 export function getToken() {
   const pass = masterPass();
   if (pass) return pass;
@@ -30,6 +41,7 @@ export function setToken(t) {
     return;
   }
   try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+  tellApp(t);
 }
 export function logout() {
   if (masterPass()) { setToken(null); location.href = '/app/admin.html'; return; }
