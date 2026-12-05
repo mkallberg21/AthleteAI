@@ -145,7 +145,7 @@ def db_payload() -> dict[str, Any]:
         cutoff = _cutoff_iso(STUCK_SESSION_HOURS)
         stuck = _probe_conn.execute(
             "SELECT COUNT(*) FROM sessions "
-            "WHERE status = 'open' AND started_at < ?",
+            "WHERE status = 'open' AND abandoned_at IS NULL AND started_at < ?",
             (cutoff,),
         ).fetchone()[0]
     except Exception:
@@ -262,24 +262,24 @@ def run_integrity_check() -> dict[str, Any]:
 
 
 def clean_stuck_sessions() -> dict[str, Any]:
-    """Mark open sessions that have been open longer than STUCK_SESSION_HOURS as
-    abandoned so they stop showing up as active in the review queue and the
-    athlete's own history.
+    """Note which open sessions were started and never finished, so they stop counting as stuck.
 
-    Idempotent and safe to run from cron on every tick — the WHERE clause is the
+    The session is left 'open' and only stamped `abandoned_at`. It used to be given a status of 'abandoned', which
+    the table does not allow, so this failed on every run. Leaving it open is also the kinder answer: a phone that
+    was offline can still hand the session in days later and have it count, and an athlete is never shown a
+    session marked as given up on. Nothing an athlete, parent or coach sees reads an open session.
+
+    Idempotent and safe to run from cron on every tick: the WHERE clause is the
     dedupe. Returns how many rows were affected so the reaper can log it.
     """
     if not _db_ok:
         return {"cleaned": 0, "reason": _probe_err or "db unreachable"}
     try:
         cutoff = _cutoff_iso(STUCK_SESSION_HOURS)
-        # A soft transition: mark them 'abandoned' rather than deleting. Keeps
-        # the history legible for a coach or an audit without filling the active
-        # queue with stale rows.
         n = _probe_conn.execute(
-            "UPDATE sessions SET status = 'abandoned' "
-            "WHERE status = 'open' AND started_at < ?",
-            (cutoff,),
+            "UPDATE sessions SET abandoned_at = ? "
+            "WHERE status = 'open' AND abandoned_at IS NULL AND started_at < ?",
+            (_utcnow_iso(), cutoff),
         ).rowcount
         _probe_conn.commit()
         return {"cleaned": n, "cutoff_hours": STUCK_SESSION_HOURS}

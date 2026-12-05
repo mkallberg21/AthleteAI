@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 43
+SCHEMA_VERSION = 44
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -523,7 +523,9 @@ CREATE TABLE IF NOT EXISTS sessions (
     reps_seen        INTEGER,
     -- Set on a copy made for a linked program: the session it was copied from. A copy is never
     -- copied again, and the same source is copied into a program once.
-    mirrored_from    INTEGER REFERENCES sessions(id) ON DELETE SET NULL
+    mirrored_from    INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
+    -- Stamped by the clean-up on a session started and never finished. The session stays 'open'.
+    abandoned_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_athlete ON sessions(athlete_id, submitted_at);
 CREATE INDEX IF NOT EXISTS idx_sessions_status ON sessions(status);
@@ -1517,6 +1519,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("reps_seen", "INTEGER"),
         # A copy made for a linked program: the session it came from (offdays/linked.py).
         ("mirrored_from", "INTEGER REFERENCES sessions(id) ON DELETE SET NULL"),
+        # Set by the clean-up on a session started and never finished (offdays/health.py). The session stays
+        # 'open', so a phone that was offline can still hand it in days later and have it count.
+        ("abandoned_at", "TEXT"),
     ],
     "rep_events": [
         ("peak", "REAL"),
