@@ -1,0 +1,38 @@
+# Known-vulnerable libraries, checked every Monday and on any change to what is installed.
+# Separate from CI on purpose: a newly published advisory must not block a deploy of unrelated work, but it
+# must turn something red where it will be seen.
+name: Security
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"
+  push:
+    branches: [main]
+    paths: ["requirements.txt", "mobile-expo/package-lock.json", ".github/workflows/security.yml"]
+  workflow_dispatch:
+
+jobs:
+  python:
+    name: Python libraries (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt
+
+  phone:
+    name: Phone app libraries (npm audit, shipped code only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # --omit=dev: what goes onto a phone, not the build tools. high and above fails.
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: mobile-expo

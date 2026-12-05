@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import secrets
 from datetime import timedelta
 from contextlib import asynccontextmanager
@@ -139,6 +140,39 @@ class _NoCacheMiddleware(BaseHTTPMiddleware):
         return response
 
 
+#: Sent with every response. What each one stops:
+#:   Strict-Transport-Security  a browser that has been here once never asks over plain http again
+#:   X-Content-Type-Options     a file is never run as something other than what the server says it is
+#:   X-Frame-Options / frame-ancestors   no other site can put these pages in a frame and trick a click out of someone
+#:   Referrer-Policy            another company's player (YouTube, Instagram, Facebook) is told the site's name only,
+#:                              never the address of the page, which for a sign-in link carries the code
+#:   Permissions-Policy         only these pages can ask for the camera and microphone, never something framed in them
+#:   base-uri / object-src / form-action   an injected tag cannot repoint links, load a plugin or post a form elsewhere
+#: There is no script-src here on purpose: the pages carry their scripts inline, so a rule strict enough to matter
+#: would stop them working. That is a separate piece of work.
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+    "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'",
+}
+
+
+class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: ASGIApp) -> Response:
+        response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
+
+
+#: The interactive API pages (/docs, /redoc, /openapi.json) list every route. Useful on a laptop; on a server they
+#: are a floor plan for anyone. The production compose file sets OFFDAYS_API_DOCS=0.
+API_DOCS = os.environ.get("OFFDAYS_API_DOCS", "1") != "0"
+
+
 #: Routes that finished with a write still open, and how often (route template, never a real path with ids in it).
 LEFT_OPEN: dict[str, int] = {}
 
@@ -240,8 +274,12 @@ app = FastAPI(
         "reporting only."
     ),
     lifespan=_lifespan,
+    docs_url="/docs" if API_DOCS else None,
+    redoc_url="/redoc" if API_DOCS else None,
+    openapi_url="/openapi.json" if API_DOCS else None,
 )
 
+app.add_middleware(_SecurityHeadersMiddleware)
 app.add_middleware(_NoCacheMiddleware)
 app.add_middleware(_NothingLeftOpenMiddleware)
 
@@ -5680,6 +5718,11 @@ def retire_clip(
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
+    # A coach removes clips for everyone, their own teams and their own players: not another team's.
+    row = store.conn.execute(
+        "SELECT for_team_id, for_athlete_id FROM clips WHERE id = ? AND org_id = ?", (clip_id, principal.org_id)).fetchone()
+    if row is not None and not _may_see_clip(store, principal, row):
+        raise HTTPException(status_code=403, detail="That clip is for a team you do not coach.")
     return {"retired": store.retire_clip(principal.org_id, clip_id)}
 
 

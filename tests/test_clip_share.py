@@ -192,6 +192,13 @@ class TestOneButton:
         assert r.status_code == 400
         assert p["conn"].execute("SELECT COUNT(*) FROM clips WHERE shelf = ''").fetchone()[0] == 1
 
+    def test_a_coach_cannot_remove_another_teams_clip(self, p):
+        clip = add(p, for_team_id=p["red"])
+        r = p["client"].delete(f"/api/coach/clips/{clip['id']}", headers=bearer(p["jo"]))
+        assert r.status_code == 403
+        assert film_of(p, "Ryder Cole") == ["Sliding early off the crease"]
+        assert p["client"].delete(f"/api/coach/clips/{clip['id']}", headers=bearer(p["director"])).json() == {"retired": True}
+
     def test_a_clip_for_one_player_cannot_be_sent_on_by_its_number(self, p):
         clip = add(p, for_athlete_id=p["kids"]["Ryder Cole"]["id"])
         assert send(p, "director", clip["id"], "blue").status_code == 400
