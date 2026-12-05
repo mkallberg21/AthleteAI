@@ -38,6 +38,7 @@ from .drills.catalog import ALL_DRILLS
 from . import family
 from . import film
 from . import staff_film
+from . import clip_for
 from . import iq_shelf
 from . import rtp
 from . import wellness
@@ -761,8 +762,14 @@ class Store:
         question: dict[str, Any] | None = None,
         created_by: int | None = None,
         media_bytes: int = 0,
+        for_team_id: int | None = None,
+        for_athlete_id: int | None = None,
     ) -> dict[str, Any]:
         """Curate a clip. Coaches paste a link; this works out what it is."""
+        try:
+            clip_for.check(self.conn, org_id, for_team_id, for_athlete_id)
+        except clip_for.AudienceError as exc:
+            raise StoreError(str(exc)) from exc
         if provider not in film.PROVIDERS:
             raise StoreError(f"unknown clip provider: {provider}")
         if provider == "youtube":
@@ -826,15 +833,27 @@ class Store:
         if parsed is not None and not (0 <= parsed.answer < len(parsed.options)):
             raise StoreError("the answer has to be one of the options")
 
+        if for_athlete_id is not None:
+            # A clip picked for one player who would never be shown it is refused, with the reason, rather than
+            # saved where nobody will see it.
+            probe = film.Clip(
+                id=0, org_id=org_id, provider=provider, video_id=video_id, title=title.strip(), focus=focus.strip(),
+                start_s=int(start_s), end_s=end_s, min_age=int(min_age), max_age=int(max_age))
+            reason = clip_for.why_not(self.conn, probe, for_athlete_id)
+            if reason:
+                raise StoreError(f"This player would not be shown that clip: {reason}.")
+
         with transaction(self.conn) as conn:
             cur = conn.execute(
                 "INSERT INTO clips(org_id, provider, video_id, title, focus, start_s, "
-                "end_s, positions, min_age, max_age, question, created_by, created_at, media_bytes, rights_ok_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "end_s, positions, min_age, max_age, question, created_by, created_at, media_bytes, rights_ok_at, "
+                "for_team_id, for_athlete_id) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (org_id, provider, video_id, title.strip(), focus.strip(), int(start_s),
                  end_s, ",".join(positions or []), int(min_age), int(max_age),
                  json.dumps(question) if question else None, created_by, _iso(_now()),
-                 int(media_bytes) if provider == "upload" else 0, _iso(_now()) if provider == "upload" else None),
+                 int(media_bytes) if provider == "upload" else 0, _iso(_now()) if provider == "upload" else None,
+                 for_team_id, for_athlete_id),
             )
         return self.clip(int(cur.lastrowid))
 
@@ -889,9 +908,14 @@ class Store:
     def uploaded_clip_file(self, clip_id: int, user_id: int) -> tuple[pathlib.Path, str] | None:
         """(path, mime) of a coach's uploaded clip, if it is still on the shelf and this person may see it."""
         row = self.conn.execute(
-            "SELECT org_id, video_id FROM clips WHERE id = ? AND active = 1 AND provider = 'upload'",
+            "SELECT org_id, video_id, for_team_id, for_athlete_id FROM clips "
+            "WHERE id = ? AND active = 1 AND provider = 'upload'",
             (clip_id,)).fetchone()
         if row is None or not self.in_program(user_id, int(row["org_id"])):
+            return None
+        # A clip for one team or one player plays for staff and for the athletes it is for, nobody else.
+        who = self.conn.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+        if who is not None and who["role"] in ("athlete", "guardian") and not clip_for.can_watch(self.conn, row, user_id):
             return None
         path = staff_film.path_for(row["video_id"])
         return (path, staff_film.mime_for(row["video_id"])) if path is not None else None
@@ -1021,15 +1045,22 @@ class Store:
             clip = self._row_to_clip(row)
             if clip.id in dead or not clip.suits(age, state.band, estimated):
                 continue
+            # A clip for another team or another player is not this athlete's to see (offdays/clip_for.py).
+            if not clip_for.can_watch(self.conn, row, athlete_id):
+                continue
+            picked = clip_for.picked(row)
             if clip.id in seen:
                 again.append({
-                    **clip.to_dict(),
+                    **clip.to_dict(), "picked": picked,
                     "looks": rewatch.for_athlete(self.conn, athlete_id, clip.id),
                 })
                 continue
-            if state.spent or len(out) >= limit:
+            if state.spent:
                 continue
-            out.append(clip.to_dict())
+            out.append({**clip.to_dict(), "picked": picked})
+        # What a coach picked for this player comes first, then what was picked for their team, then the rest.
+        out.sort(key=lambda c: {"you": 0, "team": 1}.get(c["picked"], 2))
+        del out[limit:]
 
         if iq_shelf.is_on(self.conn, org_id):
             self._offer_shelf(athlete_id, org_id, day, age, state, dead, out, again, limit)
@@ -1115,6 +1146,9 @@ class Store:
             "SELECT * FROM clips WHERE id = ? AND active = 1", (clip_id,)
         ).fetchone()
         if clip is None:
+            raise StoreError("no clip with that id")
+        # Checked here as well as on the shortlist: a clip for another team or player cannot be opened by its number.
+        if not clip_for.can_watch(self.conn, clip, athlete_id):
             raise StoreError("no clip with that id")
         provider = clip["provider"]
         if provider in film.EMBEDDED:
@@ -1449,7 +1483,7 @@ class Store:
         marks = ",".join("?" for _ in athlete_ids)
 
         clips = self.conn.execute(
-            "SELECT id, title, focus, question, provider FROM clips "
+            "SELECT id, title, focus, question, provider, for_team_id, for_athlete_id FROM clips "
             "WHERE org_id = ? AND active = 1 AND shelf = '' ORDER BY id DESC",
             (org_id,),
         ).fetchall()
@@ -1487,7 +1521,14 @@ class Store:
             rows = watches.get(int(clip["id"]), {})
             watched, started, not_yet = [], [], []
             asked = correct = 0
+            # A clip for one team or one player is only "not yet" for the athletes it is for. One that is for
+            # nobody on this roster is left out.
+            only = clip_for.members(self.conn, clip)
+            if only is not None and not (only & set(names)):
+                continue
             for athlete_id, name in names.items():
+                if only is not None and athlete_id not in only:
+                    continue
                 row = rows.get(athlete_id)
                 if row is None:
                     not_yet.append({"athlete_id": athlete_id, "display_name": name})
@@ -1513,6 +1554,7 @@ class Store:
                 "has_question": bool(clip["question"]),
                 "provider": clip["provider"],
                 "tracked": clip["provider"] in film.TRACKED,
+                "for": clip_for.label(self.conn, clip),
                 "watched": sorted(watched, key=key),
                 "started": sorted(started, key=key),
                 "not_yet": sorted(not_yet, key=key),

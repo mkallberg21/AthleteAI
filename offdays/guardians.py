@@ -817,6 +817,10 @@ def erase_athlete(
             removed += c.execute(sql, (athlete_id,)).rowcount
 
         if scope == "all":
+            # Clips a coach picked for this one player go with them (offdays/clip_for.py), files included.
+            own_files = [r["video_id"] for r in c.execute(
+                "SELECT video_id FROM clips WHERE for_athlete_id = ? AND provider = 'upload'", (athlete_id,))]
+            removed += c.execute("DELETE FROM clips WHERE for_athlete_id = ?", (athlete_id,)).rowcount
             for sql in (
                 "DELETE FROM assignment_athletes WHERE athlete_id = ?",
                 "DELETE FROM team_members WHERE user_id = ?",

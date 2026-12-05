@@ -870,6 +870,9 @@
         <div style="flex:1"><label for="clip-end">End (s) <span class="small muted">needed</span></label>
           <input id="clip-end" type="number" min="1" placeholder="e.g. 60" required></div>
       </div>
+      <label for="clip-for">Who is this for?</label>
+      <select id="clip-for"><option value="">Everyone in the program</option></select>
+      <div class="small muted" id="clip-for-note" style="margin:4px 0 8px"></div>
       <label for="clip-question">Question after the clip (optional)</label>
       <input id="clip-question" placeholder="When did the slide start?">
       <input id="clip-opts" placeholder="Options, comma separated">
@@ -3493,9 +3496,11 @@ function renderClipList(clips, catalog) {
     $('clip-own-usage').textContent = own.used_mb ? `Your own videos use ${own.used_mb} of ${own.room_mb} MB.` : '';
   }
   clipMinAges = (catalog && catalog.embed_min_age) || clipMinAges;
+  fillClipFor(catalog && catalog.audiences);
   $('clip-list').innerHTML = (clips || []).map((c) => `
     <div class="budget-row" data-clip-row="${c.id}" data-provider="${esc(c.provider)}">
       <span class="budget-label">${esc(c.title)}
+        ${c.for_kind ? `<span class="pill" data-clip-for="${esc(c.for_kind)}">For ${esc(c.for)}</span>` : ''}
         <span class="small muted">&middot; ${CLIP_EMBEDDED.has(c.provider) ? `ages ${c.min_age}+` : `${c.length_s || '?'}s`}
           &middot; ${esc(CLIP_FROM[c.provider] || c.provider)}${c.media_mb ? ` &middot; ${c.media_mb} MB` : ''}</span>
         ${c.media_url ? ` <a class="small" href="${esc(c.media_url)}" target="_blank" rel="noopener">Play</a>` : ''}
@@ -3561,6 +3566,41 @@ function videoSeconds(file) {
   });
 }
 
+// "Who is this for?": everyone, one of this person's teams, or one of their players. The choice is kept while the
+// list is redrawn, so adding two clips for the same player does not mean picking the player twice.
+function fillClipFor(aud) {
+  if (!aud) return;
+  const sel = $('clip-for');
+  const was = sel.value;
+  const opt = (v, name) => `<option value="${v}">${esc(name)}</option>`;
+  sel.innerHTML = '<option value="">Everyone in the program</option>'
+    + (aud.teams.length ? `<optgroup label="One team">${aud.teams.map((t) => opt(`team:${t.id}`, t.name)).join('')}</optgroup>` : '')
+    + (aud.athletes.length ? `<optgroup label="One player">${aud.athletes.map((a) => opt(`athlete:${a.id}`, a.name)).join('')}</optgroup>` : '');
+  if ([...sel.options].some((o) => o.value === was)) sel.value = was;
+  clipForNote();
+}
+function clipForNote() {
+  const v = $('clip-for').value;
+  $('clip-for-note').textContent = v.startsWith('athlete:')
+    ? 'Only this player sees it. They get a message that you picked it, and their parents get the same words.'
+    : v.startsWith('team:') ? 'Only players on this team see it. They get a note in the app.'
+      : '';
+}
+$('clip-for').addEventListener('change', clipForNote);
+function clipForChoice() {
+  const [kind, id] = $('clip-for').value.split(':');
+  return kind === 'team' ? { for_team_id: Number(id) } : kind === 'athlete' ? { for_athlete_id: Number(id) } : {};
+}
+// What the coach is told once a clip for a team or a player is saved: who was told, and who cannot be shown it.
+function clipReachWords(saved) {
+  const reach = saved && saved.reach;
+  if (!reach || !saved.for_kind) return '';
+  const told = reach.told === 1 ? '1 player was told.' : `${reach.told} players were told.`;
+  const cannot = reach.cannot_see.length
+    ? ` Not shown to ${reach.cannot_see.join(', ')}: too young for this kind of clip, or no birth year on file.` : '';
+  return ` For ${saved.for}. ${told}${cannot}`;
+}
+
 $('clip-save').addEventListener('click', async () => {
   const mode = clipFormMode();
   const status = $('clip-status');
@@ -3583,6 +3623,8 @@ $('clip-save').addEventListener('click', async () => {
     clipFormMode();
   };
   $('clip-save').disabled = true;
+  const whoFor = clipForChoice();
+  let saved = null;
   try {
     if (mode === 'upload') {
       const file = $('clip-file').files[0];
@@ -3597,8 +3639,9 @@ $('clip-save').addEventListener('click', async () => {
       form.append('length_s', String(seconds));
       form.append('rights', 'yes');
       if (question) form.append('question', JSON.stringify(question));
+      Object.entries(whoFor).forEach(([k, v]) => form.append(k, String(v)));
       status.textContent = `Uploading ${(file.size / 1048576).toFixed(1)} MB. Keep this page open\u2026`;
-      await api('/api/coach/clips/file', { method: 'POST', body: form });
+      saved = await api('/api/coach/clips/file', { method: 'POST', body: form });
     } else {
       const body = {
         video: $('clip-url').value.trim(),
@@ -3609,11 +3652,12 @@ $('clip-save').addEventListener('click', async () => {
         end_s: CLIP_EMBEDDED.has(mode) ? null : (Number($('clip-end').value) || null),
       };
       if (question) body.question = question;
-      await api('/api/coach/clips', { method: 'POST', body });
+      Object.assign(body, whoFor);
+      saved = await api('/api/coach/clips', { method: 'POST', body });
     }
     clear();
     await loadAll();
-    status.textContent = mode === 'upload' ? 'Uploaded. It is on the shelf.' : 'Added.';
+    status.textContent = (mode === 'upload' ? 'Uploaded. It is on the shelf.' : 'Added.') + clipReachWords(saved);
   } catch (e) {
     status.style.color = 'var(--danger)';
     status.textContent = e.message || 'Could not add that clip.';

@@ -870,9 +870,12 @@ async function loadFilm() {
   $('film-message').textContent = data.day.message;
   const note = (c) => c.days_since == null ? '' : ` &middot; <i>seen ${c.days_since} days ago, one more look</i>`;
   const credit = (c) => c.credit ? ` &middot; ${esc(c.credit)}` : '';
+  // A clip a coach put there for this player, or for their team, says so.
+  const picked = (c) => c.picked === 'you' ? ' <span class="pill" data-picked="you" style="align-self:flex-start;width:auto;display:inline-block">Picked for you</span>'
+    : c.picked === 'team' ? ' <span class="pill" data-picked="team" style="align-self:flex-start;width:auto;display:inline-block">For your team</span>' : '';
   $('film-list').innerHTML = data.clips.map((c, i) => `
     <button class="drill-btn" data-clip="${i}">
-      <b>${esc(c.title)}</b>
+      <b>${esc(c.title)}</b>${picked(c)}
       <span>${esc(c.focus)}</span>
       <span class="transfer-inline">${clipLength(c)}${credit(c)}${note(c)}</span>
     </button>`).join('');

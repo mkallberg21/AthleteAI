@@ -40,6 +40,7 @@ from . import master as master_mod
 from . import new_drills as new_drills_mod
 from . import challenges as challenges_mod
 from . import app_push
+from . import clip_for
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -5085,6 +5086,35 @@ class NewClip(BaseModel):
     min_age: int = Field(default=0, ge=0, le=99)
     max_age: int = Field(default=200, ge=0, le=200)
     question: ClipQuestion | None = None
+    #: Who it is for (offdays/clip_for.py). Neither: everyone in the program.
+    for_team_id: int | None = Field(default=None, ge=1)
+    for_athlete_id: int | None = Field(default=None, ge=1)
+
+
+def _clip_audience(store: Store, principal: Principal, team_id: int | None, athlete_id: int | None) -> None:
+    """A coach may aim a clip only at a team they coach or a player on one."""
+    if team_id is not None and athlete_id is not None:
+        raise HTTPException(status_code=400, detail="Pick one team or one player, not both.")
+    if team_id is not None:
+        _own_team(store, principal, team_id)
+    if athlete_id is not None and not _athlete_for_staff(store, principal, athlete_id):
+        raise HTTPException(status_code=404, detail="no such player")
+
+
+def _clip_added(store: Store, principal: Principal, clip: dict[str, Any]) -> dict[str, Any]:
+    """Tell the athletes a new clip is for, and tell the coach who it reached and who cannot be shown it."""
+    row = store.conn.execute("SELECT * FROM clips WHERE id = ?", (clip["id"],)).fetchone()
+    reach = clip_for.announce(store.conn, row, store._row_to_clip(row), principal.display_name)
+    return {**clip, "for": clip_for.label(store.conn, row), "for_kind": clip_for.picked(row), "reach": reach}
+
+
+def _may_see_clip(store: Store, principal: Principal, row: Any) -> bool:
+    """A coach sees the clips for everyone, for their own teams and for their own players."""
+    if row["for_athlete_id"] is not None:
+        return store.staff_can_see_athlete(principal, int(row["for_athlete_id"]))
+    if row["for_team_id"] is not None:
+        return principal.can_see_team(int(row["for_team_id"]))
+    return True
 
 
 class Beat(BaseModel):
@@ -5382,7 +5412,11 @@ def list_clips(
     ).fetchall()
     clips = []
     for r in rows:
+        if not _may_see_clip(store, principal, r):
+            continue
         item = store._row_to_clip(r).to_dict(include_answer=True)
+        item["for"] = clip_for.label(store.conn, r)
+        item["for_kind"] = clip_for.picked(r)
         if r["provider"] == "upload":
             # So the coach can play back what they put up. The key is theirs alone and expires.
             item["media_url"] = staff_film_mod.media_url(int(r["id"]), principal.id)
@@ -5390,6 +5424,16 @@ def list_clips(
         clips.append(item)
     return {
         "clips": clips,
+        # Who this person may aim a clip at: their teams and the players on them.
+        "audiences": {
+            "teams": [{"id": int(t["id"]), "name": t["name"]} for t in store.conn.execute(
+                "SELECT id, name FROM teams WHERE org_id = ? ORDER BY name", (principal.org_id,))
+                if principal.can_see_team(int(t["id"]))],
+            "athletes": sorted(
+                ({"id": int(a["athlete_id"]), "name": a["display_name"]} for a in coach_roster(
+                    store.conn, principal.org_id, None, "week", scope=principal.scope_filter())),
+                key=lambda a: a["name"].lower()),
+        },
         "bands": [b.to_dict() for b in film_mod.BANDS],
         "own_video": {
             "used_mb": round(store.uploaded_video_bytes(principal.org_id) / (1024 * 1024), 1),
@@ -5436,15 +5480,17 @@ def create_clip(
             detail="Give the clip an end time (in seconds). Without one nobody can "
                    "finish it, so nobody can be counted as having watched it.",
         )
+    _clip_audience(store, principal, body.for_team_id, body.for_athlete_id)
     try:
-        return store.create_clip(
+        return _clip_added(store, principal, store.create_clip(
             principal.org_id, video, body.title,
             focus=body.focus, provider=provider,
             start_s=body.start_s, end_s=body.end_s, positions=body.positions,
             min_age=body.min_age, max_age=body.max_age,
             question=body.question.model_dump() if body.question else None,
             created_by=principal.id,
-        )
+            for_team_id=body.for_team_id, for_athlete_id=body.for_athlete_id,
+        ))
     except StoreError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -5466,6 +5512,8 @@ async def add_own_clip(
     length_s: float = Form(default=0, ge=0, le=86_400),
     rights: str = Form(default=""),
     question: str = Form(default="", max_length=2000),
+    for_team_id: int | None = Form(default=None, ge=1),
+    for_athlete_id: int | None = Form(default=None, ge=1),
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
@@ -5479,6 +5527,7 @@ async def add_own_clip(
             status_code=400,
             detail="Tick the box to confirm this is your video to share, and that the people in it are fine with "
                    "the team seeing it.")
+    _clip_audience(store, principal, for_team_id, for_athlete_id)
     marker = film_mod.looks_like_highlights(title)
     if marker is not None:
         raise HTTPException(status_code=400, detail=f"\u201c{marker}\u201d in the title -- this shelf is for clips "
@@ -5526,10 +5575,11 @@ async def add_own_clip(
                 status_code=400,
                 detail=f"That video is {int(round(seconds))} seconds. Clips are capped at {longest} seconds, so trim "
                        "it to the moment that teaches something.")
-        return store.create_clip(
+        return _clip_added(store, principal, store.create_clip(
             principal.org_id, name, title, focus=focus, provider="upload", start_s=0,
             end_s=max(1, min(longest, int(round(seconds)))), question=parsed_question,
-            created_by=principal.id, media_bytes=size)
+            created_by=principal.id, media_bytes=size,
+            for_team_id=for_team_id, for_athlete_id=for_athlete_id))
     except HTTPException:
         staff_film_mod.remove(name)
         raise

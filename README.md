@@ -122,6 +122,7 @@ offdays/
   wellness.py       Soreness and injury reporting, and what it holds back
   rtp.py            The ramp back after an injury, and who has to authorise it
   film.py           Short film study: attention scoring and daily caps
+  clip_for.py       A film clip for one team or one player: who sees it, who is told
   benchmarks.py     Age-banded weekly time budgets and peer context
   positions.py      Canonical positions, aliases, and per-position drill mix
   sports.py         Other sports played, and how single-sport a year is
@@ -2838,7 +2839,7 @@ prints it; and tests assert both that the README matches the code and that the
 tool is not over-counting itself.
 
 ```
-SQL lives in 57 modules across 879 call sites.
+SQL lives in 58 modules across 892 call sites.
 store.py holds 28% of them.
 
 1382 occurrences are mechanical (search-and-replace with tests behind it).
