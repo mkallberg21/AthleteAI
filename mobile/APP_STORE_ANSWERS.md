@@ -116,7 +116,9 @@ Gaps in the privacy page found while drafting this, to fix in the same legal pas
 | Contests, gambling, loot boxes | No | Challenges have no chance element and no prize from the app |
 | Profanity, horror, alcohol, violence, sexual content | None | |
 | Medical or treatment information | None | |
-| Health or wellness topics | **Decide: see below** | |
+| Health or wellness topics | **Yes** (so the app is rated 9+) | Drills with daily amounts are exercise recommendations; see below |
+
+**Decided 2026-12-07 by the owner: answer yes, accept 9+.** The reasoning:
 
 **The one that changes the rating.** Apple's definition of "Health or Wellness Topics" is "content that provides
 self-care or lifestyle recommendations. May include: calorie tracking, dieting advice, or exercise
@@ -153,7 +155,8 @@ No "kids", "children" or "youth" anywhere in it (guideline 2.3.8, see section 1)
 >
 > 0FFDAYS is used through a club. Directors and coaches run their program on the website.
 
-- **Support URL:** none exists yet. Apple requires one. A page on `0ffdays.com` with the support email is enough.
+- **Support URL:** `https://app.0ffdays.com/app/support.html` (the Help page; the sign-in page and the parent page link to it).
+  The email on it must be one somebody reads.
 - **Marketing URL:** optional.
 - **Copyright:** 2026 K6 Labs LLC (or your own name, if the account is an individual one).
 - **Sign-in required:** yes. Reviewer sign-ins come from the demo copy (`REVIEWER_NOTES.md`).
@@ -184,6 +187,4 @@ Before using them:
 - [ ] Developer account, and the choice between an individual and K6 Labs LLC (the seller name shown on the store).
 - [ ] The app tested on a real iPhone (`mobile-expo/README.md`, "Try it on an iPhone today").
 - [ ] Reviewer demo copy and its two sign-ins.
-- [ ] Support URL.
 - [ ] Lawyer's read of the privacy policy and of sections 1 to 3 here.
-- [ ] The answer to the 9+ question.

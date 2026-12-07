@@ -71,7 +71,8 @@ button (Parent or Athlete) and paste the code.
 ## Before the reviewer arrives
 
 - [ ] A privacy policy that a lawyer has read. Company name, city and email are filled in; add a street address if the lawyer asks.
-- [ ] Support URL and a monitored support email (both stores require one).
+- [x] Support URL: `https://app.0ffdays.com/app/support.html`.
+- [ ] Someone reads the support email on that page.
 - [ ] Rep counting verified inside the app on a real phone. A reviewer who opens
       the camera and sees nothing happen will reject it.
 - [ ] The sign-in codes pasted into the review form; rotate them afterwards.
