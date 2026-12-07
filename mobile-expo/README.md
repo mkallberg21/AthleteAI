@@ -33,7 +33,7 @@ Proven on Windows:
 
 NOT proven:
 
-- [ ] **It has never run on a phone or an emulator.** No build exists yet. Everything below is untested until one does.
+- [ ] **It has never run on a phone or an emulator.** No iPhone build exists yet ("Try it on an iPhone today" below is the way to start). Everything below is untested until one does.
 - [ ] Camera and microphone inside the iPhone web view, and rep counting there.
 - [ ] The site's saved pages and offline queue inside the iPhone web view (`WKAppBoundDomains`).
 - [ ] Film clips (YouTube, Instagram, Facebook players) inside the web view.
@@ -42,6 +42,24 @@ NOT proven:
 - [ ] Alerts on the phone. Built on both sides and tested on the server with a stand-in for the push service; never
       seen arriving on a phone. iPhone needs the Apple account (Expo makes the push key during the first iPhone build).
       Android would also need a Firebase project, which does not exist.
+
+## Try it on an iPhone today (no Apple Developer account needed)
+
+Expo Go is Expo's own app from the App Store. It runs this project straight from this PC, so the camera, the
+microphone, rep counting and film clips can be tried on a real iPhone before any build exists.
+
+1. On the iPhone, install **Expo Go** from the App Store and sign in as `mkallberg` (the phone and this PC must be
+   signed in to the same Expo account).
+2. Put the iPhone on the same Wi-Fi as this PC.
+3. On this PC, in this folder: `npx expo start --go`. A QR code appears.
+4. Point the iPhone's camera at the QR code and open the link. The first load takes a minute or so.
+
+What this does not test, because Expo Go is not our app: alerts on the phone, sign-in links from email opening the
+app, the site's saved pages and offline queue (the app-bound setting is switched off in Expo Go, `OUR_BUILD` in
+`App.tsx`), and the icon and splash screen. The permission prompts name Expo Go, not 0FFDAYS.
+
+Checked on Windows: the project starts in Expo Go mode, the iPhone bundle builds, and the server answers on this
+PC's Wi-Fi address. Not checked: anything on the phone itself.
 
 ## First build (needs accounts only the owner can make)
 

@@ -1,17 +1,23 @@
 // App Store screenshots from a generated demo program (no real family in it).
 //   node store-shots.mjs <base> <tokens.json> <out-dir>
-// 430 x 932 points at 3x = 1290 x 2796 pixels, the 6.7 inch iPhone size.
+// Two sets, in the sizes Apple's screenshot specifications page accepts (re-check it on the day you submit):
+//   medium/  402 x 874 points at 3x = 1206 x 2622 pixels. "iPhone with Dynamic Island (medium display)": the required set.
+//   large/   430 x 932 points at 3x = 1290 x 2796 pixels. "iPhone with Dynamic Island (large display)".
+// PNG with no transparency (Apple refuses an alpha channel).
 import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
 
 const [base, tokenFile, out] = process.argv.slice(2);
 const tokens = JSON.parse(readFileSync(tokenFile, 'utf8'));
-mkdirSync(out, { recursive: true });
+const SIZES = { medium: { width: 402, height: 874 }, large: { width: 430, height: 932 } };
 const b = await chromium.launch();
+for (const [size, viewport] of Object.entries(SIZES)) {
+const dir = `${out}/${size}`;
+mkdirSync(dir, { recursive: true });
 
 async function page(token, path) {
   const ctx = await b.newContext({
-    viewport: { width: 430, height: 932 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
+    viewport, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
   });
   const p = await ctx.newPage();
@@ -36,8 +42,8 @@ const shot = async (p, name, selector) => {
       console.log('missing', selector);
     }
   }
-  await p.screenshot({ path: `${out}/${name}.png` });
-  console.log('wrote', name);
+  await p.screenshot({ path: `${dir}/${name}.png`, omitBackground: false });
+  console.log('wrote', size, name);
 };
 
 const kid = await page(tokens.athlete, '/app/capture.html');
@@ -47,4 +53,7 @@ await shot(kid, '3-streak-and-level', '#greeting');
 await shot(kid, '4-badges', '#badges-card');
 const parent = await page(tokens.parent, '/app/parent.html');
 await shot(parent, '5-parent-home');
+await kid.context().close();
+await parent.context().close();
+}
 await b.close();

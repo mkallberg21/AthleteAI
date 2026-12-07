@@ -61,12 +61,12 @@ button (Parent or Athlete) and paste the code.
 
 | Question | Answer |
 |---|---|
-| Is this just a website in a wrapper? | It is a shell around our web app, with native camera, microphone and motion access and an offline screen. The product logic is shared with the website on purpose, so a fix reaches every phone without a store review. |
+| Is this just a website in a wrapper? | It is a shell around our web app, with native camera, microphone and motion access, alerts on the phone, sign-in links that open the app, and an offline screen. The product logic is shared with the website on purpose, so a fix reaches every phone without a store review. |
 | Who is it for? | Families and clubs. Athletes are children; a parent must consent first. |
 | Does it collect data from children? | Name, birth year, and training counts, only after a parent says yes. No location, photos, contacts or advertising IDs. |
 | Why a camera? | To count reps on the device. Nothing is uploaded. |
 | Can a parent delete everything? | Yes, from inside the app, as described above. |
-| Third-party SDKs or ads? | None. |
+| Third-party SDKs or ads? | No ads and no analytics. Alerts are delivered through Expo's push service and Apple. Film clips a coach adds play in YouTube's, Instagram's or Facebook's own player. |
 
 ## Before the reviewer arrives
 

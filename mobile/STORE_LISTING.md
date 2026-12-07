@@ -6,6 +6,9 @@ statement below must be re-checked against the store's current rules on the day
 you submit: they change, and this was written from memory of them, not from a
 live read.**
 
+**The answers to type into App Store Connect (privacy label, age rating, Kids Category, listing text) are in
+`APP_STORE_ANSWERS.md`, drafted from Apple's pages on 2026-12-07. Where that file and this one differ, that one wins.**
+
 ## What the app is
 
 0FFDAYS: a phone counts a young athlete's reps (wall ball, shooting) using the
@@ -103,7 +106,7 @@ another reason to decide that category on purpose. Nothing is sent at night (8am
 |---|---|---|
 | Apple Developer Program | $99 per year | Needs an Apple ID. An organization account needs a D-U-N-S number (free, takes days to weeks). An individual account is faster but shows your personal name as the seller. |
 | Google Play Console | $25 once | A new personal account must run a closed test with 12 testers for 14 days before it can go to production. An organization account does not. Check the current rule. |
-| A Mac, or a cloud Mac | Varies | Required to build for iPhone. |
+| A Mac | None | Not needed: `mobile-expo/` builds for iPhone in Expo's cloud. |
 
 ## Order of work
 

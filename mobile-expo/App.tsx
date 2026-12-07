@@ -4,6 +4,7 @@
 // sensors available to it. Rep counting is the web app's own code, unchanged, so a count in this app is the
 // same count a browser gives. What is native here is everything around it: opening sign-in links, keeping the
 // screen awake during a drill, the back button, and a plain screen when there is no connection.
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
@@ -24,6 +25,9 @@ const WebView = RNWebView as unknown as React.ComponentType<WebViewProps & { ref
 const INK = '#0A0A0B';
 const BLUE = '#008BFD';
 const AWAKE = 'drill';
+// Expo Go (the try-it-out app) is not ours, so its settings do not name our site as app-bound and the page would be
+// refused. There the limit is off; in the real build it is on. Saved pages and the offline queue need the real build.
+const OUR_BUILD = Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 
 export default function App() {
   const web = useRef<WebHandle>(null);
@@ -110,7 +114,7 @@ export default function App() {
           allowsInlineMediaPlayback
           mediaPlaybackRequiresUserAction={false}
           // Lets the site keep its saved pages and offline queue on iPhone (Info.plist WKAppBoundDomains).
-          limitsNavigationsToAppBoundDomains
+          limitsNavigationsToAppBoundDomains={OUR_BUILD}
           domStorageEnabled
           javaScriptEnabled
           setSupportMultipleWindows={false}
