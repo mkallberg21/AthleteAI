@@ -1,4 +1,6 @@
 // App Store screenshots from a generated demo program (no real family in it).
+// Seed it with a made-up club and no club logo: python scripts/seed_demo.py --db <file> --club "Riverside Lacrosse".
+// The only logo allowed in a store screenshot is the 0FFDAYS one; this script stops if a club's logo is on a page.
 //   node store-shots.mjs <base> <tokens.json> <out-dir>
 // Two sets, in the sizes Apple's screenshot specifications page accepts (re-check it on the day you submit):
 //   medium/  402 x 874 points at 3x = 1206 x 2622 pixels. "iPhone with Dynamic Island (medium display)": the required set.
@@ -30,6 +32,9 @@ async function page(token, path) {
   }, token);
   await p.goto(base + path, { waitUntil: 'networkidle' });
   await p.waitForTimeout(1200);
+  const clubLogos = await p.locator('img[src*="/teams/"], img[src*="/uploads/"], img[src*="org-"]').count();
+  const realClub = /Nashville|Mad Dog/i.test(await p.locator('body').innerText());
+  if (clubLogos || realClub) { console.log(`STOP: a real club's logo or name is on ${path}`); process.exit(1); }
   return p;
 }
 const shot = async (p, name, selector) => {

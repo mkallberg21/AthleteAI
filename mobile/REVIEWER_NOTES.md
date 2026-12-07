@@ -13,9 +13,11 @@ using it.** Either use a separate staging copy of the app, or create it in
 production only once, label it clearly, and delete it after review.
 
 ```
-python scripts/seed_demo.py --db review.db
+python scripts/seed_demo.py --db review.db --club "Riverside Lacrosse"
 OFFDAYS_DB_PATH=review.db uvicorn offdays.api:app
 ```
+
+`--club` gives the demo a made-up club with no logo: only the 0FFDAYS logo is shown to a reviewer.
 
 It prints a sign-in code for each person. A reviewer needs two:
 - **the parent** (Travis Anderson): the main path, and where "Delete my account" lives

@@ -168,7 +168,11 @@ Character limits were not checked against the form; it will say if something is 
 
 ## 5. Screenshots
 
-`scripts/ui/store-shots.mjs` makes both sets from a generated demo program (no real family in it):
+`scripts/ui/store-shots.mjs` makes both sets from a generated demo program (no real family in it).
+
+**Only the 0FFDAYS logo appears in anything for the store** (the owner's rule, 2026-12-07). No club's logo or
+name. Seed the demo with `python scripts/seed_demo.py --db <file> --club "Riverside Lacrosse"`: a made-up club
+with no logo, whose name shows as plain text. The script stops if a real club's logo or name is on a page.
 
 - `medium/` 1206 x 2622: "iPhone with Dynamic Island (medium display)". Apple's page lists this as the required
   iPhone set.
@@ -178,7 +182,6 @@ PNG, no transparency. iPad screenshots are not needed (`supportsTablet` is false
 
 Before using them:
 
-- [ ] They show the Nashville Dogs logo. Get the club's OK or seed the demo with another logo.
 - [ ] Screenshots must show the app as it runs on a phone. These are the web pages at phone size, which is what
       the app displays, but compare them with the real thing once a build exists.
 

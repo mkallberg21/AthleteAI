@@ -326,6 +326,10 @@ def main() -> int:
     parser.add_argument(
         "--sport", default="lacrosse", choices=sorted(PROGRAMS),
         help="which demonstration program to build")
+    parser.add_argument(
+        "--club", default="",
+        help="a made-up club name to use in place of the real one, with no club logo: for anything public, such as "
+             "App Store screenshots, where only the 0FFDAYS logo may appear")
     args = parser.parse_args()
 
     db_path = Path(args.db)
@@ -336,6 +340,8 @@ def main() -> int:
     store = Store(connect(db_path))
 
     P = PROGRAMS[args.sport]
+    if args.club.strip():
+        P = {**P, "club": args.club.strip(), "logo": ""}
     org_id = store.create_org(P["club"], sport=args.sport)
     # The club's own crest, as supplied by the club. It leads the header on
     # every screen this program sees; ours sits behind it as a credit line.
