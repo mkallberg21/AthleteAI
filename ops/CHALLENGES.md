@@ -72,6 +72,9 @@ screen ("12 more reps than yesterday. You beat your own count. Nice work.").
 - The whole day is compared, so two short sessions today count together. It is said once per drill per day.
 - Never shown when beating last time would mean going past the day's limit for that drill, or when the athlete's
   training load is flagged.
-- Counted sessions only. Rep drills only. No points, badge or rank comes with it.
+- Sessions counted by the camera only: work an athlete typed in is on neither side. Rep drills only. No points,
+  badge or rank comes with it.
+- The Monday email to the parent says it as a count of days, under what went well: "On 2 days Ryder did more reps
+  of a drill than the time before." A week with none says nothing.
 - "Last time" is the last earlier day on that drill, however long ago: "yesterday", the weekday within a week,
   otherwise "last time".

@@ -6,7 +6,8 @@ itself. It goes out with the coaches' weekly report (Monday morning by the progr
 The rules, and why:
 
 **Every line is a count of something recorded.** Days, sessions, drills. Nothing here grades the child, and the
-"where there is room" lines are things a family can act on next week.
+"where there is room" lines are things a family can act on next week. Doing more reps than the time before is said
+as a count of days, under what went well; doing fewer is never said.
 
 **The team comparison is on days trained, and only that.** Days trained is the part a family controls and the one
 number a camera cannot miscount, so it is the one a parent will not argue with a coach about. It is a quarter of the
@@ -27,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from . import beat_last
 from . import clock
 from . import guardians
 from .digest import ACCENT, CARD, FONT, INK, LINE, MUTED, PAPER, _esc, last_complete_week
@@ -79,6 +81,8 @@ class Week:
     badges: list[str] = field(default_factory=list)
     said: list[dict[str, str]] = field(default_factory=list)
     film_clips: int = 0
+    #: Days this week with more reps of a drill than the last day on that drill (beat_last.py). Good news only.
+    beat_days: int = 0
     headline: str = ""
     went_well: list[str] = field(default_factory=list)
     room: list[str] = field(default_factory=list)
@@ -194,6 +198,8 @@ def _words(week: Week) -> None:
         well.append(f"{_plural(cur.sessions, 'session')} this week against {prev.sessions} the week before.")
     if len(cur.drills) >= 3:
         well.append(f"{first} worked on {len(cur.drills)} different drills, not the same one over and over.")
+    if week.beat_days:
+        well.append(f"On {_plural(week.beat_days, 'day')} {first} did more reps of a drill than the time before.")
     well.extend(f"Earned the {b} badge." for b in week.badges)
     if week.film_clips:
         well.append(f"Watched {_plural(week.film_clips, 'film clip')}.")
@@ -238,6 +244,7 @@ def build(conn: sqlite3.Connection, athlete_id: int, today: date | None = None, 
     week.film_clips = int(conn.execute(
         "SELECT COUNT(DISTINCT clip_id) FROM clip_watches WHERE athlete_id = ? AND day BETWEEN ? AND ? AND unplayable = 0",
         span).fetchone()[0])
+    week.beat_days = beat_last.days_beaten(conn, athlete_id, start, end)
     _team(conn, week)
     _words(week)
     return week

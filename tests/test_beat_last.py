@@ -114,6 +114,23 @@ class TestOnTheResultScreen:
         w["conn"].commit()
         assert "beat_last" not in squats(w, 14), "a session held for review is not a count to beat"
 
+    def test_work_the_athlete_typed_in_is_on_neither_side(self, w):
+        store, kid = w["store"], w["kid"]
+
+        def typed(day, name):
+            stamp = day.isoformat() + "T18:00:00+00:00"
+            store.conn.execute(
+                "INSERT INTO sessions(athlete_id, drill_key, nonce, started_at, submitted_at, completed_at, duration_ms, "
+                "reps_total, status, self_reported) VALUES (?,?,?,?,?,?,?,?,'counted',1)",
+                (kid["id"], DRILL, name, stamp, stamp, stamp, 600000, 500))
+            store.conn.commit()
+
+        typed(TODAY - timedelta(days=1), "self-typed")
+        assert live(w) == {"show": False}, "500 typed reps are not a count to beat"
+        assert "beat_last" not in squats(w, 14)
+        typed(TODAY, "self-typed-2")
+        assert B.day_total(store.conn, kid["id"], DRILL, TODAY.isoformat()) == 14, "typed reps do not help beat it either"
+
     def test_no_points_come_with_it(self, w):
         squats(w, 10, days_ago=1)
         result = squats(w, 14)
@@ -122,6 +139,30 @@ class TestOnTheResultScreen:
 
     def test_a_hold_is_not_compared(self):
         assert B.applies(DRILLS_BY_KEY["gen_wall_sit"]) is False and B.applies(DRILLS_BY_KEY[DRILL]) is True
+
+
+class TestForTheParentsWeek:
+    def span(self):
+        return TODAY - timedelta(days=7), TODAY - timedelta(days=1)
+
+    def test_it_counts_the_days_a_drill_was_beaten(self, w):
+        squats(w, 10, days_ago=9)                                             # before the week: the first count
+        squats(w, 12, days_ago=6)                                             # more: a day
+        squats(w, 8, days_ago=5)                                              # fewer: nothing, and nothing lost
+        squats(w, 9, days_ago=4)                                              # more than the 8: a day
+        squats(w, 9, days_ago=3)                                              # level: nothing
+        assert B.days_beaten(w["conn"], w["kid"]["id"], *self.span()) == 2
+
+    def test_a_first_ever_day_and_a_day_outside_the_week_are_not_counted(self, w):
+        squats(w, 10, days_ago=3)
+        squats(w, 14)                                                         # today: after the week
+        assert B.days_beaten(w["conn"], w["kid"]["id"], *self.span()) == 0
+
+    def test_two_drills_beaten_on_one_day_is_one_day(self, w):
+        for drill in (DRILL, "gen_lunge"):
+            squats(w, 10, days_ago=4, drill=drill)
+            squats(w, 12, days_ago=2, drill=drill)
+        assert B.days_beaten(w["conn"], w["kid"]["id"], *self.span()) == 1
 
 
 class TestWhileTraining:
