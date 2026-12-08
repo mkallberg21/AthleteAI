@@ -143,6 +143,17 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"challenges failed: {exc!r}")
 
+    # Game of the week (offdays/game_watch.py): reads the TV schedule, picks, tells the directors, sends. Does
+    # nothing at all while no program or team has it on.
+    try:
+        from offdays import game_watch
+
+        watched = game_watch.sweep(conn)
+        if any(watched.values()):
+            print("game of the week: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in watched.items()))
+    except Exception as exc:  # noqa: BLE001
+        print(f"game of the week failed: {exc!r}")
+
     # Delivery runs on every tick, not just Monday. Queueing and sending are
     # separate steps so a retry does not have to wait a week for the next
     # scheduled composition.

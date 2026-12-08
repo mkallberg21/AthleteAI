@@ -22,6 +22,7 @@ import pytest
 
 from offdays import api as api_module
 from offdays import app_push
+from offdays import game_watch
 from offdays import second_step
 from offdays import health as health_module
 from offdays.db import connect
@@ -42,6 +43,9 @@ def _isolated_api_store(tmp_path):
     # No test may reach the real push service. The tests of it pass their own sender in.
     previous_push = app_push.LIVE
     app_push.LIVE = False
+    # Nor the real TV schedule. The tests of game of the week pass their own reader in.
+    previous_watch = game_watch.LIVE
+    game_watch.LIVE = False
     # Signing in with a password is one step in every test but the tests of the second step.
     previous_second = second_step.ENABLED
     second_step.ENABLED = False
@@ -50,6 +54,7 @@ def _isolated_api_store(tmp_path):
     finally:
         api_module.REQUIRE_VERIFIED_SIGNUP = previous_gate
         app_push.LIVE = previous_push
+        game_watch.LIVE = previous_watch
         second_step.ENABLED = previous_second
         health_module._probe_conn, health_module._db_ok = previous_probe
         current = api_module._store

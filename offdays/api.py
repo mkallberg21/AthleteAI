@@ -47,6 +47,7 @@ from . import signin_life
 from . import second_step
 from . import access_log
 from . import beat_last
+from . import game_watch
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -2471,6 +2472,60 @@ def set_team_goal_reward(
     """What the coach promises the team for reaching the weekly goal. Kept for every week until changed."""
     _own_team(store, principal, team_id)
     return {"reward": challenges_mod.set_reward(store.conn, team_id, body.reward)}
+
+
+class GameWatchSetting(BaseModel):
+    #: None sets the program (directors only); a team id sets that team.
+    team_id: int | None = None
+    #: Program: off, m, w. Team: "" follows the program, or off, m, w.
+    value: str = Field(max_length=3)
+
+
+class GameWatchSkip(BaseModel):
+    team_id: int
+    pick_id: int
+
+
+def _game_watch_view(store: Store, principal: Principal) -> dict[str, Any]:
+    team_ids = [int(r["id"]) for r in store.conn.execute(
+        "SELECT id FROM teams WHERE org_id = ? ORDER BY name", (principal.org_id,)).fetchall()
+        if principal.can_see_team(int(r["id"]))]
+    out = game_watch.view(store.conn, principal.org_id, team_ids)
+    out["can_set_program"] = bool(principal.is_director)
+    return out
+
+
+@app.get("/api/coach/game-watch")
+def get_game_watch(principal: Principal = Depends(_staff), store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Game of the week: whether it is on for the program and each team, and the game coming up (offdays/game_watch.py)."""
+    return _game_watch_view(store, principal)
+
+
+@app.put("/api/coach/game-watch")
+def set_game_watch(body: GameWatchSetting, principal: Principal = Depends(_staff),
+                   store: Store = Depends(get_store)) -> dict[str, Any]:
+    """A director turns it on for the program or any team; a coach for a team of their own."""
+    try:
+        if body.team_id is None:
+            if not principal.is_director:
+                raise HTTPException(status_code=403, detail="only a director sets this for the whole program")
+            game_watch.set_program(store.conn, principal.org_id, body.value)
+        else:
+            _own_team(store, principal, body.team_id)
+            game_watch.set_team(store.conn, body.team_id, body.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _game_watch_view(store, principal)
+
+
+@app.post("/api/coach/game-watch/skip")
+def skip_game_watch(body: GameWatchSkip, principal: Principal = Depends(_staff),
+                    store: Store = Depends(get_store)) -> dict[str, Any]:
+    """This team is not sent this week's game."""
+    _own_team(store, principal, body.team_id)
+    if not game_watch.skip(store.conn, body.pick_id, body.team_id, principal.id):
+        raise HTTPException(status_code=409, detail="That one has already gone out, or is no longer the pick.")
+    return _game_watch_view(store, principal)
 
 
 @app.post("/api/coach/assignments", status_code=201)

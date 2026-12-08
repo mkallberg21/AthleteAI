@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 49
+SCHEMA_VERSION = 50
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS organizations (
     -- players. On unless the director turns it off; the program's own clips
     -- always come first either way.
     default_shelf INTEGER NOT NULL DEFAULT 1,
+    -- Game of the week (offdays/game_watch.py): '' off, 'm' men's games, 'w' women's games.
+    game_watch  TEXT NOT NULL DEFAULT '',
     -- Age at which position-specific training guidance switches on. Below it,
     -- every athlete gets the general-athlete drill mix regardless of the
     -- position on their jersey.
@@ -136,6 +138,8 @@ CREATE TABLE IF NOT EXISTS teams (
     daily_shots     INTEGER NOT NULL DEFAULT 0,
     -- What the coach has promised the team for reaching the weekly team goal (offdays/challenges.py). Empty = none.
     goal_reward     TEXT NOT NULL DEFAULT '',
+    -- Game of the week for this team: '' follows the program, 'off', 'm' or 'w' is the team's own choice.
+    game_watch      TEXT NOT NULL DEFAULT '',
     -- Athletes self-serve onboarding with this code; no email needed, which
     -- matters when the athletes are 12 and do not have school email.
     join_code   TEXT NOT NULL UNIQUE,
@@ -871,6 +875,39 @@ CREATE TABLE IF NOT EXISTS device_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id);
 
+-- Game of the week (offdays/game_watch.py). The TV schedule as last read; nothing about any person.
+CREATE TABLE IF NOT EXISTS tv_games (
+    game_id       TEXT PRIMARY KEY,
+    league        TEXT NOT NULL,
+    side          TEXT NOT NULL,          -- 'm' | 'w'
+    title         TEXT NOT NULL,
+    starts_at     TEXT NOT NULL,
+    channels      TEXT NOT NULL DEFAULT '[]',
+    note          TEXT NOT NULL DEFAULT '',
+    link          TEXT NOT NULL DEFAULT '',
+    international INTEGER NOT NULL DEFAULT 0,
+    best_rank     INTEGER NOT NULL DEFAULT 99,
+    off           INTEGER NOT NULL DEFAULT 0,   -- postponed, canceled or already played
+    seen_at       TEXT NOT NULL
+);
+-- One pick a week for each side, and what became of it for each team: 'sent' or 'skipped'.
+CREATE TABLE IF NOT EXISTS game_picks (
+    id        INTEGER PRIMARY KEY,
+    week      TEXT NOT NULL,              -- the Monday
+    side      TEXT NOT NULL,
+    game_id   TEXT NOT NULL,
+    picked_at TEXT NOT NULL,
+    UNIQUE (week, side)
+);
+CREATE TABLE IF NOT EXISTS game_pick_teams (
+    pick_id  INTEGER NOT NULL REFERENCES game_picks(id) ON DELETE CASCADE,
+    team_id  INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    status   TEXT NOT NULL,
+    at       TEXT NOT NULL,
+    by_user  INTEGER,
+    UNIQUE (pick_id, team_id)
+);
+
 -- A day the athlete deliberately rested while carrying enough load to warrant
 -- it. These count toward a streak.
 --
@@ -1569,6 +1606,7 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("daily_wall_ball", "INTEGER NOT NULL DEFAULT 0"),
         ("daily_shots", "INTEGER NOT NULL DEFAULT 0"),
         ("goal_reward", "TEXT NOT NULL DEFAULT ''"),
+        ("game_watch", "TEXT NOT NULL DEFAULT ''"),
     ],
     "team_goals": [
         ("auto", "INTEGER NOT NULL DEFAULT 0"),
@@ -1629,6 +1667,7 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("via", "TEXT NOT NULL DEFAULT ''"),
     ],
     "organizations": [
+        ("game_watch", "TEXT NOT NULL DEFAULT ''"),
         ("owner_user_id", "INTEGER"),
         ("team_link_code", "TEXT"),
         ("team_link_made_at", "TEXT"),

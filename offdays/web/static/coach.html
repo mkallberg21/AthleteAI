@@ -795,6 +795,27 @@
     </details>
   </div>
 
+  <div class="card card--wide" id="game-watch-card">
+    <h2>Game of the week</h2>
+    <p class="small muted" style="margin:6px 0 10px">
+      Once a week 0FFDAYS picks one live lacrosse game on TV and sends it to the team the day before, from 3pm:
+      players get it in the app and parents get the same words by email. It is sent from the program, not in a
+      coach's name. It is picked automatically from ESPN's schedule, says which channel it is on and whether that
+      channel needs a paid service, and sends nothing in a week with no game at a time a family can watch. Off until
+      you turn it on.
+    </p>
+    <div id="gw-program" class="hidden" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
+      <label for="gw-program-value" style="margin:0">For the whole program</label>
+      <select id="gw-program-value" style="width:auto">
+        <option value="off">Off</option>
+        <option value="m">On: men's games</option>
+        <option value="w">On: women's games</option>
+      </select>
+    </div>
+    <div id="gw-teams"></div>
+    <div id="gw-status" class="small" role="status" style="margin-top:8px"></div>
+  </div>
+
   <div class="card card--wide" id="recognition-card">
     <h2>Automatic recognition</h2>
     <p class="small muted" id="recognition-intro"></p>
@@ -2097,6 +2118,67 @@ async function loadAssignments() {
   });
 }
 
+// Game of the week (offdays/game_watch.py): the switch for the program and each team, the game coming up, and Skip.
+function gwSideWord(v) { return v === 'm' ? "men's games" : v === 'w' ? "women's games" : 'off'; }
+function renderGameWatch(d) {
+  $('gw-program').classList.toggle('hidden', !d.can_set_program);
+  $('gw-program').style.display = d.can_set_program ? 'flex' : 'none';
+  $('gw-program-value').value = d.program;
+  const follow = `Same as the program (${gwSideWord(d.program)})`;
+  $('gw-teams').innerHTML = d.teams.map((t) => {
+    let line = '';
+    if (t.effective === 'm' || t.effective === 'w') {
+      if (!t.pick) line = 'No game picked yet. A pick is made two days before the game.';
+      else if (t.status === 'sent') line = `Sent: <b>${esc(t.pick.title)}</b>. ${esc(t.pick.body)}`;
+      else if (t.status === 'skipped') line = `Skipped: ${esc(t.pick.title)}.`;
+      else if (t.status === 'off') line = `${esc(t.pick.title)} is no longer on the schedule, so nothing will be sent.`;
+      else line = `Going out the day before the game: <b>${esc(t.pick.title)}</b>. ${esc(t.pick.body)}
+        <button type="button" class="secondary inline" data-gw-skip="${t.pick.pick_id}" data-team="${t.team_id}" style="margin-left:6px">Skip this one</button>`;
+    }
+    return `<div style="border-top:1px solid var(--border);padding:10px 0">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <b style="min-width:9rem">${esc(t.team)}</b>
+        <select data-gw-team="${t.team_id}" aria-label="Game of the week for ${esc(t.team)}" style="width:auto">
+          <option value=""${t.setting === '' ? ' selected' : ''}>${esc(follow)}</option>
+          <option value="off"${t.setting === 'off' ? ' selected' : ''}>Off for this team</option>
+          <option value="m"${t.setting === 'm' ? ' selected' : ''}>On: men's games</option>
+          <option value="w"${t.setting === 'w' ? ' selected' : ''}>On: women's games</option>
+        </select>
+      </div>
+      ${line ? `<p class="small muted" style="margin:6px 0 0">${line}</p>` : ''}
+    </div>`;
+  }).join('') || '<p class="small muted">No teams yet.</p>';
+}
+async function loadGameWatch() {
+  try { renderGameWatch(await api('/api/coach/game-watch')); } catch (e) { $('gw-status').textContent = e.message; }
+}
+async function saveGameWatch(body, said) {
+  try {
+    renderGameWatch(await api('/api/coach/game-watch', { method: 'PUT', body }));
+    $('gw-status').textContent = said;
+  } catch (e) { $('gw-status').textContent = e.message; await loadGameWatch(); }
+}
+$('gw-program-value').addEventListener('change', (e) => saveGameWatch({ team_id: null, value: e.target.value },
+  e.target.value === 'off' ? 'Saved. Off for the program.' : `Saved. On for the program: ${gwSideWord(e.target.value)}.`));
+$('gw-teams').addEventListener('change', (e) => {
+  const sel = e.target.closest('[data-gw-team]');
+  if (sel) saveGameWatch({ team_id: Number(sel.dataset.gwTeam), value: sel.value }, 'Saved.');
+});
+$('gw-teams').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-gw-skip]');
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    renderGameWatch(await api('/api/coach/game-watch/skip', { method: 'POST', body: { team_id: Number(btn.dataset.team), pick_id: Number(btn.dataset.gwSkip) } }));
+    $('gw-status').textContent = 'Skipped. Nothing goes to that team this week.';
+  } catch (err) { $('gw-status').textContent = err.message; btn.disabled = false; }
+});
+// The email to a director links here: open Settings so the card is on screen.
+if (location.hash === '#game-watch-card') {
+  const settingsTab = document.querySelector('[data-tab="settings"]');
+  if (settingsTab) setTimeout(() => { settingsTab.click(); const c = $('game-watch-card'); if (c._foldOpen) c._foldOpen(); c.scrollIntoView(); }, 600);
+}
+
 async function loadAll() {
   $('err').classList.add('hidden');
   const teamId = $('team').value ? Number($('team').value) : null;
@@ -2121,6 +2203,7 @@ async function loadAll() {
   loadRanking(teamId, window_);
   renderReview(reviewData.sessions);
   renderLoadWatch(rosterData.athletes);
+  loadGameWatch();
   await loadFilm(teamId);
   await loadRecognition();
   await loadFamilyBoard();
@@ -6892,7 +6975,7 @@ async function initTeamDrills() {
     'evaluation-card': 'settings', 'bulk-teams-card': 'settings', 'bulk-coaches-card': 'settings',
     'contact-card': 'settings', 'password-card': 'settings', 'badge-card': 'settings', 'season-card': 'settings',
     'billing-card': 'settings', 'specialisation-card': 'settings', 'recognition-card': 'settings',
-    'library-card': 'settings', 'digest-card': 'settings', 'code-card': 'settings'
+    'library-card': 'settings', 'digest-card': 'settings', 'code-card': 'settings', 'game-watch-card': 'settings'
   };
   // Boxes with no id are found by their heading.
   var TAB_OF_HEADING = { 'assignments': 'today', 'message the team': 'today',
