@@ -17,6 +17,13 @@ Off for every program until someone turns it on. Dashboard, Settings, "Game of t
 
 While no program or team has it on, nothing is read from anywhere.
 
+Turning it on first checks that the server can read the schedule. If it cannot, the switch is refused with the
+reason and nothing changes. Turning it off always works.
+
+**As of 2026-12-07 the production server cannot read it:** `site.api.espn.com` answers 403 to the server's
+address (it answers a home connection). So on production the switch is refused until a source that works from
+the server is chosen. See "Not checked" below.
+
 ## How a week goes
 
 | When (program's clock) | What happens |

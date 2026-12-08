@@ -177,6 +177,20 @@ class TestItIsOffUntilSomeoneTurnsItOn:
         run(w, MONDAY_3PM)
         assert notes(w, "Ryder Cole") and notes(w, "Blake Rivers") == []
 
+    def test_it_cannot_be_turned_on_while_the_schedule_cannot_be_read(self, w, monkeypatch):
+        monkeypatch.setattr(GW, "readable", lambda opener=None: False)
+        r = turn_on(w)
+        assert r.status_code == 503 and "cannot be turned on yet" in r.json()["detail"]
+        assert turn_on(w, team="red", who="tommy").status_code == 503
+        assert not GW.anyone_on(w["conn"]), "nothing was changed"
+        assert turn_on(w, "off").status_code == 200 and turn_on(w, "", team="red").status_code == 200
+
+    def test_readable_asks_the_feed(self, w):
+        w["feed"].down = True
+        assert GW.readable(w["feed"]) is False
+        w["feed"].down = False
+        assert GW.readable(w["feed"]) is True and GW.readable() is True
+
     def test_a_value_that_is_not_a_choice_is_refused(self, w):
         assert turn_on(w, "yes").status_code == 400
         assert w["client"].get("/api/coach/game-watch").status_code == 401

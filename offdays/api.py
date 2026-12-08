@@ -2509,9 +2509,14 @@ def set_game_watch(body: GameWatchSetting, principal: Principal = Depends(_staff
         if body.team_id is None:
             if not principal.is_director:
                 raise HTTPException(status_code=403, detail="only a director sets this for the whole program")
-            game_watch.set_program(store.conn, principal.org_id, body.value)
         else:
             _own_team(store, principal, body.team_id)
+        # Turning it on is refused while the schedule cannot be read; turning it off never is.
+        if body.value in ("m", "w") and not game_watch.readable():
+            raise HTTPException(status_code=503, detail=game_watch.UNREADABLE)
+        if body.team_id is None:
+            game_watch.set_program(store.conn, principal.org_id, body.value)
+        else:
             game_watch.set_team(store.conn, body.team_id, body.value)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

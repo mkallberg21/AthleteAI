@@ -150,6 +150,18 @@ def fetch_day(league: str, day: date, opener: Callable[..., Any] | None = None) 
     return parse(league, payload)
 
 
+def readable(opener: Callable[..., Any] | None = None) -> bool:
+    """Whether this server can read the schedule right now. Asked before anyone turns this on: a switch that says
+    "on" over a schedule nobody can read would be a promise the product cannot keep."""
+    if not LIVE and opener is None:
+        return True                                               # tests, and a server with the reader switched off
+    return fetch_day("pll", clock.today(), opener) is not None
+
+
+UNREADABLE = ("The TV schedule cannot be read from the 0FFDAYS server right now, so this cannot be turned on yet. "
+              "Nothing was changed.")
+
+
 def store_games(conn: sqlite3.Connection, games: list[Game], now: datetime) -> None:
     for g in games:
         conn.execute(
