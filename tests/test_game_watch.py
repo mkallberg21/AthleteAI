@@ -25,7 +25,7 @@ from offdays.config import CONFIG
 from offdays.db import connect
 from offdays.store import Store
 
-DATA = Path(__file__).parent / "data"
+DATA = Path(__file__).parent / "feeds"
 UTC = timezone.utc
 SUNDAY_NOON = datetime(2026, 12, 6, 18, 0, tzinfo=UTC)            # noon in Nashville, two days before the game
 MONDAY_2PM = datetime(2026, 12, 7, 20, 5, tzinfo=UTC)
