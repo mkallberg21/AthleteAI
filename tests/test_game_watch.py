@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import urllib.error
+import urllib.parse
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -48,13 +49,29 @@ def game(event_id, away, home, starts, channels, status="STATUS_SCHEDULED", note
                               "notes": [{"type": "event", "headline": note}] if note else []}]}
 
 
+def airing(airing_id, name, starts, network="ESPNU", kind="linear", re_air=True, sport="Lacrosse", league="GLG",
+           state="UPCOMING"):
+    """One line of ESPN's TV guide, shaped as the guide gives it."""
+    return {"id": str(airing_id), "name": name, "type": state, "isReAir": re_air,
+            "startDateTime": starts.strftime("%Y-%m-%dT%H:%M:%SZ"), "network": {"name": network, "type": kind},
+            "sport": {"name": sport}, "league": {"name": league}}
+
+
 class Feed:
-    """Stands in for ESPN. `days[(league, 'YYYYMMDD')]` is that day's events; anything else is an empty day."""
+    """Stands in for ESPN. `days[(league, 'YYYYMMDD')]` is that day's events and `guide['YYYY-MM-DD']` that day's
+    airings; anything else is an empty day."""
 
     def __init__(self):
         self.days: dict[tuple[str, str], list] = {}
+        self.guide: dict[str, list] = {}
         self.calls = 0
+        self.guide_calls = 0
         self.down = False
+        self.guide_down = False
+
+    def add_airing(self, item):
+        day = datetime.strptime(item["startDateTime"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).astimezone(clock.zone())
+        self.guide.setdefault(day.strftime("%Y-%m-%d"), []).append(item)
 
     def add(self, league, event):
         day = datetime.strptime(event["date"], "%Y-%m-%dT%H:%MZ").replace(tzinfo=UTC).astimezone(clock.zone())
@@ -64,6 +81,15 @@ class Feed:
         self.calls += 1
         if self.down:
             raise urllib.error.URLError("down")
+        if "watch.graph.api.espn.com" in req.full_url:
+            self.guide_calls += 1
+            if self.guide_down:
+                raise urllib.error.URLError("guide down")
+            asked = urllib.parse.unquote(req.full_url)
+            assert 'tz:"America/Chicago"' in asked
+            day = asked.split('day:"')[1].split('"')[0]
+            return io.BytesIO(json.dumps({"data": {"airings": self.guide.get(day, [])}}).encode("utf-8"))
+        assert req.full_url.startswith("https://site.web.api.espn.com/"), "the address that answers the server"
         league = req.full_url.split("/lacrosse/")[1].split("/")[0]
         day = req.full_url.split("dates=")[1]
         return io.BytesIO(json.dumps({"events": self.days.get((league, day), [])}).encode("utf-8"))
@@ -419,7 +445,7 @@ class TestAFailureMeansNoMessage:
         turn_on(w)
         run(w, SUNDAY_NOON)
         first = w["feed"].calls
-        assert first == len(GW.LEAGUES) * (GW.DAYS_AHEAD + 1)
+        assert first == (len(GW.LEAGUES) + 1) * (GW.DAYS_AHEAD + 1), "each league and the guide, a day at a time"
         run(w, SUNDAY_NOON + timedelta(hours=3))
         assert w["feed"].calls == first
         run(w, SUNDAY_NOON + timedelta(hours=13))
@@ -427,3 +453,122 @@ class TestAFailureMeansNoMessage:
 
     def test_no_test_reads_the_real_schedule(self):
         assert GW.LIVE is False
+
+
+REPEAT_AT = USA_CANADA                                             # Tuesday 4:30pm Central
+
+
+def only_a_repeat(w, **kw):
+    w["feed"].days.clear()
+    w["feed"].add_airing(airing("a1", "Canada vs. United States (M)", REPEAT_AT, **kw))
+
+
+class TestRepeats:
+    def test_a_real_day_of_the_guide_has_live_games_and_shows_but_no_repeat_to_send(self):
+        payload = json.loads((DATA / "espn_guide_20261213.json").read_text(encoding="utf-8"))
+        assert len(payload["data"]["airings"]) >= 8
+        assert GW.parse_guide(payload) == [], "live games are the scoreboard's; other sports and shows are not ours"
+
+    def test_a_repeat_is_read_as_a_repeat(self):
+        g = GW.parse_guide({"data": {"airings": [airing("a1", "Canada vs. United States (M)", REPEAT_AT)]}})[0]
+        assert (g.game_id, g.title, g.side, g.channels, g.repeat, g.off) == (
+            "espnair:a1", "Canada vs. United States", "m", ["ESPNU"], True, False)
+        w = GW.parse_guide({"data": {"airings": [
+            airing("a2", "Lexus Global Lacrosse Games Women's Championship (Championship)", REPEAT_AT)]}})[0]
+        assert w.side == "w" and w.repeat
+
+    @pytest.mark.parametrize("item, why", [
+        (airing("b1", "Canada vs. United States (M)", REPEAT_AT, re_air=False), "a live showing is the scoreboard's"),
+        (airing("b2", "Canada vs. United States (M)", REPEAT_AT, network="ESPN+", kind="online"), "a paid service"),
+        (airing("b3", "Canada vs. United States (M)", REPEAT_AT, network="Some New Channel"), "a channel not known"),
+        (airing("b4", "Lexus Global Lacrosse Games Men's Post-Game", REPEAT_AT), "a studio show"),
+        (airing("b5", "Duke vs. Princeton", REPEAT_AT, sport="Basketball"), "another sport"),
+        ({"id": "b6", "isReAir": True, "sport": {"name": "Lacrosse"}}, "a line that changed shape"),
+    ])
+    def test_what_is_not_a_repeat_to_send(self, item, why):
+        assert GW.parse_guide({"data": {"airings": [item]}}) == [], why
+
+    def test_a_guide_that_changed_shape_gives_nothing_not_a_guess(self):
+        day = SUNDAY_NOON.date()
+        assert GW.fetch_guide_day(day, lambda req, timeout=0: io.BytesIO(b'{"errors":[{"message":"no"}]}')) is None
+        assert GW.fetch_guide_day(day, lambda req, timeout=0: io.BytesIO(b"<html>")) is None
+        assert GW.fetch_guide_day(day, lambda req, timeout=0: io.BytesIO(b'{"data":{"airings":[]}}')) == []
+
+    def test_in_a_week_with_no_live_game_a_repeat_is_sent_and_says_so(self, w):
+        only_a_repeat(w)
+        turn_on(w)
+        assert run(w, SUNDAY_NOON)["picked"] == 1
+        run(w, MONDAY_3PM)
+        assert notes(w, "Ryder Cole") == [{
+            "title": "Game of the week: Canada vs. United States",
+            "body": "This is a repeat of a game already played. Tuesday, December 8 at 4:30 PM Central. It is on ESPNU, "
+                    "which comes with most cable and live TV streaming plans. Watch it if you can. From Nashville Dogs.",
+            "from_name": "Nashville Dogs"}]
+        sent = mail(w, "gamewatch:%")
+        assert len(sent) == 1 and "This is a repeat of a game already played." in sent[0]["text_body"]
+        assert "Where to watch" not in sent[0]["text_body"] and "Where to watch" not in sent[0]["html_body"]
+
+    def test_a_live_game_comes_before_a_repeat_even_on_a_paid_service(self, w):
+        only_a_repeat(w, network="ESPN2")
+        w["feed"].add("nll", game(2, "Georgia Swarm", "Toronto Rock", USA_CANADA + timedelta(hours=1), ["ESPN+"]))
+        turn_on(w)
+        assert run(w, SUNDAY_NOON)["picked"] == 1
+        assert w["conn"].execute("SELECT game_id FROM game_picks").fetchone()[0] == "espn:2"
+
+    def test_a_repeat_early_in_the_week_waits_for_a_live_game_later_in_it(self, w):
+        only_a_repeat(w)
+        saturday = datetime(2026, 12, 12, 19, 0, tzinfo=UTC)
+        w["feed"].add("nll", game(3, "Georgia Swarm", "Toronto Rock", saturday, ["ESPN+"]))
+        turn_on(w)
+        assert run(w, SUNDAY_NOON)["picked"] == 0
+        assert run(w, datetime(2026, 12, 10, 18, 0, tzinfo=UTC))["picked"] == 1
+        assert w["conn"].execute("SELECT game_id FROM game_picks").fetchone()[0] == "espn:3"
+
+    def test_a_repeat_at_an_hour_a_family_cannot_watch_is_never_picked(self, w):
+        w["feed"].days.clear()
+        w["feed"].add_airing(airing("a1", "Canada vs. United States (M)", datetime(2026, 12, 9, 8, 0, tzinfo=UTC)))
+        turn_on(w)
+        assert run(w, SUNDAY_NOON)["picked"] == 0, "2am on a school night"
+
+    def test_a_womens_team_is_sent_a_womens_repeat(self, w):
+        only_a_repeat(w)
+        w["feed"].add_airing(airing("a2", "Australia vs. United States (W)", REPEAT_AT + timedelta(hours=1)))
+        turn_on(w)
+        turn_on(w, "w", team="blue")
+        run(w, SUNDAY_NOON)
+        run(w, MONDAY_3PM)
+        assert "Canada vs. United States" in notes(w, "Ryder Cole")[0]["title"]
+        assert "Australia vs. United States" in notes(w, "Blake Rivers")[0]["title"]
+
+    def test_a_repeat_dropped_from_the_guide_is_not_sent(self, w):
+        only_a_repeat(w)
+        turn_on(w)
+        run(w, SUNDAY_NOON)
+        w["feed"].guide.clear()
+        w["conn"].execute("UPDATE tv_games SET seen_at = ?", ((MONDAY_3PM - timedelta(hours=30)).isoformat(),))
+        w["conn"].execute("DELETE FROM meta WHERE key = 'game_watch_read_at'")
+        w["conn"].commit()
+        assert run(w, MONDAY_3PM)["players"] == 0 and notes(w, "Ryder Cole") == []
+
+    def test_when_the_guide_cannot_be_read_live_games_go_on(self, w):
+        w["feed"].guide_down = True
+        turn_on(w)
+        assert run(w, SUNDAY_NOON)["picked"] == 1
+        assert w["feed"].guide_calls == 1, "the guide is not waited on day after day"
+        assert run(w, MONDAY_3PM)["players"] == 4
+
+    def test_repeats_can_be_switched_off_on_their_own(self, w, monkeypatch):
+        monkeypatch.setattr(GW, "REPEATS", False)
+        only_a_repeat(w)
+        turn_on(w)
+        assert run(w, SUNDAY_NOON)["picked"] == 0 and w["feed"].guide_calls == 0
+
+    def test_a_database_from_before_repeats_gains_the_column(self, tmp_path):
+        path = tmp_path / "old.db"
+        old = Store(connect(path)).conn
+        old.execute("ALTER TABLE tv_games DROP COLUMN repeat")
+        old.commit()
+        old.close()
+        conn = Store(connect(path)).conn
+        GW.store_games(conn, GW.parse_guide({"data": {"airings": [airing("a1", "A vs. B", REPEAT_AT)]}}), SUNDAY_NOON)
+        assert conn.execute("SELECT repeat FROM tv_games").fetchone()[0] == 1

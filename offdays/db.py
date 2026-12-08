@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 50
+SCHEMA_VERSION = 51
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -888,6 +888,7 @@ CREATE TABLE IF NOT EXISTS tv_games (
     international INTEGER NOT NULL DEFAULT 0,
     best_rank     INTEGER NOT NULL DEFAULT 99,
     off           INTEGER NOT NULL DEFAULT 0,   -- postponed, canceled or already played
+    repeat        INTEGER NOT NULL DEFAULT 0,   -- a repeat of a game already played, from ESPN's TV guide
     seen_at       TEXT NOT NULL
 );
 -- One pick a week for each side, and what became of it for each team: 'sent' or 'skipped'.
@@ -1729,6 +1730,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("for_team_id", "INTEGER"),
         ("for_athlete_id", "INTEGER"),
         ("shared_from", "INTEGER"),
+    ],
+    "tv_games": [
+        ("repeat", "INTEGER NOT NULL DEFAULT 0"),
     ],
 }
 

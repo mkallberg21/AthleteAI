@@ -1,4 +1,4 @@
-"""Game of the week: one live lacrosse game on TV, sent to a team from the program the day before it is played.
+"""Game of the week: one lacrosse game on TV, sent to a team from the program the day before it is played.
 
 Off until someone turns it on. A director turns it on for the program, a coach for a team. Whoever turns it on says
 which games the team is sent: men's or women's.
@@ -6,8 +6,8 @@ which games the team is sent: men's or women's.
 How a week goes, with nobody on staff touching it:
 
 1. **The schedule is read** twice a day from ESPN's public scoreboard (men's college, women's college, PLL, NLL;
-   international games sit in the PLL feed). Nothing about any person is sent to ESPN: it is a plain read of a
-   public page. The feed is unofficial and can change or vanish.
+   international games sit in the PLL feed), and repeats of games from ESPN's own TV guide. Nothing about any
+   person is sent to ESPN: both are plain reads of a public page. Both are unofficial and can change or vanish.
 2. **Two days before a game, the week's game is chosen.** Each day the best game left in the week is worked out;
    when the best one is two days off, it becomes the pick. One pick a week for men's games and one for women's.
 3. **That day the directors are emailed the pick**, with a link to the dashboard where one button skips it.
@@ -23,7 +23,8 @@ Rules.
 * **It says honestly where the game is on.** A channel on most TV plans, a broadcast channel, or a paid streaming
   service, in those words.
 * **Hours a family can watch.** After school on weekdays, not late on a school night.
-* **Live games only.** Repeats are not in the feed.
+* **Live first.** A repeat of a game is only the pick in a week with no live game to send, only when it is on a
+  TV channel (never a paid service), and the message says it is a repeat.
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ import logging
 import os
 import sqlite3
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -45,7 +47,18 @@ log = logging.getLogger(__name__)
 
 #: On unless the server sets OFFDAYS_GAME_WATCH=0. No test reads the real feed (tests/conftest.py switches it off).
 LIVE = os.environ.get("OFFDAYS_GAME_WATCH", "1") != "0"
-FEED = "https://site.api.espn.com/apis/site/v2/sports/lacrosse/{league}/scoreboard?dates={day}"
+#: One day at a time: this address refuses a range of days. (site.api.espn.com carries the same scoreboard but
+#: answers 403 to the production server.)
+FEED = "https://site.web.api.espn.com/apis/site/v2/sports/lacrosse/{league}/scoreboard?dates={day}"
+#: Repeats come from ESPN's TV guide, the one its own Watch pages read, with the key those pages carry.
+#: OFFDAYS_GAME_WATCH_REPEATS=0 stops the guide being read and leaves live games alone.
+REPEATS = os.environ.get("OFFDAYS_GAME_WATCH_REPEATS", "1") != "0"
+GUIDE = "https://watch.graph.api.espn.com/api?apiKey=0dbf88e8-cc6d-41da-aa83-18b5c630bc5c&query={query}"
+GUIDE_QUERY = ('{{airings(countryCode:"US",deviceType:DESKTOP,tz:"{tz}",day:"{day}",limit:2000)'
+               '{{id name type isReAir startDateTime network{{name type}} sport{{name}} league{{name}}}}}}')
+#: The guide's name for a channel -> the name used here. A repeat on anything else is not offered.
+GUIDE_CHANNELS = {"ESPN": "ESPN", "ESPN2": "ESPN2", "ESPNU": "ESPNU", "ESPNews": "ESPNEWS", "ACCN": "ACCN",
+                  "SEC Network": "SECN", "ABC": "ABC"}
 #: league -> the side its games are for. The PLL feed also carries international games, marked "(W)" for women's.
 LEAGUES = {"mens-college-lacrosse": "m", "womens-college-lacrosse": "w", "pll": "m", "nll": "m"}
 SIDES = {"m": "men's", "w": "women's"}
@@ -86,6 +99,7 @@ class Game:
     international: bool = False
     best_rank: int = 99
     off: bool = False
+    repeat: bool = False
 
 
 def _iso(when: datetime) -> str:
@@ -150,6 +164,57 @@ def fetch_day(league: str, day: date, opener: Callable[..., Any] | None = None) 
     return parse(league, payload)
 
 
+_ROUNDS = ("championship", "final", "semifinal", "quarterfinal", "round")
+
+
+def _is_a_game(name: str) -> bool:
+    """A game, not a studio show: two sides ("A vs. B"), or a named round in brackets ("... (Semifinal)")."""
+    low = name.lower()
+    if " vs. " in low or " vs " in low:
+        return True
+    return low.rstrip().endswith(")") and any(word in low.rsplit("(", 1)[-1] for word in _ROUNDS)
+
+
+def parse_guide(payload: dict[str, Any]) -> list[Game]:
+    """Repeats of lacrosse games on a TV channel in one day of ESPN's guide. Anything unclear is left out."""
+    games: list[Game] = []
+    for airing in ((payload.get("data") or {}).get("airings") or []):
+        try:
+            if not airing.get("isReAir") or ((airing.get("sport") or {}).get("name") or "") != "Lacrosse":
+                continue
+            network = airing.get("network") or {}
+            channel = GUIDE_CHANNELS.get(network.get("name") or "")
+            name = " ".join(str(airing["name"]).split())
+            if channel is None or network.get("type") != "linear" or not _is_a_game(name):
+                continue
+            starts = _when(airing["startDateTime"])
+            if starts.tzinfo is None:
+                continue
+            league = ((airing.get("league") or {}).get("name") or "")
+            women = "(W)" in name or "women" in name.lower() or "women" in league.lower()
+            games.append(Game(game_id=f"espnair:{airing['id']}", league="repeat", side="w" if women else "m",
+                              title=_clean(name)[:120], starts_at=starts, channels=[channel],
+                              off=airing.get("type") != "UPCOMING", repeat=True))
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+            continue
+    return games
+
+
+def fetch_guide_day(day: date, opener: Callable[..., Any] | None = None) -> list[Game] | None:
+    """The repeats on one day, or None when the guide could not be read."""
+    query = GUIDE_QUERY.format(tz=clock.zone_name(), day=day.isoformat())
+    try:
+        req = urllib.request.Request(GUIDE.format(query=urllib.parse.quote(query)),
+                                     headers={"Accept": "application/json", "User-Agent": "0FFDAYS schedule reader"})
+        with (opener or urllib.request.urlopen)(req, timeout=20) as resp:  # noqa: S310 - fixed https address above
+            payload = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or not isinstance((payload.get("data") or {}).get("airings"), list):
+        return None
+    return parse_guide(payload)
+
+
 def readable(opener: Callable[..., Any] | None = None) -> bool:
     """Whether this server can read the schedule right now. Asked before anyone turns this on: a switch that says
     "on" over a schedule nobody can read would be a promise the product cannot keep."""
@@ -166,12 +231,12 @@ def store_games(conn: sqlite3.Connection, games: list[Game], now: datetime) -> N
     for g in games:
         conn.execute(
             "INSERT INTO tv_games(game_id, league, side, title, starts_at, channels, note, link, international, best_rank, "
-            "off, seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(game_id) DO UPDATE SET title = excluded.title, "
+            "off, repeat, seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(game_id) DO UPDATE SET title = excluded.title, "
             "starts_at = excluded.starts_at, channels = excluded.channels, note = excluded.note, link = excluded.link, "
             "international = excluded.international, best_rank = excluded.best_rank, off = excluded.off, "
-            "seen_at = excluded.seen_at",
+            "repeat = excluded.repeat, seen_at = excluded.seen_at",
             (g.game_id, g.league, g.side, g.title, _iso(g.starts_at), json.dumps(g.channels), g.note, g.link,
-             int(g.international), g.best_rank, int(g.off), _iso(now)))
+             int(g.international), g.best_rank, int(g.off), int(g.repeat), _iso(now)))
     conn.commit()
 
 
@@ -202,6 +267,12 @@ def refresh(conn: sqlite3.Connection, now: datetime | None = None, opener: Calla
             read += 1
     if not read:
         return 0                                                  # nothing was read, so the next pass tries again
+    if REPEATS:
+        for n in range(DAYS_AHEAD + 1):
+            repeats = fetch_guide_day(today + timedelta(days=n), opener)
+            if repeats is None:
+                break                                             # no guide today means no repeats, and live games go on
+            store_games(conn, repeats, now)
     conn.execute("INSERT INTO meta(key, value) VALUES ('game_watch_read_at', ?) "
                  "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (_iso(now),))
     conn.commit()
@@ -226,8 +297,14 @@ def watchable(local: datetime) -> bool:
     return earliest <= minutes <= latest
 
 
+#: Taken off a repeat, so that any live game a family could watch is chosen before any repeat.
+REPEAT_PENALTY = 1000
+
+
 def score(g: Game, local: datetime) -> int:
     points = tier(g.channels) * 100
+    if g.repeat:
+        return points - REPEAT_PENALTY + (10 if local.weekday() >= 5 else 0)
     if g.international:
         points += 250
         if "United States" in g.title:
@@ -244,7 +321,7 @@ def _row_game(row: sqlite3.Row) -> Game:
     return Game(game_id=row["game_id"], league=row["league"], side=row["side"], title=row["title"],
                 starts_at=_when(row["starts_at"]), channels=json.loads(row["channels"] or "[]"), note=row["note"],
                 link=row["link"], international=bool(row["international"]), best_rank=int(row["best_rank"]),
-                off=bool(row["off"]))
+                off=bool(row["off"]), repeat=bool(row["repeat"]))
 
 
 def week_of(day: date) -> date:
@@ -260,6 +337,8 @@ def candidates(conn: sqlite3.Connection, side: str, first: date, last: date, now
             (side, fresh)).fetchall():
         g = _row_game(row)
         local = g.starts_at.astimezone(clock.zone())
+        if g.repeat and tier(g.channels) < 2:
+            continue                                              # a repeat is only worth a family's time on a TV channel
         if first <= local.date() <= last and watchable(local) and tier(g.channels) > 0:
             out.append((score(g, local), g))
     out.sort(key=lambda pair: (-pair[0], pair[1].starts_at, pair[1].game_id))
@@ -312,6 +391,8 @@ def message(g: Game, program: str) -> tuple[str, str]:
     """(title, body) exactly as a player reads it."""
     title = f"Game of the week: {g.title}"
     body = f"{when_words(g.starts_at)}. {where_words(g.channels)}"
+    if g.repeat:
+        body = f"This is a repeat of a game already played. {body}"
     if g.note:
         body = f"{g.note}. {body}"
     return title, f"{body} Watch it if you can. From {program}."
@@ -327,7 +408,7 @@ def parent_email(g: Game, program: str, parent_first: str, kids: list[str], unsu
     names = " and ".join(kids) if kids else "your athlete"
     hello = f"Hi {parent_first}," if parent_first else "Hi,"
     subject = f"{program} game of the week: {g.title}"
-    why = (f"{program} sends one live game a week for players to watch if they can. {names} got this same message in "
+    why = (f"{program} sends one game on TV a week for players to watch if they can. {names} got this same message in "
            f"0FFDAYS. It is picked automatically from the TV schedule, so check your listings before you plan around it.")
     foot = "This message was sent automatically and the mailbox is not monitored, so please do not reply."
     text = (f"{hello}\n\n{title}\n{body}\n\n" + (f"Where to watch: {g.link}\n\n" if g.link else "") + f"{why}\n\n{foot}"

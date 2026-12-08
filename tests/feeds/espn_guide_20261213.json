@@ -1,0 +1,228 @@
+{
+ "data": {
+  "airings": [
+   {
+    "id": "d13ba530-be0d-4cdc-8abe-202591a2d8ec",
+    "name": "Lexus Global Lacrosse Games Women's Championship (Championship)",
+    "type": "UPCOMING",
+    "isReAir": false,
+    "startDateTime": "2026-12-13T20:00:00Z",
+    "originalAiringStartDateTime": "2026-12-13T20:00:00Z",
+    "eventId": 401934181,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "espnu",
+     "name": "ESPNU",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Lacrosse"
+    },
+    "league": {
+     "name": "GLG"
+    },
+    "packages": []
+   },
+   {
+    "id": "30394653-4f89-41e6-aee9-69e76828ab06",
+    "name": "Lexus Global Lacrosse Games Women's Countdown",
+    "type": "UPCOMING",
+    "isReAir": false,
+    "startDateTime": "2026-12-13T19:30:00Z",
+    "originalAiringStartDateTime": "2026-12-13T19:30:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "espnu",
+     "name": "ESPNU",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Lacrosse"
+    },
+    "league": {
+     "name": "GLG"
+    },
+    "packages": []
+   },
+   {
+    "id": "555a7a85-7682-422f-915f-4cdf8211e87b",
+    "name": "Lexus Global Lacrosse Games Men's Post-Game",
+    "type": "UPCOMING",
+    "isReAir": false,
+    "startDateTime": "2026-12-13T19:00:00Z",
+    "originalAiringStartDateTime": "2026-12-13T19:00:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "espnu",
+     "name": "ESPNU",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Lacrosse"
+    },
+    "league": {
+     "name": "GLG"
+    },
+    "packages": []
+   },
+   {
+    "id": "2e1bda0d-dcf3-48d3-99bf-7e11ed2837b6",
+    "name": "Lexus Global Lacrosse Games Men's Championship (Championship)",
+    "type": "UPCOMING",
+    "isReAir": false,
+    "startDateTime": "2026-12-13T18:00:00Z",
+    "originalAiringStartDateTime": "2026-12-13T18:00:00Z",
+    "eventId": 401934154,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "espn2",
+     "name": "ESPN2",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Lacrosse"
+    },
+    "league": {
+     "name": "GLG"
+    },
+    "packages": []
+   },
+   {
+    "id": "3654bbb8-fa2e-4d8e-8349-22f38fca9793",
+    "name": "Nothing But Net",
+    "type": "UPCOMING",
+    "isReAir": true,
+    "startDateTime": "2026-12-14T05:30:00Z",
+    "originalAiringStartDateTime": "2026-12-14T05:30:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "acc",
+     "name": "ACCN",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Basketball"
+    },
+    "league": null,
+    "packages": []
+   },
+   {
+    "id": "4e1fa725-1e96-4425-a1ef-0f2887b1a412",
+    "name": "Nothing But Net",
+    "type": "UPCOMING",
+    "isReAir": true,
+    "startDateTime": "2026-12-14T05:00:00Z",
+    "originalAiringStartDateTime": "2026-12-14T05:00:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "acc",
+     "name": "ACCN",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Basketball"
+    },
+    "league": null,
+    "packages": []
+   },
+   {
+    "id": "7081249e-32a1-4073-aed1-43109e368c96",
+    "name": "X Games Aspen 2026 Driven by Jeep: Top 10 Moments\u00a0",
+    "type": "UPCOMING",
+    "isReAir": true,
+    "startDateTime": "2026-12-14T05:00:00Z",
+    "originalAiringStartDateTime": "2026-12-14T05:00:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "espn2",
+     "name": "ESPN2",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Action Sports"
+    },
+    "league": {
+     "name": "XG"
+    },
+    "packages": []
+   },
+   {
+    "id": "9f27f84d-1633-4def-a652-6495b31d5771",
+    "name": "NCAA Women's Volleyball Championship Presented by Marriott Bonvoy (Regional Final)",
+    "type": "UPCOMING",
+    "isReAir": true,
+    "startDateTime": "2026-12-14T05:00:00Z",
+    "originalAiringStartDateTime": "2026-12-14T05:00:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "espnu",
+     "name": "ESPNU",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Volleyball"
+    },
+    "league": {
+     "name": "NCAA Women's Volleyball"
+    },
+    "packages": []
+   },
+   {
+    "id": "42973750-6cf4-4bfc-9575-7488f258637c",
+    "name": "Nothing But Net",
+    "type": "UPCOMING",
+    "isReAir": true,
+    "startDateTime": "2026-12-14T04:30:00Z",
+    "originalAiringStartDateTime": "2026-12-14T04:30:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "acc",
+     "name": "ACCN",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Basketball"
+    },
+    "league": null,
+    "packages": []
+   },
+   {
+    "id": "007a2143-1eb9-4263-b3ab-668531103b2f",
+    "name": "Nothing But Net",
+    "type": "UPCOMING",
+    "isReAir": true,
+    "startDateTime": "2026-12-14T04:00:00Z",
+    "originalAiringStartDateTime": "2026-12-14T04:00:00Z",
+    "eventId": null,
+    "gameId": null,
+    "feedName": null,
+    "network": {
+     "id": "acc",
+     "name": "ACCN",
+     "type": "linear"
+    },
+    "sport": {
+     "name": "Basketball"
+    },
+    "league": null,
+    "packages": []
+   }
+  ]
+ }
+}

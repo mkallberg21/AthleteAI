@@ -127,7 +127,7 @@ offdays/
   access_log.py     Who opened each player's record
   beat_last.py      More reps than last time: said while training and on the result screen
   clip_for.py       A film clip for one team or one player: who sees it, who is told
-  game_watch.py     Game of the week: one live game on TV, sent to a team from the program
+  game_watch.py     Game of the week: one game on TV, sent to a team from the program
   clip_share.py     A clip sent to one team is passed to the other coaches, one button to send it on
   benchmarks.py     Age-banded weekly time budgets and peer context
   positions.py      Canonical positions, aliases, and per-position drill mix
