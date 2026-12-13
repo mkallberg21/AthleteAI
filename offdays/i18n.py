@@ -96,24 +96,6 @@ STRINGS: dict[str, dict[str, str]] = {
         ES: ("Sin esto igual aparece y sigue compitiendo, con su inicial y el "
              "número de camiseta en lugar de su nombre completo."),
     },
-    "consent.coach_video.label": {
-        EN: "Let a coach watch a clip your athlete chooses to send",
-        ES: "Permitir que un entrenador vea un video que su hijo o hija elija enviar",
-    },
-    "consent.coach_video.why": {
-        EN: ("Off unless you turn it on. Everywhere else in this app video "
-             "stays on your athlete's phone and is never uploaded. With this "
-             "on, they can choose to send one specific clip to their coach for "
-             "feedback, never automatically and always one at a time. Clips are "
-             "deleted after 30 days, and turning this off deletes any that are "
-             "still there straight away."),
-        ES: ("Está desactivado hasta que usted lo active. En el resto de la "
-             "aplicación el video se queda en el teléfono y nunca se sube. Con "
-             "esto activado, su hijo o hija puede elegir enviar un video "
-             "específico a su entrenador para recibir comentarios: nunca de "
-             "forma automática, siempre de uno en uno. Los videos se borran a "
-             "los 30 días, y si usted desactiva esto se borran de inmediato."),
-    },
     "consent.data_retention.label": {
         EN: "Keep detailed rep timings for 45 days",
         ES: "Guardar los tiempos detallados de cada repetición por 45 días",
@@ -141,27 +123,6 @@ STRINGS: dict[str, dict[str, str]] = {
              "permiso. Si lo activa, el programa también puede compartir sus "
              "datos con sus patrocinadores y socios para sus ofertas. Puede "
              "desactivarlo en cualquier momento."),
-    },
-    # The household wording, where the person granting the permission and the
-    # person who would watch are the same.
-    "consent.family.coach_video.label": {
-        EN: "Let clips your athlete sends reach your dashboard",
-        ES: "Permitir que los videos que envíe su hijo o hija lleguen a su panel",
-    },
-    "consent.family.coach_video.why": {
-        EN: ("Off unless you turn it on. Everywhere else in this app video "
-             "stays on their phone. With this on, they can choose to send you "
-             "one specific clip for feedback: their choice, one at a time, "
-             "never automatic. It is uploaded to do that, so it is a real "
-             "decision and not just a screen. Clips are deleted after 30 days, "
-             "and turning this off deletes them straight away."),
-        ES: ("Está desactivado hasta que usted lo active. En el resto de la "
-             "aplicación el video se queda en su teléfono. Con esto activado, "
-             "su hijo o hija puede elegir enviarle un video específico para "
-             "recibir comentarios: es su decisión, de uno en uno, nunca "
-             "automático. Para hacerlo el video sí se sube, así que es una "
-             "decisión real y no solo una pantalla. Los videos se borran a los "
-             "30 días, y si usted desactiva esto se borran de inmediato."),
     },
 
     # -- Parent portal -----------------------------------------------------

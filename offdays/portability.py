@@ -134,9 +134,8 @@ What is deliberately not here
   handed all of it to a director at once would make that untrue.
 * **No credentials.** Token hashes, athlete claim codes and roster-provider
   tokens are keys to accounts rather than program data.
-* **No video.** None is ever uploaded. Pose analysis runs on the athlete's own
-  device. The single exception is a clip an athlete chose to send with
-  guardian consent, which lives with that household and not here.
+* **No video.** An athlete's video is never uploaded. Pose analysis runs on the
+  athlete's own device.
 * **Nothing from any other program.**
 
 Exported {exported_at} · schema version {version}

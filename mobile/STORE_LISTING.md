@@ -61,7 +61,7 @@ Apple "App Privacy" and Google "Data safety". Based on `offdays/web/static/priva
 | Phone number | Yes (parents, coaches) | Yes | App functionality | No |
 | Birth year (not full date) | Yes | Yes | App functionality | No |
 | Fitness / exercise data (reps, drills) | Yes | Yes | App functionality | No |
-| Videos | **Only** if a parent turns on clip sharing, one clip at a time | Yes | App functionality | No |
+| Videos | **Only** film a coach chooses to upload for a team. An athlete's video is never collected | Yes | App functionality | No |
 | Audio | Not collected: processed on device | | | |
 | Device ID (push token) | Yes, only if notifications are allowed | Yes | App functionality (alerts) | Sent to Expo's push service, which delivers through Apple or Google |
 | Precise location | No | | | |

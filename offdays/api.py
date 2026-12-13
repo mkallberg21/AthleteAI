@@ -1533,10 +1533,7 @@ def me(
         return {
             "role": principal.role,
             **store.athlete_profile(principal.id),
-            # So the capture screen knows whether to offer sending a clip. The
-            # button is absent rather than present-and-failing when permission
-            # is off: a child tapping something that tells them their parent
-            # said no is a conversation the app should not start.
+            # What a parent has decided for this athlete, for the screens that depend on it.
             "consents": guardians_mod.current_consents(store.conn, principal.id),
             # The cohort their team sits in, so the leaderboard knows whether
             # there is a wider board to offer than their own squad.
@@ -6303,50 +6300,6 @@ def coach_shot_speed(
     return _shot_payload(store, athlete_id)
 
 
-@app.get("/api/parent/athletes/{athlete_id}/clips")
-def parent_clips(
-    athlete_id: int,
-    principal: Principal = Depends(_principal),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """What their athlete has sent, who has watched it, and when it goes.
-
-    A parent could already turn this permission on and off and had no way to
-    see what it produced -- which made the consent a switch in the dark. The
-    point of asking someone to allow something is that they can then look at
-    what they allowed.
-    """
-    guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
-    return {
-        "clips": store.shared_clips_for_athlete(athlete_id),
-        "allowed": store._may_share_video(athlete_id),
-        "retention_days": store.CLIP_RETENTION_DAYS,
-    }
-
-
-@app.get("/api/parent/athletes/{athlete_id}/clips/{clip_id}/video")
-def parent_watch_clip(
-    athlete_id: int,
-    clip_id: int,
-    principal: Principal = Depends(_principal),
-    store: Store = Depends(get_store),
-) -> Response:
-    """Let a parent watch what was shared.
-
-    Logged like any other view, and shown to the athlete. A teenager who can
-    see that a coach watched should be able to see that a parent did too --
-    the audit trail is for them, not only about them.
-    """
-    guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
-    try:
-        clip = store.shared_clip(clip_id, with_bytes=True)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if clip["athlete_id"] != athlete_id:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-
-    store.record_clip_view(clip_id, principal.id, principal.display_name)
-    return Response(content=clip["bytes"], media_type=clip["mime"])
 
 
 @app.get("/api/parent/athletes/{athlete_id}/messages")
@@ -6527,124 +6480,6 @@ def set_recognition_template(
         )
     except StoreError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-class SharedClip(BaseModel):
-    #: Base64 of a short recording the athlete picked. Bounded well above a
-    #: sensible clip and well below anything that could fill a disk.
-    data: str = Field(max_length=20_000_000)
-    mime: Literal["video/webm", "video/mp4"] = "video/webm"
-    session_id: int | None = None
-    drill_key: str = Field(default="", max_length=64)
-    note: str = Field(default="", max_length=400)
-
-
-@app.post("/api/clips", status_code=201)
-def share_clip(
-    body: SharedClip,
-    principal: Principal = Depends(_athlete),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """Send one clip to the coaching staff.
-
-    The only route in this product that accepts an athlete's video, and it exists
-    because a parent turned it on and an athlete chose this clip. Nothing calls it
-    automatically. (A coach can put their own film on the shelf, which is a
-    different thing: see add_own_clip.)
-    """
-    try:
-        raw = base64.b64decode(body.data, validate=True)
-    except Exception as exc:  # noqa: BLE001 -- any decode failure is the same answer
-        raise HTTPException(status_code=400, detail="that clip did not decode") from exc
-    try:
-        return store.share_clip(
-            principal.id, raw, session_id=body.session_id,
-            drill_key=body.drill_key, mime=body.mime, note=body.note,
-        )
-    except StoreError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-
-
-@app.get("/api/clips")
-def my_clips(
-    principal: Principal = Depends(_athlete),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """What this athlete has sent, and who has watched each one."""
-    return {"clips": store.shared_clips_for_athlete(principal.id)}
-
-
-@app.delete("/api/clips/{clip_id}")
-def unshare_clip(
-    clip_id: int,
-    principal: Principal = Depends(_principal),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """Take it back.
-
-    The athlete or their guardian, at any time, no reason needed.
-    """
-    clip = store.conn.execute(
-        "SELECT athlete_id FROM shared_clips WHERE id = ?", (clip_id,)
-    ).fetchone()
-    if clip is None:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-    athlete_id = int(clip["athlete_id"])
-    allowed = principal.id == athlete_id or guardians_mod.guards(
-        store.conn, principal.id, athlete_id
-    )
-    if not allowed:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-    return {"deleted": store.delete_shared_clip(clip_id)}
-
-
-@app.get("/api/coach/clips-shared")
-def staff_shared_clips(
-    team_id: int | None = None,
-    principal: Principal = Depends(_staff),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    if team_id is not None and not principal.can_see_team(team_id):
-        raise HTTPException(status_code=403, detail="you are not assigned to that team")
-    athletes = coach_roster(
-        store.conn, principal.org_id, team_id, "week", scope=principal.scope_filter()
-    )
-    return {"clips": store.shared_clips_for_org(
-        principal.org_id, [a["athlete_id"] for a in athletes]
-    )}
-
-
-@app.get("/api/coach/clips-shared/{clip_id}/video")
-def watch_shared_clip(
-    clip_id: int,
-    principal: Principal = Depends(_staff),
-    store: Store = Depends(get_store),
-) -> Response:
-    """Play a clip an athlete sent.
-
-    Consent is re-checked here rather than trusted from the moment of upload:
-    a parent who withdrew permission this morning must not have last night's
-    clip served this afternoon. Deleting on revocation already makes that
-    true; checking again makes it true even if that ever fails.
-    """
-    try:
-        clip = store.shared_clip(clip_id, with_bytes=True)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    owner = store.conn.execute(
-        "SELECT org_id FROM users WHERE id = ?", (clip["athlete_id"],)
-    ).fetchone()
-    if owner is None or owner["org_id"] != principal.org_id:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-    if not store._may_share_video(clip["athlete_id"]):
-        raise HTTPException(
-            status_code=403,
-            detail="a guardian has withdrawn permission for coach video",
-        )
-
-    store.record_clip_view(clip_id, principal.id, principal.display_name)
-    return Response(content=clip["bytes"], media_type=clip["mime"])
 
 
 @app.get("/api/coach/ball")

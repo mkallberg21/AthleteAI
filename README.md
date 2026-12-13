@@ -14,10 +14,8 @@ the browser on the athlete's device** — the video never leaves the phone. Only
 derived counts (reps, which hand, timing, confidence) are uploaded, scored into
 XP, and rolled up for coaches and leaderboards.
 
-There is exactly one exception, and it is opt-in twice over: an athlete can send
-**one clip they choose** to their coach, and only where a guardian has turned
-that on. Off by default, deleted on withdrawal, gone after 30 days. See
-**Coach video** below.
+There are no exceptions: an athlete cannot send video to a coach, a parent or
+anyone else. See **No video from a player** below.
 
 **Sixteen sports.** A program picks its sport at signup and the app fits itself
 around it: Lacrosse, Basketball, Soccer, Volleyball, Baseball, Softball, Cheer,
@@ -1027,79 +1025,25 @@ write path into the message stream from an athlete or a guardian, and a test
 walks the OpenAPI schema asserting no such route exists. Nothing to moderate,
 because there is nothing to send.
 
-## Coach video: the one exception, and what it costs
+## No video from a player
 
-Everywhere else in this product, video never leaves the phone. This is the
-exception, and it is worth being blunt about the trade rather than burying it.
+An athlete's video never leaves the phone, and there is no exception. No route
+accepts it, no table stores it, and no screen offers to send it. A coach sees
+numbers.
 
-An athlete can send **one clip they choose** to their coaching staff, and only
-when a guardian has turned on the `coach_video` consent — which is **off unless
-a parent turns it on**. There is no path that uploads a recording because a
-session happened, and a test asserts a completed session leaves nothing behind.
+There used to be one exception: a player could send a coach one chosen clip
+where a parent had turned that on. It was taken out. The routes, the permission,
+the screens and the `shared_clips` table are gone (`migrate()` drops the table),
+and `tests/test_no_player_video.py` holds the line: a new route, column or
+button that would carry a player's video fails it.
 
-| | |
-|---|---|
-| Consent | Off by default, guardian-granted, revocable |
-| Selection | One clip, chosen by the athlete, never automatic |
-| Retention | 30 days, purged by the notifications cron |
-| Revocation | **Deletes the clips**, in the same transaction as the decision |
-| Audit | Every view logged, visible to the athlete and their parent |
-| Scope | Staff in that athlete's own program only |
+What is still video in the product, and is not a player's:
 
-Withdrawing permission deletes the video rather than hiding it. Anything less
-makes the consent a preference rather than a permission: a parent who turns it
-off has to be able to believe the clips are gone. Consent is also re-checked
-when a clip is played, so a permission withdrawn this morning cannot serve last
-night's clip this afternoon.
-
-On the athlete's screen the send button is **absent** rather than
-present-and-failing when permission is off, because a child tapping something
-that tells them their parent said no is a conversation the app should not start.
-
-**This changed the product's headline claim, and four separate structural tests
-caught it** — which is what they were for. The database now has its first
-athlete-facing binary column, named explicitly in the allowlist rather than
-pattern-matched away. One of those tests also exposed a loophole it could not
-have caught before: a 20MB string field named `data` sailed through every
-name-based check, so oversized request fields now have to be named with a
-reason, and that immediately turned up the roster CSV as well.
-
-### What a parent sees of the clips
-
-A parent could already turn video sharing on and off and had **no way to see
-what it produced** — which made the consent a switch in the dark. The point of
-asking someone to allow something is that they can then look at what they
-allowed.
-
-The parent portal now shows every clip their athlete sent, with the note the
-athlete attached, who has watched it, and the date it deletes itself. Any of
-them can be taken back on the spot. A parent can watch too, and **that view is
-logged and shown to the athlete** like any other — a teenager who can see that a
-coach watched should be able to see that a parent did. The audit trail is for
-them, not only about them.
-
-With sharing switched off the panel says so plainly rather than looking broken,
-and with it on but nothing sent it says that instead — because "nothing here"
-should never be ambiguous about whether the feature is off or simply unused.
-
-### In a family, the parent is the coach
-
-Which changes the wording, not the gates. The consent reads *"Let clips your
-athlete sends reach your dashboard"* rather than *"Let a coach watch"* — in a
-household the person granting the permission and the person who would watch are
-the same, and a consent screen describing somebody else's situation is not
-informed consent. The coach-side card is reworded the same way, since a family
-parent is reading it about themselves.
-
-Everything else holds exactly as it does for a club, deliberately:
-
-- **The child still chooses each clip.** Being their parent does not remove
-  their say in it, and there is a test asserting a completed session still
-  uploads nothing.
-- **The consent is still a real decision**, because the clip still leaves the
-  phone and lands in a database — with the backup and breach exposure that
-  implies, parent-owned or not.
-- **Withdrawal still deletes**, and every view is still logged.
+- **Film study.** A coach adds a link (YouTube, Instagram, Facebook) or uploads
+  their own film for a team. It plays in that company's own player, or from the
+  coach's file.
+- **Self-review.** A player can watch their own session back on the phone that
+  recorded it, and save it to that phone. It is never sent anywhere.
 
 ## What a parent sees
 
@@ -2845,7 +2789,7 @@ prints it; and tests assert both that the README matches the code and that the
 tool is not over-counting itself.
 
 ```
-SQL lives in 64 modules across 967 call sites.
+SQL lives in 64 modules across 957 call sites.
 store.py holds 28% of them.
 
 1382 occurrences are mechanical (search-and-replace with tests behind it).
@@ -2961,7 +2905,7 @@ consumes a feature**, never by how valuable it is.
 | Consent, export, erasure, guardian alert copies | Rights, not features |
 
 What a parent buys is the parent product: the monthly report, history beyond
-30 days, peer context, film study, coach video review, and other-sport
+30 days, peer context, film study, and other-sport
 tracking.
 
 ### Hardship, and who is allowed to know
@@ -4333,13 +4277,8 @@ the main compliance gap between this and a shippable product.
 Stated plainly, because these are the things that decide whether this survives
 contact with a real driveway:
 
-1. **Coach video is a real hole in the on-device promise, by request.** The
-   default is off and every gate above is enforced, but a program that turns
-   it on is storing children's video in a database — with the retention,
-   backup and breach exposure that implies. The clips live as BLOBs in SQLite
-   with no encryption at rest beyond whatever the host provides. A program
-   with meaningful obligations here should keep the consent off, or host
-   somewhere that encrypts the volume.
+1. *(Closed.)* Players could once send a coach a clip, which stored children's
+   video in the database. That feature is removed and nothing of the kind is stored.
 2. **Recognition can be gamed by a determined athlete.** Streaks count days
    with a counted session, and the integrity layer decides what counts — so
    the same weaknesses it has, this inherits. A kid who can fool the rep

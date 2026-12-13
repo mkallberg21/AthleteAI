@@ -86,4 +86,4 @@ def test_the_policy_page_states_the_windows_the_code_enforces():
     from offdays.config import CONFIG
     html = (ROOT / "offdays" / "web" / "static" / "privacy.html").read_text(encoding="utf-8")
     assert f"pruned after {CONFIG.rep_event_retention_days} days" in html
-    assert f"deleted after {Store.CLIP_RETENTION_DAYS} days" in html
+    assert "Shared clips" not in html, "no video from a player is kept, so there is no window to state"

@@ -841,12 +841,6 @@
     </details>
   </div>
 
-  <div class="card card--wide hidden" id="shared-clips-card">
-    <h2>Clips sent to you</h2>
-    <p class="small muted" id="shared-clips-note"></p>
-    <div id="shared-clips"></div>
-  </div>
-
   <div class="card hidden" id="ball-card">
     <h2>Skill work</h2>
     <p class="small muted">
@@ -2209,12 +2203,6 @@ async function loadAll() {
   await loadRecognition();
   await loadFamilyBoard();
   try {
-    renderSharedClips(
-      await api(`/api/coach/clips-shared${teamId ? `?team_id=${teamId}` : ''}`),
-      !$('family-card').classList.contains('hidden'),
-    );
-  } catch { /* none shared */ }
-  try {
     renderBallDrills(await api(`/api/coach/ball${teamId ? `?team_id=${teamId}` : ''}`));
   } catch { /* no skill work logged yet */ }
   try {
@@ -3317,38 +3305,6 @@ async function loadRecognitionSent() {
       : '<p class="small muted">Nothing sent yet. These go out on their own '
         + 'when an athlete hits a milestone.</p>';
   } catch (e) { target.textContent = e.message; }
-}
-
-function renderSharedClips(data, isFamily) {
-  const clips = data.clips || [];
-  $('shared-clips-card').classList.toggle('hidden', clips.length === 0);
-
-  // A family parent is reading this about themselves, so it should not
-  // describe a coach at a club they do not have.
-  $('shared-clips-note').textContent = isFamily
-    ? 'Sent by your athlete, one at a time, because they chose to. They expire '
-      + 'after 30 days, you can delete one at any moment from their permissions '
-      + 'screen, and they can see each time you open one.'
-    : 'Sent by an athlete, one at a time, and only where a parent has turned on '
-      + 'coach video. They expire after 30 days, a parent can withdraw them at '
-      + 'any moment, and every time you open one the athlete and their parent '
-      + 'can see that you did.';
-  $('shared-clips').innerHTML = clips.map((c) => `
-    <div class="shared-clip">
-      <div class="budget-head">
-        <b>${esc(c.display_name)}</b>
-        <span class="small muted">${esc(c.shared_at.slice(0, 10))}</span>
-      </div>
-      ${c.note ? `<p class="small">${esc(c.note)}</p>` : ''}
-      <video controls playsinline preload="none"
-             src="/api/coach/clips-shared/${c.id}/video"></video>
-      <p class="small muted">
-        ${c.views.length
-          ? `Watched ${c.views.length} time${c.views.length === 1 ? '' : 's'}.`
-          : 'Not watched yet.'}
-        Expires ${esc(c.expires_at.slice(0, 10))}.
-      </p>
-    </div>`).join('');
 }
 
 function renderBallDrills(data) {
@@ -6964,7 +6920,7 @@ async function initTeamDrills() {
     'home-card': 'home',
     'practice-card': 'today', 'needs-card': 'today', 'attention-card': 'today',
     'review-card': 'today', 'load-card': 'today', 'wellness-card': 'today',
-    'shared-clips-card': 'today', 'blockers-card': 'today', 'setup-card': 'today',
+    'blockers-card': 'today', 'setup-card': 'today',
     'scope-card': 'today', 'budget-card': 'today',
     'mailhold-card': 'families', 'families-card': 'families', 'parents-card': 'families',
     'slips-card': 'families', 'add-player-card': 'families', 'import-card': 'families',

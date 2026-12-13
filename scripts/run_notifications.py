@@ -99,12 +99,6 @@ def main() -> int:
     if pruned:
         print(f"pruned {pruned} per-rep timings past the retention window")
 
-    # A child's video is kept for as long as it is useful for feedback and not
-    # a day longer.
-    clips = notify.purge_expired_clips(conn)
-    if clips:
-        print(f"deleted {clips} shared clips past their expiry")
-
     # The weekly report goes out on Monday morning by the program's clock, and on a later day of the week if
     # Monday's run did not happen (notify.coach_digests_due). One scheduled job to configure, and deduped by week
     # so running it twice is harmless.

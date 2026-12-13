@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 51
+SCHEMA_VERSION = 52
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -417,39 +417,8 @@ CREATE TABLE IF NOT EXISTS video_suggestion_decisions (
 
 -- A coach's own words for a milestone. Absent means the shipped default is
 -- used, so a program that never opens this screen still sends something.
--- A clip an athlete chose to send their coach for feedback.
---
--- This is the one place in the product where video leaves a phone, and it only
--- does so when a guardian has turned on the `coach_video` consent AND the
--- athlete has picked one specific clip. Nothing here is automatic: there is no
--- path that uploads a recording because a session happened.
---
--- Stored with an expiry, purged by the same cron that sends notifications, and
--- deleted outright the moment consent is withdrawn.
-CREATE TABLE IF NOT EXISTS shared_clips (
-    id          INTEGER PRIMARY KEY,
-    athlete_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    session_id  INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
-    drill_key   TEXT NOT NULL DEFAULT '',
-    mime        TEXT NOT NULL DEFAULT 'video/webm',
-    bytes       BLOB NOT NULL,
-    size_bytes  INTEGER NOT NULL,
-    note        TEXT NOT NULL DEFAULT '',
-    shared_at   TEXT NOT NULL,
-    expires_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_shared_clips_athlete ON shared_clips(athlete_id);
-
--- Who watched a shared clip and when. A child's video being viewed is exactly
--- the kind of thing a parent may want to ask about later.
-CREATE TABLE IF NOT EXISTS shared_clip_views (
-    id         INTEGER PRIMARY KEY,
-    clip_id    INTEGER NOT NULL REFERENCES shared_clips(id) ON DELETE CASCADE,
-    viewer_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    viewer_name TEXT NOT NULL DEFAULT '',
-    viewed_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_shared_clip_views ON shared_clip_views(clip_id);
+-- No video from a player is stored anywhere. There was once a table of clips a player chose to send a coach
+-- (`shared_clips`); the feature was taken out and migrate() drops the table.
 
 -- A team wired up to wherever its roster actually lives.
 --
@@ -1818,6 +1787,9 @@ def migrate(conn: sqlite3.Connection) -> int:
     ).fetchone()
     _widen_user_roles(conn)
     _add_missing_columns(conn)
+    # A player's video is not accepted or kept: the clip-sending feature is gone, and so is anything it stored.
+    conn.execute("DROP TABLE IF EXISTS shared_clip_views")
+    conn.execute("DROP TABLE IF EXISTS shared_clips")
     # One copy of a session per linked program. After the column exists (see ADDED_COLUMNS).
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_mirror ON sessions(athlete_id, mirrored_from) "
                  "WHERE mirrored_from IS NOT NULL")

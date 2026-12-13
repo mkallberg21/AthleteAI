@@ -136,6 +136,13 @@ def bearer(person):
     return {"Authorization": f"Bearer {person['token']}"}
 
 
+def dashboard_at(monkeypatch, when):
+    """The dashboard as it reads at `when`. Without this it reads at the real time, and the games in these tests
+    have a date: once that date passes, a game that has been played is rightly no longer shown as coming up."""
+    real = GW.view
+    monkeypatch.setattr(GW, "view", lambda conn, org_id, team_ids, now=None: real(conn, org_id, team_ids, when))
+
+
 def turn_on(w, value="m", team=None, who="director"):
     return w["client"].put("/api/coach/game-watch", headers=bearer(w[who]),
                            json={"team_id": w[team] if team else None, "value": value})
@@ -294,9 +301,10 @@ class TestTheDirectorsHearFirst:
         assert 'href="https://app.0ffdays.com/app/coach.html#game-watch-card"' in sent[0]["html_body"]
         assert "tommy@example.com" not in [m["to_email"] for m in sent]
 
-    def test_skipping_it_means_that_team_hears_nothing(self, w):
+    def test_skipping_it_means_that_team_hears_nothing(self, w, monkeypatch):
         turn_on(w)
         run(w, SUNDAY_NOON)
+        dashboard_at(monkeypatch, SUNDAY_NOON)
         seen = w["client"].get("/api/coach/game-watch", headers=bearer(w["director"])).json()
         red = next(t for t in seen["teams"] if t["team"] == "2031 Red")
         assert red["status"] == "waiting" and red["pick"]["title"] == "Game of the week: Canada at United States"
@@ -386,12 +394,13 @@ class TestSending:
 
 
 class TestAFailureMeansNoMessage:
-    def test_a_postponed_game_is_not_sent(self, w):
+    def test_a_postponed_game_is_not_sent(self, w, monkeypatch):
         turn_on(w)
         run(w, SUNDAY_NOON)
         w["feed"].days.clear()
         w["feed"].add("pll", game(1, "Canada", "United States", USA_CANADA, ["ESPN2"], status="STATUS_POSTPONED", abroad=True))
         assert run(w, MONDAY_3PM)["players"] == 0 and notes(w, "Ryder Cole") == []
+        dashboard_at(monkeypatch, MONDAY_3PM)
         seen = w["client"].get("/api/coach/game-watch", headers=bearer(w["director"])).json()
         assert seen["teams"][0]["status"] == "off"
 

@@ -63,7 +63,7 @@ Every "Yes" below is: **linked to the user: yes; used for: App Functionality onl
 | Sensitive Info | No | |
 | Contacts | No | |
 | User Content: Emails or Text Messages | No | The app does not read the phone's messages |
-| User Content: Photos or Videos | Yes | Only a clip an athlete chooses to send a coach, when a parent has allowed it; and film a coach uploads |
+| User Content: Photos or Videos | Yes | Only film a coach chooses to upload for a team. An athlete's video is never collected |
 | User Content: Audio Data | No | Sound is analysed on the phone and never sent |
 | User Content: Gameplay Content | No | |
 | User Content: Customer Support | No | |
@@ -105,7 +105,7 @@ Gaps in the privacy page found while drafting this, to fix in the same legal pas
 
 | Question area | Answer | Why |
 |---|---|---|
-| Parental controls | Yes | A parent decides whether the child may train and whether a clip may be sent |
+| Parental controls | Yes | A parent decides whether the child may train, and can download or delete the child's data |
 | Age assurance | No (judgment call) | Birth year comes from the roster or the parent and is used for training amounts and to hide Instagram and Facebook clips from under-13s. Nobody's age is checked |
 | Unrestricted web access | No | Only `app.0ffdays.com` loads in the app |
 | User-generated content | No | Nothing a user makes is distributed broadly. A coach's film goes to that coach's program only |
