@@ -506,6 +506,18 @@
     </div>
   </div>
 
+  <div class="card card--wide hidden" id="team-board-card">
+    <h2>Team leaderboard</h2>
+    <p class="small muted" style="margin:6px 0 10px">
+      Choose which teams' players see a leaderboard of their own teammates. It ranks XP earned this week, from
+      Monday, and lists only players who trained; anyone with nothing yet this week is left off. Players see their
+      own team only, never another team. A player shows by full name only where a parent agreed to it; otherwise
+      by initial and jersey number. You can also let a team's parents see it. Off for every team until you turn it on.
+    </p>
+    <div id="tb-teams"></div>
+    <div id="tb-status" class="small" role="status" style="margin-top:8px"></div>
+  </div>
+
   <div class="card card--wide hidden" id="access-card">
     <h2>Who has opened player records</h2>
     <p class="small muted">Every time a coach, a director or a 0FFDAYS admin opens one player's record, it is
@@ -1632,8 +1644,39 @@ async function loadAccessLog(isDirector) {
     : '<p class="muted">Nobody has opened a player\u2019s record since this started being kept.</p>';
 }
 
+async function loadTeamBoards(isDirector) {
+  $('team-board-card').classList.toggle('hidden', !isDirector);
+  if (!isDirector) return;
+  try { renderTeamBoards(await api('/api/coach/team-boards')); } catch (e) { $('tb-status').textContent = e.message; }
+}
+function renderTeamBoards(data) {
+  const teams = data.teams || [];
+  $('tb-teams').innerHTML = teams.length ? teams.map((t) => `
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--border)">
+      <b>${esc(t.team)}</b>
+      <span style="display:flex;gap:16px;flex-wrap:wrap">
+        <label class="terms-check" style="margin:0"><input type="checkbox" data-tb-players="${t.team_id}" ${t.players ? 'checked' : ''}> Players see it</label>
+        <label class="terms-check" style="margin:0"><input type="checkbox" data-tb-parents="${t.team_id}" ${t.parents ? 'checked' : ''} ${t.players ? '' : 'disabled'}> Parents see it too</label>
+      </span>
+    </div>`).join('') : '<p class="small muted">No teams yet.</p>';
+}
+$('tb-teams').addEventListener('change', async (e) => {
+  const box = e.target;
+  const id = Number(box.dataset.tbPlayers || box.dataset.tbParents);
+  if (!id) return;
+  const players = document.querySelector(`[data-tb-players="${id}"]`).checked;
+  const parents = players && document.querySelector(`[data-tb-parents="${id}"]`).checked;
+  box.disabled = true;
+  try {
+    renderTeamBoards(await api(`/api/coach/team-boards/${id}`, { method: 'PUT', body: { players, parents } }));
+    $('tb-status').textContent = players
+      ? `Saved. On for players${parents ? ' and parents' : ''}.` : 'Saved. Off for that team.';
+  } catch (err) { $('tb-status').textContent = err.message; await loadTeamBoards(true); }
+});
+
 async function loadAdmins(isDirector) {
   loadAccessLog(isDirector);
+  loadTeamBoards(isDirector);
   $('admins-card').classList.toggle('hidden', !isDirector);
   if (!isDirector) return;
   let d;
@@ -6928,7 +6971,7 @@ async function initTeamDrills() {
     'teams-home': 'teams', 'team-detail-card': 'teams',
     'roster-card': 'today', 'team-drills-card': 'today', 'goals-card': 'today', 'film-card': 'today', 'shelf-card': 'today',
     'suggest-card': 'today',
-    'teams-card': 'settings', 'staff-card': 'settings', 'admins-card': 'settings', 'access-card': 'settings', 'iq-card': 'settings', 'ball-card': 'settings',
+    'teams-card': 'settings', 'staff-card': 'settings', 'admins-card': 'settings', 'access-card': 'settings', 'team-board-card': 'settings', 'iq-card': 'settings', 'ball-card': 'settings',
     'evaluation-card': 'settings', 'bulk-teams-card': 'settings', 'bulk-coaches-card': 'settings',
     'contact-card': 'settings', 'password-card': 'settings', 'badge-card': 'settings', 'season-card': 'settings',
     'billing-card': 'settings', 'specialisation-card': 'settings', 'recognition-card': 'settings',

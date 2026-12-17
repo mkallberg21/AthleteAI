@@ -346,6 +346,8 @@ function renderAthlete(a) {
       <div class="msg-list">Loading&hellip;</div>
     </details>
 
+    <div class="hidden" data-board="${a.athlete_id}" style="margin-top:18px"></div>
+
     <details style="margin-top:10px" data-drills="${a.athlete_id}">
       <summary class="small muted" style="cursor:pointer">
         Everything they have trained
@@ -725,8 +727,28 @@ function wireDetails() {
   });
 }
 
+// The team leaderboard, only where the director let parents see it. Absent otherwise.
+function loadBoards() {
+  document.querySelectorAll('[data-board]').forEach(async (box) => {
+    let boards = [];
+    try { boards = (await api(`/api/parent/athletes/${box.dataset.board}/team-board`)).boards || []; } catch { return; }
+    if (!boards.length) return;
+    box.innerHTML = boards.map((b) => `
+      <h3 style="margin:0 0 2px;font-size:.95rem">Team leaderboard: ${esc(b.team)}</h3>
+      <p class="small muted" style="margin:0 0 4px">XP this week, from Monday. Only players who trained are listed.</p>
+      ${b.rows.length ? b.rows.map((r) => `
+        <div class="rank-row"${r.you ? ' style="color:var(--accent)"' : ''}>
+          <span class="rank-n">${r.rank}</span>
+          <span class="rank-who"><b>${esc(r.name)}</b></span>
+          <span class="rank-xp">${r.xp.toLocaleString()} XP</span>
+        </div>`).join('') : '<p class="small muted">Nobody has trained yet this week.</p>'}`).join('');
+    box.classList.remove('hidden');
+  });
+}
+
 function wire() {
   wireDetails();
+  loadBoards();
   document.querySelectorAll('[data-consent]').forEach((box) => {
     box.addEventListener('change', async () => {
       box.disabled = true;

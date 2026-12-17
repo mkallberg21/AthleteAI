@@ -365,7 +365,8 @@ def build(shots: pathlib.Path, webp: dict[str, str] | None) -> str:
       <div class="rule"></div>
       <h2>What a parent is shown, and what they are not.</h2>
       <p>Participation and wellbeing. No footage, and no ranking of their child
-      against other people's children. Consent is a switch a guardian holds,
+      against other people's children unless the director turns on their
+      team's leaderboard for parents. Consent is a switch a guardian holds,
       it is off until they turn it on, and an athlete whose guardian has not
       consented appears on the leaderboard without their name.</p>
       <figure class="tall">

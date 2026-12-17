@@ -248,6 +248,12 @@
       <div id="streak-warn" class="banner warn hidden" style="position:static;margin-top:12px"></div>
     </div>
 
+    <div class="card hidden" id="team-board-card">
+      <h2>Team leaderboard</h2>
+      <p class="small muted" style="margin:4px 0 6px">XP this week, from Monday. Only teammates who trained are listed.</p>
+      <div id="team-board"></div>
+    </div>
+
     <div class="card" id="badges-card">
       <h2>Badges <span class="small muted" id="badge-count"></span></h2>
       <div class="badge-grid" id="badge-grid"></div>
@@ -617,7 +623,23 @@ const BADGE_ICONS = {
 // "Off-hand". The numbers underneath are the same two either way.
 let SIDE = { noun: 'hand', label: 'Off-hand', weaker: 'weaker hand', both: 'Both Hands' };
 
+// The team leaderboard, only where the director turned it on for one of this player's teams.
+async function loadTeamBoard() {
+  let boards = [];
+  try { boards = (await api('/api/team-board')).boards || []; } catch { boards = []; }
+  $('team-board-card').classList.toggle('hidden', boards.length === 0);
+  $('team-board').innerHTML = boards.map((b) => `
+    ${boards.length > 1 ? `<h3 style="margin:12px 0 2px;font-size:.95rem">${esc(b.team)}</h3>` : ''}
+    ${b.rows.length ? b.rows.map((r) => `
+      <div class="rank-row"${r.you ? ' style="color:var(--accent)"' : ''}>
+        <span class="rank-n">${r.rank}</span>
+        <span class="rank-who"><b>${r.you ? 'You' : esc(r.name)}</b></span>
+        <span class="rank-xp">${r.xp.toLocaleString()} XP</span>
+      </div>`).join('') : '<p class="small muted">Nobody has trained yet this week. Be the first.</p>'}`).join('');
+}
+
 async function loadHome(prefetched) {
+  loadTeamBoard();
   profile = prefetched || await api('/api/me');
   awStartIfNew(profile).catch(() => {});
   if (profile.side) SIDE = profile.side;

@@ -48,6 +48,7 @@ from . import second_step
 from . import access_log
 from . import beat_last
 from . import game_watch
+from . import team_board
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -466,13 +467,13 @@ def _athlete(principal: Principal = Depends(_principal)) -> Principal:
 
 
 def _competitor(principal: Principal = Depends(_principal)) -> Principal:
-    """Who may see any ranking of athletes: coaches and directors, and nobody else.
+    """Who may see these rankings: coaches and directors, and nobody else.
 
     A ranked list of other people's children is the mechanism behind the worst
-    behaviour in youth sports. It used to be open to the athletes themselves,
-    and to a parent for their own child's age group; both are closed now. An
-    athlete earns badges and watches their own numbers move; a parent sees
-    their own child. Staff run the program and see everyone, by name.
+    behaviour in youth sports. The program, team, age-group and sport boards
+    here are staff only. The one ranking a player or parent can see is a team's
+    own XP board, and only where the director turned it on for that team
+    (offdays/team_board.py, /api/team-board).
     """
     if not principal.is_staff:
         raise HTTPException(
@@ -2912,6 +2913,44 @@ def get_leaderboard(
         full_names=full,
     )
     return {"board": board, "window": window, "team_id": team_id, "rows": rows}
+
+
+class TeamBoardSetting(BaseModel):
+    players: bool
+    parents: bool = False
+
+
+@app.get("/api/coach/team-boards")
+def get_team_boards(principal: Principal = Depends(_staff), store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Which teams' players, and parents, see their team's leaderboard. Director only."""
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can choose who sees a team leaderboard")
+    return {"teams": team_board.settings(store.conn, principal.org_id)}
+
+
+@app.put("/api/coach/team-boards/{team_id}")
+def put_team_board(team_id: int, body: TeamBoardSetting, principal: Principal = Depends(_staff),
+                   store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Turn a team's leaderboard on or off for its players, and for their parents. Director only."""
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can choose who sees a team leaderboard")
+    if not team_board.set_team(store.conn, principal.org_id, team_id, body.players, body.parents):
+        raise HTTPException(status_code=404, detail="no team with that id in this program")
+    return {"teams": team_board.settings(store.conn, principal.org_id)}
+
+
+@app.get("/api/team-board")
+def my_team_board(principal: Principal = Depends(_athlete), store: Store = Depends(get_store)) -> dict[str, Any]:
+    """This player's team leaderboards: their own teams the director turned it on for. Empty when none."""
+    return {"boards": team_board.for_player(store.conn, principal.id)}
+
+
+@app.get("/api/parent/athletes/{athlete_id}/team-board")
+def parent_team_board(athlete_id: int, principal: Principal = Depends(_principal),
+                      store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Their child's team leaderboards, only where the director let parents see it. Empty when none."""
+    guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
+    return {"boards": team_board.for_parent(store.conn, athlete_id)}
 
 
 @app.get("/api/sessions/{session_id}/quality")

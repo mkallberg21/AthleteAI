@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 52
+SCHEMA_VERSION = 53
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -140,6 +140,10 @@ CREATE TABLE IF NOT EXISTS teams (
     goal_reward     TEXT NOT NULL DEFAULT '',
     -- Game of the week for this team: '' follows the program, 'off', 'm' or 'w' is the team's own choice.
     game_watch      TEXT NOT NULL DEFAULT '',
+    -- Team leaderboard (offdays/team_board.py): the director lets this team's players, and separately their
+    -- parents, see XP rankings among teammates. Both off by default.
+    board_players   INTEGER NOT NULL DEFAULT 0,
+    board_parents   INTEGER NOT NULL DEFAULT 0,
     -- Athletes self-serve onboarding with this code; no email needed, which
     -- matters when the athletes are 12 and do not have school email.
     join_code   TEXT NOT NULL UNIQUE,
@@ -1577,6 +1581,8 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("daily_shots", "INTEGER NOT NULL DEFAULT 0"),
         ("goal_reward", "TEXT NOT NULL DEFAULT ''"),
         ("game_watch", "TEXT NOT NULL DEFAULT ''"),
+        ("board_players", "INTEGER NOT NULL DEFAULT 0"),
+        ("board_parents", "INTEGER NOT NULL DEFAULT 0"),
     ],
     "team_goals": [
         ("auto", "INTEGER NOT NULL DEFAULT 0"),
