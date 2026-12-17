@@ -125,6 +125,20 @@ class TestWhatAPlayerSees:
         assert "Athlete C." in names and "Cy Chen" not in names, "the others show by initial and jersey"
         assert "Ben Brooks" in names, "a player's own row carries their own name"
 
+    def test_no_birth_year_on_file_is_treated_as_a_child(self, p):
+        """Rosters usually arrive without birth years. Unknown must not mean "adult" on a board children read."""
+        p["store"].conn.execute("UPDATE users SET birth_year = NULL WHERE role = 'athlete'")
+        p["store"].conn.commit()
+        turn(p, "red", True)
+        names = {r["name"] for r in boards(p, "di")[0]["rows"]}
+        assert names == {"Ana Alvarez", "B. (#12)", "Athlete C."}, names
+
+    def test_a_player_known_to_be_an_adult_shows_by_name(self, p):
+        p["store"].conn.execute("UPDATE users SET birth_year = 1995 WHERE id = ?", (p["kids"]["Cy Chen"]["id"],))
+        p["store"].conn.commit()
+        turn(p, "red", True)
+        assert "Cy Chen" in {r["name"] for r in boards(p, "di")[0]["rows"]}
+
     def test_only_their_own_team(self, p):
         turn(p, "red", True)
         assert boards(p, "flo") == [], "Blue is off, so a Blue player sees nothing"

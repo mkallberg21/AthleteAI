@@ -7,8 +7,9 @@ Rankings were staff only. The owner opened them up one team at a time, under the
   no other club. A player on two teams with it on sees two boards.
 * **XP this week**, from Monday by the program's clock. Typed-in work earns no XP, so it is not on the board.
 * **Only players who trained.** A player with no XP this week is left off, not shown at the bottom with a 0.
-* **Names follow the parent's choice.** A minor whose parent has not agreed to their full name on team leaderboards
-  shows as an initial and jersey number, the same rule every non-staff view uses (`leaderboard._display_name`).
+* **Names follow the parent's choice.** A player whose parent has not agreed to their full name on team leaderboards
+  shows as an initial and jersey number, unless their birth year shows they are an adult. A player with no birth
+  year on file is treated as a child. The player, and their own parent, see the player's own row by name.
 * **Parents see it only if the director says so**, per team, and only for a team their own child is on.
 """
 from __future__ import annotations
@@ -16,6 +17,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from . import clock
+from .config import CONFIG
 from .leaderboard import leaderboard
 
 #: Big enough for any real team; the board is the whole team that trained, never a top few.
@@ -43,17 +46,39 @@ def set_team(conn: sqlite3.Connection, org_id: int, team_id: int, players: bool,
     return True
 
 
+def _name_for_teammates(member: sqlite3.Row | None, fallback: str) -> str:
+    """Full name only where a parent agreed, or the player is known to be an adult. Otherwise initial and jersey.
+
+    Stricter than the staff-era rule in leaderboard._display_name, which shows a full name when no birth year is on
+    file. Most rosters arrive without birth years, so on a board children read, unknown is treated as a child.
+    """
+    if member is None:
+        return fallback
+    name = member["display_name"]
+    if member["guardian_consent_at"]:
+        return name
+    if member["birth_year"] is not None and clock.today().year - int(member["birth_year"]) > CONFIG.minor_age_ceiling:
+        return name
+    initial = name.strip()[:1].upper() or "?"
+    return f"{initial}. (#{member['jersey']})" if member["jersey"] else f"Athlete {initial}."
+
+
 def board(conn: sqlite3.Connection, org_id: int, team_id: int, you: int) -> list[dict[str, Any]]:
     """One team's board, as a player or parent reads it. `you` is the player it is shown for."""
-    rows = leaderboard(conn, org_id, board="xp", window="week", team_id=team_id, limit=_MAX_ROWS, full_names=False)
-    own = conn.execute("SELECT display_name FROM users WHERE id = ?", (you,)).fetchone()
+    rows = leaderboard(conn, org_id, board="xp", window="week", team_id=team_id, limit=_MAX_ROWS, full_names=True)
+    members = {int(m["id"]): m for m in conn.execute(
+        "SELECT u.id, u.display_name, u.birth_year, u.guardian_consent_at, tm.jersey FROM team_members tm "
+        "JOIN users u ON u.id = tm.user_id WHERE tm.team_id = ?", (team_id,)).fetchall()}
     out = []
     for r in rows:
         if int(r["value"]) <= 0:
             continue                                              # left off, not shown with a 0
-        mine = int(r["athlete_id"]) == int(you)
+        aid = int(r["athlete_id"])
+        mine = aid == int(you)
         # The player, or their own parent, sees the player's own name; the masking is for everybody else's children.
-        name = own["display_name"] if mine and own is not None else r["display_name"]
+        member = members.get(aid)
+        name = (member["display_name"] if member is not None else r["display_name"]) if mine \
+            else _name_for_teammates(member, "Athlete")
         out.append({"rank": r["rank"], "name": name, "xp": int(r["value"]), "you": mine})
     return out
 
