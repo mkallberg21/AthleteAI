@@ -26,6 +26,7 @@ from offdays import game_watch
 from offdays import second_step
 from offdays import health as health_module
 from offdays.db import connect
+from offdays import store as store_module
 from offdays.store import Store
 
 
@@ -49,6 +50,10 @@ def _isolated_api_store(tmp_path):
     # Signing in with a password is one step in every test but the tests of the second step.
     previous_second = second_step.ENABLED
     second_step.ENABLED = False
+    # Most fixtures import a roster on a program with no season dates. The rule that a roster waits for the dates
+    # is switched on by its own tests (tests/test_season_first.py).
+    previous_season = store_module.REQUIRE_SEASON_FOR_ROSTER
+    store_module.REQUIRE_SEASON_FOR_ROSTER = False
     try:
         yield
     finally:
@@ -56,6 +61,7 @@ def _isolated_api_store(tmp_path):
         app_push.LIVE = previous_push
         game_watch.LIVE = previous_watch
         second_step.ENABLED = previous_second
+        store_module.REQUIRE_SEASON_FOR_ROSTER = previous_season
         health_module._probe_conn, health_module._db_ok = previous_probe
         current = api_module._store
         api_module._store = previous

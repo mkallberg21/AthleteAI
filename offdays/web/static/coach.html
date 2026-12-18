@@ -1258,6 +1258,10 @@
 
   <div class="card card--wide" id="add-player-card">
     <h2>Add a player</h2>
+    <div class="hidden" data-season-first style="margin:8px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:rgba(255,92,92,.08)">
+      <b>Set the season dates first.</b> <span data-season-why></span>
+      <button type="button" class="tiny" data-go-season style="margin-left:6px">Set the dates</button>
+    </div>
     <p class="small muted">
       A kid moves to town, or a parent forgot to send the form: add one
       player any time. Their parent gets the same invite as everyone else,
@@ -1279,6 +1283,10 @@
 
   <div class="card card--wide" id="import-card">
     <h2>Import a roster</h2>
+    <div class="hidden" data-season-first style="margin:8px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:rgba(255,92,92,.08)">
+      <b>Set the season dates first.</b> <span data-season-why></span>
+      <button type="button" class="tiny" data-go-season style="margin-left:6px">Set the dates</button>
+    </div>
     <p class="small muted">
       Pull the roster straight from the program your club uses, add a
       file, or type it in. Either way you see a preview before anything is saved. Files
@@ -3000,12 +3008,29 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
   if (b && b.dataset.tab === 'home') homeLoad();
 });
 
+// No roster goes in before the season's dates are set (the server refuses it too). Say so on every card that adds
+// players, before anyone picks a file, and point the director at the Season card; a coach cannot set the dates.
+function seasonFirst(isSet) {
+  document.querySelectorAll('[data-season-first]').forEach((box) => {
+    box.classList.toggle('hidden', !!isSet);
+    box.querySelector('[data-season-why]').textContent = IS_DIRECTOR
+      ? 'The program is billed per player per day between the start and the end, so no roster goes in until both are set.'
+      : 'Your director sets them on the Season card. No roster goes in until both are set.';
+    box.querySelector('[data-go-season]').classList.toggle('hidden', !IS_DIRECTOR);
+  });
+}
+document.querySelectorAll('[data-go-season]').forEach((b) => b.addEventListener('click', () => {
+  homeGo('settings', 'season-card');
+  setTimeout(() => $('season-starts').focus(), 500);
+}));
+
 // A red star on every card that still needs the director or coach to choose
 // something. Read from the same sources the walkthrough uses, so the two agree.
 async function markTodo() {
   let st;
   try { st = await wizardStatus(); } catch { return; }
   const need = [];
+  seasonFirst(st.season);
   if (!st.contact) need.push('contact-card');
   if (IS_DIRECTOR) {
     if (!st.season) need.push('season-card');

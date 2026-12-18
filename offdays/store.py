@@ -175,6 +175,15 @@ _COVERAGE_NOTE = (
 
 
 
+#: No roster goes into a program until the director has chosen the season's start and end. The program is billed
+#: per rostered athlete per day between them, so a roster with no season is players the program cannot be billed for,
+#: and a season set later would silently decide what they cost. The tests switch this off in conftest (most fixtures
+#: import a roster on a program with no dates); tests/test_season_first.py switches it back on.
+REQUIRE_SEASON_FOR_ROSTER = True
+SEASON_FIRST = ("Set the season's start and end dates first (Settings, Season). The program is billed per player "
+                "per day between them, so no roster goes in until both are set.")
+
+
 class StoreError(Exception):
     """A request that is well-formed but not permissible."""
 
@@ -2853,6 +2862,11 @@ class Store:
             self._record_sync(team_id, provider, result)
             return result.to_dict()
 
+        if not dry_run and self.season_missing(org_id):
+            # The scheduled sync must not fail the sweep for every other program; it records why and writes nothing.
+            result.error = SEASON_FIRST
+            self._record_sync(team_id, provider, result)
+            return result.to_dict()
         if not dry_run:
             self.apply_import(org_id, team_id, plan, actor_id or 0)
 
@@ -3117,6 +3131,17 @@ class Store:
             (org_id,),
         ).fetchone()
         return (row["d"] if row else "") or ""
+
+    def season_missing(self, org_id: int) -> bool:
+        """True while a program may not take a roster: a start or end date is unset, unreadable or backwards.
+
+        A household (family plan) has no season and is never held back.
+        """
+        if not REQUIRE_SEASON_FOR_ROSTER or self.is_family(org_id):
+            return False
+        from . import billing as billing_mod
+        starts, ends = billing_mod.season_window(self.conn, org_id)
+        return starts is None or ends is None or ends < starts
 
     def season_day_count(self, org_id: int) -> int:
         """Inclusive days between the season's dates; zero if either is unset."""
@@ -4353,7 +4378,12 @@ class Store:
         Each new athlete gets a short claim code rather than a token: a bulk
         import mints hundreds of logins at once, and a token shown once on
         screen cannot be handed to two hundred kids. The coach prints the codes.
+
+        Every way a roster goes in (file, typed, Add a player, TeamSnap, SportsEngine, an export link, the scheduled
+        sync) comes through here, so this is where a program with no season dates is refused.
         """
+        if self.season_missing(org_id):
+            raise StoreError(SEASON_FIRST)
         team = self.conn.execute(
             "SELECT id, org_id FROM teams WHERE id = ?", (team_id,)
         ).fetchone()

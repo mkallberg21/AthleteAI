@@ -124,7 +124,7 @@ from .leaderboard import (
     team_standings,
 )
 from .db import fresh_token, hash_token
-from .store import Principal, Store, StoreError, transaction
+from .store import SEASON_FIRST, Principal, Store, StoreError, transaction
 
 logger = logging.getLogger(__name__)
 
@@ -1213,6 +1213,12 @@ class CreateAthleteRequest(BaseModel):
     position: str = ""
 
 
+def _season_first(store: Store, org_id: int) -> None:
+    """Refuse a roster, or one more player, until the director has set the season's dates (store.SEASON_FIRST)."""
+    if store.season_missing(org_id):
+        raise HTTPException(status_code=409, detail=SEASON_FIRST)
+
+
 @app.post("/api/athletes", status_code=201)
 def create_athlete(
     body: CreateAthleteRequest,
@@ -1224,6 +1230,7 @@ def create_athlete(
     Coach-mediated on purpose: for minors, an adult in the program is the one
     who creates the account, and the token is handed over in person.
     """
+    _season_first(store, principal.org_id)
     athlete = store.create_user(
         principal.org_id,
         "athlete",
@@ -3839,8 +3846,10 @@ def preview_roster(
 ) -> dict[str, Any]:
     """Parse a roster file and say exactly what importing it would do.
 
-    Nothing is written. Applying is a separate, explicit call.
+    Nothing is written. Applying is a separate, explicit call. Refused before the season's dates are set, so the
+    director hears it before matching columns rather than after.
     """
+    _season_first(store, principal.org_id)
     plan = store.resolve_import(
         principal.org_id,
         roster_mod.parse(body.content, sport=_org_sport(store, principal.org_id)),
@@ -3873,6 +3882,7 @@ def import_roster(
     """
     if not principal.can_see_team(body.team_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that team")
+    _season_first(store, principal.org_id)
     plan = store.resolve_import(
         principal.org_id,
         roster_mod.parse(body.content, sport=_org_sport(store, principal.org_id)),
@@ -4109,6 +4119,8 @@ def sync_roster(
 ) -> dict[str, Any]:
     if not principal.can_see_team(body.team_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that team")
+    if body.apply:
+        _season_first(store, principal.org_id)
     return store.sync_roster(
         principal.org_id, body.team_id, body.provider,
         dry_run=not body.apply, actor_id=principal.id,
