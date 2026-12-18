@@ -19,6 +19,11 @@ PATH=/usr/local/bin:/usr/bin:/bin
 30 */6 * * * podman exec offdays_app_1 python scripts/run_roster_sync.py >> $HOME/offdays-logs/roster_sync.log 2>&1
 # Nightly online backup + integrity check, copied off the container (and off the box if OFFSITE is set).
 47 3 * * * $HOME/offdays/infra/backup.sh >> $HOME/offdays-logs/backup.log 2>&1
+# The end of the pilot (offdays/pilot_wipe.py): every program and person removed for launch. A heads up to the
+# operator on Dec 30 at 9am Central, then the wipe on Jan 1 2027 at 00:30 Central (06:30 UTC), only after a good
+# backup. Both do nothing in any other year; the wipe also refuses to run twice. Safe to delete these two lines after.
+0 15 30 12 * podman exec offdays_app_1 python scripts/wipe_pilot.py --on 2026-12-30 --email >> $HOME/offdays-logs/wipe_pilot.log 2>&1
+30 6 1 1 * $HOME/offdays/infra/backup.sh >> $HOME/offdays-logs/backup.log 2>&1 && podman exec offdays_app_1 python scripts/wipe_pilot.py --on 2027-01-01 --go --email >> $HOME/offdays-logs/wipe_pilot.log 2>&1
 # Only needed once SES/SNS webhooks are live and OFFDAYS_SNS_REVOCATION_STRICT=1.
 # */30 * * * * podman exec offdays_app_1 python scripts/refresh_staples.py >> $HOME/offdays-logs/staples.log 2>&1
 # END offdays

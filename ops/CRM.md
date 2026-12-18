@@ -69,3 +69,15 @@ email body has no bank details; they are only on the attached PDF, with a line t
 * Mark it paid on the Money tab when the wire lands. Past its due day and unpaid, it shows Overdue.
 * "Send" on a wire invoice emails the same kept PDF again.
 * No wire instructions, or no director email: nothing is sent, and your confirmation email says why.
+
+## The pilot wipe (January 1 2027)
+
+The pilot's programs and people are removed at 00:30 Central on January 1 2027 so the customer list starts empty
+at launch (`offdays/pilot_wipe.py`, `scripts/wipe_pilot.py`, scheduled in `infra/crontab.offdays`). A heads up with
+the counts is emailed on December 30 at 9am Central. The wipe runs only after the nightly backup script succeeds,
+refuses to run twice, and refuses if any table is unclassified. Kept: master admins and their alert email, the wire
+instructions, video suggestions, the TV schedule, the do-not-email list. Preview any time, changing nothing:
+
+    podman exec offdays_app_1 python scripts/wipe_pilot.py
+
+To call it off, delete the two wipe lines from `infra/crontab.offdays` and deploy.
