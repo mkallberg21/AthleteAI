@@ -580,6 +580,21 @@
     <div id="bounces" class="hidden" style="margin-top:12px"></div>
   </div>
 
+  <div class="card card--wide hidden" id="enroll-card">
+    <h2>All your teams</h2>
+    <p class="small muted" style="margin:0 0 10px">Every team the program is enrolling in 0FFDAYS this season, with its players.
+      When the list is complete, confirm it. The season's invoice is made from these rosters.</p>
+    <div id="enroll-teams"></div>
+    <div id="enroll-blockers" class="small" style="margin:8px 0"></div>
+    <label class="small" id="enroll-tick-row" style="display:flex;gap:8px;align-items:flex-start;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:10px 0">
+      <input type="checkbox" id="enroll-tick" style="width:auto;margin-top:3px">
+      <span>These are all the teams we are enrolling this season, and each one has its full roster.</span></label>
+    <div class="actions"><button type="button" class="inline" id="enroll-confirm">Confirm our teams</button>
+      <button type="button" class="secondary inline hidden" id="enroll-reopen">We have more teams to add</button></div>
+    <p class="small" id="enroll-state" style="margin:8px 0 0"></p>
+    <div id="enroll-err" class="err hidden"></div>
+  </div>
+
   <div class="card card--wide hidden" id="mailhold-card">
     <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
       <div style="flex:1 1 260px">
@@ -2494,6 +2509,9 @@ const WIZARD_STEPS = [
     lede: 'One team at a time: choose where its roster lives, then which team it goes into. TeamSnap and SportsEngine pull it in, a file or typing works too. Every parent gets an invite; from here the system takes over.',
     done: (st) => st.athletes > 0,
     hint: (st) => rosterProgress(st.teamList) },
+  { key: 'enroll', card: 'enroll-card', title: 'Are these all your teams?',
+    lede: 'Check every team you are enrolling is here with its players, then confirm. That tells 0FFDAYS your program is ready for its season invoice. Still waiting on a roster? Skip this and come back from the Teams tab.',
+    done: (st) => st.teamsConfirmed, optional: true },
   { key: 'release', card: 'mailhold-card', title: 'Email to parents',
     lede: 'Nothing has been emailed to anyone yet. Start sending when you are ready and the program emails each parent on its own. Or leave it on hold and send each invite yourself on the next step.',
     done: () => true, optional: true },
@@ -2535,13 +2553,14 @@ let wizardStep = 0;
 let wizardOn = false;
 
 async function wizardStatus() {
-  const [ob, brand, season, teams, contact, invoice] = await Promise.all([
+  const [ob, brand, season, teams, contact, invoice, enroll] = await Promise.all([
     api('/api/coach/onboarding').catch(() => null),
     api('/api/branding').catch(() => ({ logo: '' })),
     api('/api/org/season').catch(() => ({})),
     api('/api/coach/teams').catch(() => ({ teams: [] })),
     api('/api/me/contact').catch(() => ({ complete: false })),
     api('/api/org/invoice').catch(() => null),      // the director's; a coach is refused and sees no dollars
+    api('/api/org/enrollment').catch(() => ({ confirmed: false })),
   ]);
   const step = (k) => (ob && ob.steps.find((s) => s.key === k)) || {};
   return {
@@ -2555,6 +2574,7 @@ async function wizardStatus() {
     total: programTotal(teams.teams, invoice),
     complete: !!(ob && ob.complete),
     firstSession: !!step('first_session').done,
+    teamsConfirmed: !!enroll.confirmed,
   };
 }
 
@@ -2622,6 +2642,7 @@ async function wizardShow(i) {
   if (s.card === 'bulk-teams-card') { $('bulk-teams-card').classList.remove('hidden'); btPreview(); }
   if (s.card === 'bulk-coaches-card') { $('bulk-coaches-card').classList.remove('hidden'); bcDraw(); }
   if (s.card === 'mailhold-card') { loadMailHold(); }
+  if (s.card === 'enroll-card') { loadEnroll(); }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -2633,6 +2654,7 @@ async function wizardRefresh() {
   // both were stale until the next page load, and Import the roster stayed
   // unticked right after a roster had been imported.
   loadSetup();
+  loadEnroll();
   if (!wizardOn) return;
   const s = WIZARD[wizardStep];
   const st = await wizardStatus();
@@ -3034,6 +3056,7 @@ async function markTodo() {
   if (!st.contact) need.push('contact-card');
   if (IS_DIRECTOR) {
     if (!st.season) need.push('season-card');
+    if (st.athletes && !st.teamsConfirmed) need.push('enroll-card');
     if (!st.teams) need.push('teams-card');
     else if (!st.athletes) need.push('import-card');
   }
@@ -5008,6 +5031,46 @@ async function loadFamilies() {
 // Whether the program's email to parents and coaches is on hold. On by
 // default: connecting the server to a mail provider never starts emailing
 // families by itself. Only a director can release it.
+// "These are all our teams" (offdays/enrollment.py). Director only; a coach never sees the card.
+async function loadEnroll() {
+  if (!IS_DIRECTOR) return;
+  let st;
+  try { st = await api('/api/org/enrollment'); } catch { return; }
+  $('enroll-card').classList.remove('hidden');
+  $('enroll-teams').innerHTML = st.teams.length
+    ? '<table class="small" style="width:100%;border-collapse:collapse">' + st.teams.map((t) => `<tr>
+        <td style="padding:6px 0;border-bottom:1px solid var(--border)">${esc(t.name)}</td>
+        <td style="padding:6px 0;border-bottom:1px solid var(--border);text-align:right">${t.players
+          ? `${t.players} player${t.players === 1 ? '' : 's'}` : '<span style="color:var(--danger)">No players yet</span>'}</td></tr>`).join('')
+      + `<tr><td style="padding:6px 0"><b>Total</b></td><td style="padding:6px 0;text-align:right"><b>${st.players} players</b></td></tr></table>`
+    : '<p class="small muted">No teams yet.</p>';
+  $('enroll-blockers').innerHTML = st.confirmed ? '' : st.blockers.map((b) => `<div style="color:var(--danger)">${esc(b)}</div>`).join('');
+  const tick = $('enroll-tick');
+  $('enroll-tick-row').classList.toggle('hidden', st.confirmed);
+  $('enroll-confirm').classList.toggle('hidden', st.confirmed);
+  $('enroll-reopen').classList.toggle('hidden', !st.confirmed);
+  tick.disabled = !st.can_confirm;
+  if (!st.can_confirm) tick.checked = false;
+  $('enroll-confirm').disabled = !(st.can_confirm && tick.checked);
+  $('enroll-state').innerHTML = st.confirmed
+    ? `<span class="pill ok">Confirmed</span> ${new Date(st.confirmed_at).toLocaleDateString()}. Adding a team later asks you to confirm again.`
+    : (st.added_since.length ? `<span class="pill warn">Confirm again</span> You added ${esc(st.added_since.join(', '))} after confirming.` : '');
+}
+$('enroll-tick').addEventListener('change', () => { $('enroll-confirm').disabled = !$('enroll-tick').checked; });
+$('enroll-confirm').addEventListener('click', async () => {
+  $('enroll-err').classList.add('hidden');
+  try {
+    await api('/api/org/enrollment/confirm', { method: 'POST' });
+    $('enroll-tick').checked = false;
+    await loadEnroll();
+    await wizardRefresh();
+  } catch (e) { $('enroll-err').textContent = e.message; $('enroll-err').classList.remove('hidden'); }
+});
+$('enroll-reopen').addEventListener('click', async () => {
+  try { await api('/api/org/enrollment/confirm', { method: 'DELETE' }); await loadEnroll(); await wizardRefresh(); }
+  catch (e) { $('enroll-err').textContent = e.message; $('enroll-err').classList.remove('hidden'); }
+});
+
 async function loadMailHold() {
   if (!IS_DIRECTOR) return;
   let st;
@@ -6660,6 +6723,7 @@ $('signout').addEventListener('click', logout);
     // on a server where it was.
     await loadTeamSnap();
     await loadMailHold();
+    loadEnroll();
     // Before loadAll, because the skill-work table names drills from it.
     await loadDrillOptions();
     defaultAssignmentDates();
@@ -6993,7 +7057,7 @@ async function initTeamDrills() {
     'mailhold-card': 'families', 'families-card': 'families', 'parents-card': 'families',
     'slips-card': 'families', 'add-player-card': 'families', 'import-card': 'families',
     'family-card': 'families',
-    'teams-home': 'teams', 'team-detail-card': 'teams',
+    'teams-home': 'teams', 'team-detail-card': 'teams', 'enroll-card': 'teams',
     'roster-card': 'today', 'team-drills-card': 'today', 'goals-card': 'today', 'film-card': 'today', 'shelf-card': 'today',
     'suggest-card': 'today',
     'teams-card': 'settings', 'staff-card': 'settings', 'admins-card': 'settings', 'access-card': 'settings', 'team-board-card': 'settings', 'iq-card': 'settings', 'ball-card': 'settings',

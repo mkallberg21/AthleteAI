@@ -25,6 +25,7 @@ from typing import Any
 
 from . import clock
 from . import csv_safe
+from . import enrollment as enrollment_mod
 from . import funnel as funnel_mod
 from . import sports as sports_mod
 
@@ -160,13 +161,18 @@ def stage_of(counts: dict[str, int], moments: dict[str, str], today: date) -> st
 
 
 def flags_of(org: sqlite3.Row, counts: dict[str, int], moments: dict[str, str], today: date,
-             billing: dict[str, Any] | None, follow_up: dict[str, Any] | None) -> list[dict[str, str]]:
+             billing: dict[str, Any] | None, follow_up: dict[str, Any] | None,
+             enrolled: bool = False) -> list[dict[str, str]]:
     """What the operator might call about, most pressing first. Each flag is a short sentence."""
     out: list[dict[str, str]] = []
 
     def add(key: str, text: str) -> None:
         out.append({"key": key, "text": text})
 
+    if enrolled and billing and billing.get("status") == "ready":
+        add("invoice", "Director confirmed every team: ready for the season invoice")
+    elif enrolled and billing and billing.get("status") == "draft":
+        add("invoice", "Director confirmed every team: the season invoice is made, send it")
     if follow_up and follow_up.get("on") and _day(follow_up["on"]) and _day(follow_up["on"]) <= today:
         add("follow_up", f"Follow up today: {follow_up.get('what') or 'you set a reminder'}")
     if billing and billing.get("status") == "overdue":
@@ -213,6 +219,7 @@ def summary(conn: sqlite3.Connection, org: sqlite3.Row, today: date, billing: di
     directors = _staff(conn, org_id, "director")
     fam = funnel_mod.funnel(conn, org_id) if counts["athletes"] else {"counts": {}, "total": 0}
     stage = stage_of(counts, moments, today)
+    enrolled = enrollment_mod.status(conn, org_id)["confirmed"]
     last = max([v for v in (moments["last_session"], moments["staff_seen"], org["created_at"] or "") if v] or [""])
     return {
         "org_id": org_id, "name": org["name"], "sport": org["sport"] or "", "sport_label": sport_label(org["sport"]),
@@ -225,7 +232,8 @@ def summary(conn: sqlite3.Connection, org: sqlite3.Row, today: date, billing: di
         "season_starts_on": org["season_starts_on"] or "", "season_ends_on": org["season_ends_on"] or "",
         "billing": billing or None,
         "follow_up": follow_up or {"on": "", "what": ""},
-        "flags": flags_of(org, counts, moments, today, billing, follow_up),
+        "teams_confirmed": enrolled,
+        "flags": flags_of(org, counts, moments, today, billing, follow_up, enrolled),
     }
 
 

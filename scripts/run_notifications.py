@@ -148,6 +148,17 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"game of the week failed: {exc!r}")
 
+    # The operator's morning email: programs whose director confirmed every team, to invoice (offdays/enrollment.py).
+    # Queued here, once a day per admin, and sent by the flush just below.
+    try:
+        from offdays import enrollment
+
+        ready = enrollment.daily(conn, dry_run=args.no_email)
+        if ready["queued"]:
+            print(f"ready to invoice: {ready['programs']} programs, emailed {ready['queued']} admins")
+    except Exception as exc:  # noqa: BLE001
+        print(f"ready to invoice failed: {exc!r}")
+
     # Delivery runs on every tick, not just Monday. Queueing and sending are
     # separate steps so a retry does not have to wait a week for the next
     # scheduled composition.

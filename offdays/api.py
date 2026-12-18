@@ -5136,6 +5136,43 @@ class MailHoldSetting(BaseModel):
     held: bool
 
 
+@app.get("/api/org/enrollment")
+def get_enrollment(
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """Every team in the program with its player count, and whether the director has said that is all of them."""
+    from . import enrollment
+    return enrollment.status(store.conn, principal.org_id)
+
+
+@app.post("/api/org/enrollment/confirm")
+def confirm_enrollment(
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """The director confirms these are all the teams the program is enrolling (offdays/enrollment.py)."""
+    from . import enrollment
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can confirm the program's teams")
+    try:
+        return enrollment.confirm(store.conn, principal.org_id)
+    except enrollment.EnrollmentError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.delete("/api/org/enrollment/confirm")
+def reopen_enrollment(
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """More teams to add after all."""
+    from . import enrollment
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can change this")
+    return enrollment.reopen(store.conn, principal.org_id)
+
+
 @app.get("/api/org/mail-hold")
 def get_mail_hold(
     principal: Principal = Depends(_staff),

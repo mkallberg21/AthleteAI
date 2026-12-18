@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 54
+SCHEMA_VERSION = 55
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -98,6 +98,10 @@ CREATE TABLE IF NOT EXISTS organizations (
     -- must not start a February season. The season is [starts_on, ends_on]
     -- inclusive, and that day count is what the club is billed on.
     season_starts_on TEXT NOT NULL DEFAULT '',
+    -- The director's "these are all the teams we are enrolling" (offdays/enrollment.py): when, and the team ids
+    -- it covered (JSON). A team made afterwards undoes it. The operator is emailed to invoice while it stands.
+    teams_confirmed_at TEXT NOT NULL DEFAULT '',
+    teams_confirmed_ids TEXT NOT NULL DEFAULT '',
     -- Sponsorship rebate for this club, as a fraction of what it pays. Zero
     -- by default: there is no automatic rebate. It is granted one club at a
     -- time by the operator (scripts/set_rebate.py), never by a director, so
@@ -1407,7 +1411,9 @@ CREATE TABLE IF NOT EXISTS master_admins (
     key_hash     TEXT NOT NULL UNIQUE,
     created_at   TEXT NOT NULL,
     revoked_at   TEXT,
-    last_used_at TEXT
+    last_used_at TEXT,
+    -- Where this admin's daily "ready to invoice" email goes (offdays/enrollment.py). Blank: no email.
+    alert_email  TEXT NOT NULL DEFAULT ''
 );
 -- A short-lived pass to look at one program. admin_id is NULL for the operator key from the environment.
 CREATE TABLE IF NOT EXISTS master_passes (
@@ -1586,6 +1592,9 @@ def path_of(conn: sqlite3.Connection) -> str:
 # they have to be applied explicitly or an upgraded deployment reads a schema it
 # does not have.
 ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "master_admins": [
+        ("alert_email", "TEXT NOT NULL DEFAULT ''"),
+    ],
     "email_outbox": [
         ("from_name", "TEXT NOT NULL DEFAULT ''"),
         ("reply_to", "TEXT NOT NULL DEFAULT ''"),
@@ -1677,6 +1686,8 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("season_phase", "TEXT NOT NULL DEFAULT 'preseason'"),
         ("season_ends_on", "TEXT NOT NULL DEFAULT ''"),
         ("season_starts_on", "TEXT NOT NULL DEFAULT ''"),
+        ("teams_confirmed_at", "TEXT NOT NULL DEFAULT ''"),
+        ("teams_confirmed_ids", "TEXT NOT NULL DEFAULT ''"),
         ("daily_shots", "INTEGER NOT NULL DEFAULT 0"),
         ("sponsorship_rebate_rate", "REAL NOT NULL DEFAULT 0"),
         # A club's own badge. The file lives under web/static/teams/ and this

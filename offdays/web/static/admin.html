@@ -90,6 +90,18 @@
         <div class="big-numbers" id="crm-numbers"></div>
       </div>
 
+      <div class="card card--wide" id="alert-card">
+        <h2>Ready to invoice</h2>
+        <p class="small muted" style="margin:0 0 10px">When a director confirms every team they are enrolling, with its roster, the program is listed
+          here and in an email to you each morning from 8, until its season invoice is made and sent. Players added after that show as a catch-up invoice.</p>
+        <div id="ready-list" class="small"></div>
+        <div class="crm-filters">
+          <input type="email" id="alert-email" placeholder="Your email for the morning alert" aria-label="Alert email" style="flex:1 1 260px;max-width:340px">
+          <button type="button" id="alert-save">Save</button>
+          <span class="small" id="alert-msg"></span>
+        </div>
+      </div>
+
       <div class="card card--wide">
         <h2>By sport</h2>
         <p class="small muted" style="margin:0 0 8px">The sport each director picked when starting the program. Tap a sport to show only its programs.</p>
@@ -352,7 +364,7 @@ const ago = (s) => {
   const d = Math.floor((Date.now() - new Date(s).getTime()) / 86400000);
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
 };
-const HOT = new Set(['overdue', 'follow_up', 'dropping', 'quiet']);
+const HOT = new Set(['overdue', 'follow_up', 'dropping', 'quiet', 'invoice']);
 
 function crmFiltered() {
   const sport = $('crm-sport').value, stage = $('crm-stage').value, needs = $('crm-needs').checked;
@@ -397,7 +409,7 @@ function crmRow(p) {
   const flags = p.flags.map((f) => `<div class="flag ${HOT.has(f.key) ? 'hot' : ''}">\u25CF ${esc(f.text)}</div>`).join('');
   return `<div class="prog" id="crm-${p.org_id}">
     <div class="prog-head"><h3>${esc(p.name)}</h3>
-      <span><span class="chip">${esc(p.sport_label)}</span>${p.kind === 'family' ? '<span class="chip">Family plan</span>' : ''}<span class="chip stage-${p.stage}">${esc(p.stage_label)}</span></span></div>
+      <span><span class="chip">${esc(p.sport_label)}</span>${p.kind === 'family' ? '<span class="chip">Family plan</span>' : ''}${p.teams_confirmed ? '<span class="chip stage-training">All teams in</span>' : ''}<span class="chip stage-${p.stage}">${esc(p.stage_label)}</span></span></div>
     <div class="small muted">${esc(d.name || 'No director')}${d.email ? ' \u00b7 ' + esc(d.email) : ''}${d.phone ? ' \u00b7 ' + esc(d.phone) : ''}
       \u00b7 started ${esc(day(p.created_at))} \u00b7 last activity ${esc(ago(p.last_activity))}</div>
     <div class="small" style="margin-top:4px">${c.teams} team${c.teams === 1 ? '' : 's'} \u00b7 ${c.coaches} coach${c.coaches === 1 ? '' : 'es'}
@@ -507,7 +519,31 @@ async function downloadContacts() {
   } catch (e) { $('crm-err').textContent = e.message; $('crm-err').classList.remove('hidden'); }
 }
 
+const WHAT = { season: 'Make the season invoice', send: 'Send the season invoice', catch_up: 'Make a catch-up invoice' };
+async function loadReady() {
+  try {
+    const [r, me] = await Promise.all([call('/api/admin/ready-to-invoice'), call('/api/admin/me')]);
+    $('ready-list').innerHTML = r.programs.length
+      ? r.programs.map((p) => `<div class="flag hot" style="margin:0 0 6px">\u25CF <b>${esc(p.name)}</b>: ${esc(WHAT[p.what] || p.what)}
+          ${p.what === 'season' ? ` (${p.athletes} athletes, ${p.teams} team${p.teams === 1 ? '' : 's'}, $${(p.amount_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : ''}
+          ${p.what === 'catch_up' ? ` (${p.catch_up_athletes} athletes added)` : ''}</div>`).join('')
+      : '<p class="muted" style="margin:0">Nothing waiting. A program shows here once its director confirms every team.</p>';
+    $('alert-email').value = me.alert_email || '';
+    $('alert-email').disabled = !me.id;
+    $('alert-save').disabled = !me.id;
+    $('alert-msg').textContent = !me.id ? 'Sign in with your own key to get the email.'
+      : (me.alert_email ? `Emails go to ${me.alert_email}.` : 'No email set, so no morning alert.');
+  } catch (e) { $('alert-msg').textContent = e.message; }
+}
+$('alert-save').addEventListener('click', async () => {
+  try {
+    const r = await call('/api/admin/me/alert-email', { method: 'PUT', body: { email: $('alert-email').value.trim() } });
+    $('alert-msg').textContent = r.alert_email ? `Saved. Emails go to ${r.alert_email}.` : 'Turned off.';
+  } catch (e) { $('alert-msg').textContent = e.message; }
+});
+
 async function loadCrm() {
+  loadReady();
   try {
     CRM = await call('/api/admin/crm');
     const keep = $('crm-sport').value, keepStage = $('crm-stage').value;

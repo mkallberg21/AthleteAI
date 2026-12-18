@@ -128,6 +128,7 @@ offdays/
   game_watch.py     Game of the week: one game on TV, sent to a team from the program
   team_board.py     Team leaderboard: XP among teammates, on for the teams the director picks
   crm.py            Customer list for the operator: every program and what it has set up, by sport
+  enrollment.py     The director confirms every team is in; the operator is emailed each morning to invoice
   clip_share.py     A clip sent to one team is passed to the other coaches, one button to send it on
   benchmarks.py     Age-banded weekly time budgets and peer context
   positions.py      Canonical positions, aliases, and per-position drill mix
@@ -2791,10 +2792,10 @@ prints it; and tests assert both that the README matches the code and that the
 tool is not over-counting itself.
 
 ```
-SQL lives in 66 modules across 981 call sites.
+SQL lives in 67 modules across 988 call sites.
 store.py holds 28% of them.
 
-2078 occurrences are mechanical (search-and-replace with tests behind it).
+2087 occurrences are mechanical (search-and-replace with tests behind it).
 106 need judgement.
 ```
 

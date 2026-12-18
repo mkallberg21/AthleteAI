@@ -292,6 +292,10 @@ class CatchUpRequest(BaseModel):
     days_until_due: int = Field(default=30, ge=1, le=120)
 
 
+class AlertEmailRequest(BaseModel):
+    email: str = Field(default="", max_length=200)
+
+
 class NoteRequest(BaseModel):
     body: str = Field(min_length=1, max_length=4000)
 
@@ -471,8 +475,28 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         return enter(request, store.conn)
 
     @router.get("/api/admin/me")
-    def admin_me(who: dict = Depends(operator)) -> dict[str, Any]:
-        return {"name": who["name"]}
+    def admin_me(who: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        from . import enrollment
+        return {"name": who["name"], "id": who["id"],
+                "alert_email": enrollment.alert_email(conn, who["id"]) if who["id"] else ""}
+
+    @router.put("/api/admin/me/alert-email")
+    def admin_alert_email(body: AlertEmailRequest, who: dict = Depends(operator),
+                          conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """Where this admin's daily "ready to invoice" email goes. Blank turns it off."""
+        from . import enrollment
+        if not who["id"]:
+            raise HTTPException(status_code=400, detail="the server's own key has no inbox; sign in with your own key")
+        try:
+            return {"alert_email": enrollment.set_alert_email(conn, who["id"], body.email)}
+        except enrollment.EnrollmentError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/admin/ready-to-invoice")
+    def admin_ready(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """What the daily email would list right now."""
+        from . import enrollment
+        return {"programs": enrollment.due(conn), "recipients": len(enrollment.recipients(conn))}
 
     @router.post("/api/admin/programs/{org_id}/open", status_code=201)
     def admin_open_program(org_id: int, who: dict = Depends(operator),
