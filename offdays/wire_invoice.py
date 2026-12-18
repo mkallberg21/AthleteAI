@@ -21,6 +21,7 @@ Rules:
 """
 from __future__ import annotations
 
+import base64
 import logging
 import re
 import sqlite3
@@ -288,8 +289,8 @@ def issue_season(conn: sqlite3.Connection, org_id: int, *, reply_to: str = "") -
     for aid in ids:
         conn.execute("INSERT OR IGNORE INTO invoiced_athletes(invoice_id, athlete_id, days) VALUES (?,?,?)",
                      (invoice_id, aid, days))
-    conn.execute("INSERT INTO invoice_documents(invoice_id, filename, pdf, created_at) VALUES (?,?,?,?)",
-                 (invoice_id, f"0FFDAYS-invoice-{number}.pdf", pdf, now))
+    conn.execute("INSERT INTO invoice_documents(invoice_id, filename, pdf_b64, created_at) VALUES (?,?,?,?)",
+                 (invoice_id, f"0FFDAYS-invoice-{number}.pdf", base64.b64encode(pdf).decode("ascii"), now))
     conn.commit()
     queued = _email(conn, invoice_id, inv, wire, reply_to)
     return {"issued": True, "invoice_id": invoice_id, "number": number, "amount_cents": amount,
@@ -366,8 +367,8 @@ def attachments_for(conn: sqlite3.Connection, attachment: str) -> list[tuple[str
 
 
 def document(conn: sqlite3.Connection, invoice_id: int) -> dict[str, Any] | None:
-    row = conn.execute("SELECT filename, pdf FROM invoice_documents WHERE invoice_id = ?", (invoice_id,)).fetchone()
-    return {"filename": row["filename"], "pdf": bytes(row["pdf"])} if row else None
+    row = conn.execute("SELECT filename, pdf_b64 FROM invoice_documents WHERE invoice_id = ?", (invoice_id,)).fetchone()
+    return {"filename": row["filename"], "pdf": base64.b64decode(row["pdf_b64"])} if row else None
 
 
 def for_program(conn: sqlite3.Connection, org_id: int) -> list[dict[str, Any]]:

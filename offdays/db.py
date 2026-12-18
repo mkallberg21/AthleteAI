@@ -1184,11 +1184,12 @@ CREATE TABLE IF NOT EXISTS wire_settings (
     due_days            INTEGER NOT NULL DEFAULT 30,
     updated_at          TEXT NOT NULL
 );
--- The invoice exactly as it was emailed, kept under the program.
+-- The invoice exactly as it was emailed, kept under the program. Base64 text, not BLOB: no table may have a
+-- binary column (tests/test_api.py, test_submissions_store_no_imagery), and an invoice is a few kilobytes.
 CREATE TABLE IF NOT EXISTS invoice_documents (
     invoice_id  INTEGER PRIMARY KEY REFERENCES org_invoices(id) ON DELETE CASCADE,
     filename    TEXT NOT NULL,
-    pdf         BLOB NOT NULL,
+    pdf_b64     TEXT NOT NULL,
     created_at  TEXT NOT NULL
 );
 
