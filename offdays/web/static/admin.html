@@ -93,10 +93,10 @@
       <div class="card card--wide" id="alert-card">
         <h2>Ready to invoice</h2>
         <p class="small muted" style="margin:0 0 10px">When a director confirms every team they are enrolling, with its roster, the program is listed
-          here and in an email to you each morning from 8, until its season invoice is made and sent. Players added after that show as a catch-up invoice.</p>
+          here and you are emailed at once. A reminder follows each morning from 8 until its season invoice is made and sent. Players added after that show as a catch-up invoice.</p>
         <div id="ready-list" class="small"></div>
         <div class="crm-filters">
-          <input type="email" id="alert-email" placeholder="Your email for the morning alert" aria-label="Alert email" style="flex:1 1 260px;max-width:340px">
+          <input type="email" id="alert-email" placeholder="Your email for these alerts" aria-label="Alert email" style="flex:1 1 260px;max-width:340px">
           <button type="button" id="alert-save">Save</button>
           <span class="small" id="alert-msg"></span>
         </div>
@@ -532,7 +532,7 @@ async function loadReady() {
     $('alert-email').disabled = !me.id;
     $('alert-save').disabled = !me.id;
     $('alert-msg').textContent = !me.id ? 'Sign in with your own key to get the email.'
-      : (me.alert_email ? `Emails go to ${me.alert_email}.` : 'No email set, so no morning alert.');
+      : (me.alert_email ? `Emails go to ${me.alert_email}.` : 'No email set, so no alerts.');
   } catch (e) { $('alert-msg').textContent = e.message; }
 }
 $('alert-save').addEventListener('click', async () => {

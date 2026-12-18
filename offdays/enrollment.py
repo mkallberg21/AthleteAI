@@ -15,8 +15,11 @@ Rules:
   made afterwards means the director was not finished, so the program drops off the operator's email until the
   director confirms again. Deleting a team does not undo it.
 * **The email goes to the operator only**: master admins who gave an alert address on the admin page. Never a
-  director, coach or parent. At most one a day per admin, from 8 in the morning on the program clock, and only on
-  a day there is something to invoice.
+  director, coach or parent.
+* **At once, then each morning.** The moment a director confirms, the operator is emailed about that program, so
+  the invoice can go out the same day. After that, a morning reminder (from 8 on the program clock, at most one a
+  day) lists every program still waiting. A program confirmed today is left off today's reminder: the operator has
+  just been told.
 * Nothing here creates, sends or changes an invoice. It tells the operator; the operator invoices on the Money tab.
 """
 from __future__ import annotations
@@ -174,11 +177,14 @@ def _money(cents: int) -> str:
     return f"${int(cents or 0) / 100:,.2f}"
 
 
-def compose(lines: list[dict[str, Any]]) -> tuple[str, str, str]:
+def compose(lines: list[dict[str, Any]], *, now: bool = False) -> tuple[str, str, str]:
     base = (CONFIG.app_base_url or "https://app.0ffdays.com").rstrip("/")
     link = base + ADMIN_PAGE
     n = len(lines)
-    subject = f"0FFDAYS: {n} program{'s' if n != 1 else ''} ready to invoice"
+    subject = (f"0FFDAYS: {lines[0]['name']} confirmed every team, ready to invoice" if now
+               else f"0FFDAYS: {n} program{'s' if n != 1 else ''} ready to invoice")
+    footer = ("Each morning you get a reminder while a program is still waiting. Nothing has been invoiced or sent."
+              if now else "You get this email each morning while a program is waiting. Nothing has been invoiced or sent.")
     text_rows, html_rows = [], []
     for p in lines:
         season = f"{p['season_starts_on']} to {p['season_ends_on']}"
@@ -197,7 +203,7 @@ def compose(lines: list[dict[str, Any]]) -> tuple[str, str, str]:
     text = ("The director of each program below has confirmed every team they are enrolling, with its roster.\n\n"
             + "\n\n".join(text_rows)
             + f"\n\nMake and send the invoices on the Money tab: {link}\n\n"
-              "You get this email each morning while a program is waiting. Nothing has been invoiced or sent.")
+              + footer)
     html = (
         "<div style=\"font-family:Arial,sans-serif;font-size:15px;color:#111;max-width:560px\">"
         "<p>The director of each program below has confirmed every team they are enrolling, with its roster.</p>"
@@ -205,17 +211,42 @@ def compose(lines: list[dict[str, Any]]) -> tuple[str, str, str]:
         f"<p style=\"margin:20px 0\"><a href=\"{escape(link)}\" style=\"background:#008BFD;color:#fff;"
         "padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold\">Open the Money tab</a></p>"
         f"<p style=\"color:#555;font-size:13px\">Or open <a href=\"{escape(link)}\">{escape(link)}</a>. "
-        "You get this email each morning while a program is waiting. Nothing has been invoiced or sent.</p></div>")
+        f"{escape(footer)}</p></div>")
     return subject, text, html
 
 
+def confirmed_now(conn: sqlite3.Connection, org_id: int) -> list[int]:
+    """Email the operator straight away that this program's director confirmed every team. Returns the queued ids,
+    for the caller to send now; the hourly job retries anything that does not go."""
+    line = next((d for d in due(conn) if d["org_id"] == org_id), None)
+    if line is None:
+        return []
+    subject, text, html = compose([line], now=True)
+    queued = []
+    for r in recipients(conn):
+        made = mailer.enqueue(conn, to_email=r["email"], subject=subject, html=html, text=text,
+                              kind=mailer.Kind.TRANSACTIONAL,
+                              dedupe_key=f"operator_confirmed:{org_id}:{line['confirmed_at']}:{r['id']}")
+        if made is not None:
+            queued.append(made)
+    return queued
+
+
+def _confirmed_today(line: dict[str, Any], local_day) -> bool:
+    try:
+        at = datetime.fromisoformat(line["confirmed_at"])
+    except (TypeError, ValueError):
+        return False
+    return at.astimezone(clock.zone()).date() == local_day
+
+
 def daily(conn: sqlite3.Connection, now: datetime | None = None, *, dry_run: bool = False) -> dict[str, int]:
-    """Queue today's email to each operator, once a day, when something is waiting. The hourly job flushes it."""
+    """Queue today's reminder to each operator, once a day, when something is waiting. The hourly job flushes it."""
     now = now or clock.now_utc()
     local = now.astimezone(clock.zone())
     if local.hour < SEND_FROM_HOUR:
         return {"queued": 0, "programs": 0}
-    lines = due(conn)
+    lines = [d for d in due(conn) if not (d["what"] == "season" and _confirmed_today(d, local.date()))]
     if not lines:
         return {"queued": 0, "programs": 0}
     subject, text, html = compose(lines)

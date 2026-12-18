@@ -71,6 +71,19 @@ def outbox():
                           "WHERE dedupe_key LIKE 'operator_invoice:%' ORDER BY id").fetchall()
 
 
+def confirm_yesterday(client, p):
+    """Confirmed before today: today's instant email has already been and gone, so the morning reminder lists it."""
+    assert confirm(client, p).status_code == 200
+    when = (clock.now_utc() - timedelta(days=1)).isoformat(timespec="seconds")
+    conn().execute("UPDATE organizations SET teams_confirmed_at = ? WHERE id = ?", (when, p["org"]))
+    conn().commit()
+
+
+def instant():
+    return conn().execute("SELECT to_email, subject, text_body, html_body, status FROM email_outbox "
+                          "WHERE dedupe_key LIKE 'operator_confirmed:%' ORDER BY id").fetchall()
+
+
 def morning(hour=9, days=0):
     local = datetime.combine(clock.today() + timedelta(days=days), datetime.min.time()).replace(
         hour=hour, tzinfo=clock.zone())
@@ -141,7 +154,7 @@ class TestTheMorningEmail:
     def test_once_confirmed_the_operator_is_emailed_with_a_link(self, client):
         p = program(client, teams=("2031 Red", "2030 Blue"))
         operator()
-        confirm(client, p)
+        confirm_yesterday(client, p)
         assert enrollment.daily(conn(), morning()) == {"queued": 1, "programs": 1}
         [m] = outbox()
         assert m["to_email"] == "matt@example.com"
@@ -152,7 +165,7 @@ class TestTheMorningEmail:
     def test_once_a_day_however_often_the_job_runs(self, client):
         p = program(client)
         operator()
-        confirm(client, p)
+        confirm_yesterday(client, p)
         for hour in (9, 10, 11, 17):
             enrollment.daily(conn(), morning(hour))
         assert len(outbox()) == 1
@@ -162,7 +175,7 @@ class TestTheMorningEmail:
     def test_not_before_eight(self, client):
         p = program(client)
         operator()
-        confirm(client, p)
+        confirm_yesterday(client, p)
         assert enrollment.daily(conn(), morning(7))["queued"] == 0
 
     def test_only_operators_who_gave_an_address_and_never_anyone_else(self, client):
@@ -171,7 +184,7 @@ class TestTheMorningEmail:
         operator(email="ops@example.com")
         gone = operator(email="old@example.com")
         master_mod.revoke(conn(), gone["id"])
-        confirm(client, p)
+        confirm_yesterday(client, p)
         enrollment.daily(conn(), morning())
         assert [m["to_email"] for m in outbox()] == ["ops@example.com"]
 
@@ -207,6 +220,45 @@ class TestTheMorningEmail:
         p = program(client, name="UI health check 9")
         confirm(client, p)
         assert enrollment.due(conn()) == []
+
+
+class TestTheEmailAtOnce:
+    def test_confirming_emails_the_operator_straight_away(self, client):
+        p = program(client, teams=("2031 Red", "2030 Blue"))
+        operator()
+        confirm(client, p)
+        [m] = instant()
+        assert m["to_email"] == "matt@example.com"
+        assert m["subject"] == "0FFDAYS: Riverside Lacrosse confirmed every team, ready to invoice"
+        assert "Season invoice: 4 athletes on 2 teams" in m["text_body"] and "/app/admin.html" in m["html_body"]
+        assert m["status"] == "sent", "handed to the mail service at once, not left for the hourly run"
+
+    def test_not_again_for_the_same_confirmation_but_again_after_a_reconfirm(self, client):
+        p = program(client)
+        operator()
+        confirm(client, p)
+        confirm(client, p)
+        assert len(instant()) == 1
+        client.delete("/api/org/enrollment/confirm", headers=p["h"])
+        conn().execute("UPDATE organizations SET teams_confirmed_at = '' WHERE id = ?", (p["org"],))
+        conn().commit()
+        import time
+        time.sleep(1.1)
+        confirm(client, p)
+        assert len(instant()) == 2
+
+    def test_todays_confirmation_is_not_repeated_in_todays_reminder(self, client):
+        p = program(client)
+        operator()
+        confirm(client, p)
+        assert enrollment.daily(conn(), morning(23)) == {"queued": 0, "programs": 0}
+        assert enrollment.daily(conn(), morning(9, days=1))["queued"] == 1
+
+    def test_no_address_no_email_and_the_director_still_confirms(self, client):
+        p = program(client)
+        operator(email="")
+        r = confirm(client, p)
+        assert r.status_code == 200 and r.json()["confirmed"] and instant() == []
 
 
 class TestTheOperatorPage:

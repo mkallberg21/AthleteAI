@@ -5148,6 +5148,7 @@ def get_enrollment(
 
 @app.post("/api/org/enrollment/confirm")
 def confirm_enrollment(
+    background: BackgroundTasks,
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
@@ -5156,9 +5157,15 @@ def confirm_enrollment(
     if not principal.is_director:
         raise HTTPException(status_code=403, detail="only a director can confirm the program's teams")
     try:
-        return enrollment.confirm(store.conn, principal.org_id)
+        st = enrollment.confirm(store.conn, principal.org_id)
     except enrollment.EnrollmentError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    # Tell the operator now, so the season invoice can go out today. Never lets mail break the director's page.
+    try:
+        _send_now(store, enrollment.confirmed_now(store.conn, principal.org_id), background)
+    except Exception:  # noqa: BLE001
+        logger.exception("operator alert for program %s failed", principal.org_id)
+    return st
 
 
 @app.delete("/api/org/enrollment/confirm")
