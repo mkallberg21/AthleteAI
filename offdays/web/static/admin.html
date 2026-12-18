@@ -30,6 +30,32 @@
   .actions input{flex:1 1 220px;max-width:340px}
   .note{padding:12px 14px;border-radius:var(--radius-sm);background:var(--surface-2);margin-top:10px}
   .tabs button.on{background:var(--accent);color:#fff}
+  .pagetabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  /* The full :not() chain, or the stylesheet's general button rule wins and every button is a full-width slab. */
+  .pagetabs button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;min-height:38px;padding:8px 18px;background:var(--surface-2);color:var(--text);border:1px solid var(--border-light);border-radius:999px;box-shadow:none;font-size:.92rem}
+  .pagetabs button.on:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){background:var(--accent);color:#fff;border-color:var(--accent)}
+  .crm-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}
+  .crm-filters select,.crm-filters input{width:auto;flex:0 1 220px;margin:0}
+  .crm-filters button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn),
+  .detail .actions button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;flex:0 0 auto;min-height:40px;padding:8px 16px;font-size:.92rem}
+  .chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;background:var(--surface-2);color:var(--muted);margin-right:4px}
+  .chip.stage-training{background:rgba(47,191,113,.18);color:#2fbf71}
+  .chip.stage-gone_quiet{background:rgba(255,92,92,.18);color:var(--danger)}
+  .chip.stage-families_joining,.chip.stage-roster_in{background:rgba(0,139,253,.18);color:var(--accent)}
+  .flag{color:#ffb800;font-size:.86rem;margin-top:4px}
+  .flag.hot{color:var(--danger)}
+  .sport-table{width:100%;border-collapse:collapse;font-size:.88rem}
+  .sport-table th,.sport-table td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--border)}
+  .sport-table th:first-child,.sport-table td:first-child{text-align:left}
+  .sport-table tr[data-sport]{cursor:pointer}
+  .sport-table tr.on td{color:var(--accent)}
+  .detail{margin-top:12px;padding:14px;border-radius:var(--radius-sm);background:var(--surface-2)}
+  .detail h4{margin:16px 0 6px}
+  .detail h4:first-child{margin-top:0}
+  .detail table{width:100%;border-collapse:collapse;font-size:.85rem}
+  .detail td,.detail th{padding:5px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  .detail textarea{width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+  .timeline div{padding:3px 0;font-size:.85rem}
 </style>
 </head>
 <body>
@@ -50,6 +76,43 @@
   </div>
 
   <div id="app" class="hidden">
+    <div class="pagetabs" id="pagetabs">
+      <button type="button" data-page="customers" class="on">Customers</button>
+      <button type="button" data-page="money">Money and website</button>
+      <button type="button" data-page="log">Who opened what</button>
+    </div>
+
+    <div data-pane="customers">
+      <div class="card card--wide">
+        <h2>Customers</h2>
+        <p class="small muted" style="margin:0 0 10px">Every program, as its director sets it up: coaches, teams, rosters and parents
+          roll up under it by themselves. You add the notes and the follow-up dates. Looking here changes nothing in any program.</p>
+        <div class="big-numbers" id="crm-numbers"></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2>By sport</h2>
+        <p class="small muted" style="margin:0 0 8px">The sport each director picked when starting the program. Tap a sport to show only its programs.</p>
+        <div style="overflow-x:auto"><table class="sport-table" id="crm-sports"></table></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2 style="margin:0">Programs</h2>
+        <div class="crm-filters">
+          <select id="crm-sport" aria-label="Sport"></select>
+          <select id="crm-stage" aria-label="Stage"></select>
+          <input id="crm-search" type="search" placeholder="Search a program, person or email" aria-label="Search">
+          <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
+            <input type="checkbox" id="crm-needs" style="width:auto;margin-right:6px">Needs a call only</label>
+          <button type="button" class="secondary" id="crm-csv">Download contacts</button>
+        </div>
+        <div class="small muted" id="crm-count"></div>
+        <div id="crm-list"></div>
+        <div id="crm-err" class="err hidden"></div>
+      </div>
+    </div>
+
+    <div data-pane="money" class="hidden">
     <div id="setup" class="note hidden"></div>
 
     <div class="card card--wide">
@@ -74,11 +137,14 @@
       <div id="programs" style="margin-top:6px"></div>
       <div id="err" class="err hidden"></div>
     </div>
+    </div>
 
+    <div data-pane="log" class="hidden">
     <div class="card card--wide">
       <h2>Who opened what</h2>
       <p class="small muted" style="margin:0 0 8px">Every time a master admin opened a program, newest first. "Refused" is something pressed while looking that would have changed the program; it did not go through.</p>
       <div id="log"></div>
+    </div>
     </div>
   </div>
 </div>
@@ -276,9 +342,194 @@ async function loadWall() {
   } catch (e) { $('wall-err').textContent = e.message; $('wall-err').classList.remove('hidden'); }
 }
 
+// ---------------------------------------------------------------- customers
+let CRM = null;
+const OPEN = new Set();
+const DETAIL = {};
+const day = (s) => (s ? String(s).slice(0, 10) : '');
+const ago = (s) => {
+  if (!s) return 'never';
+  const d = Math.floor((Date.now() - new Date(s).getTime()) / 86400000);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+};
+const HOT = new Set(['overdue', 'follow_up', 'dropping', 'quiet']);
+
+function crmFiltered() {
+  const sport = $('crm-sport').value, stage = $('crm-stage').value, needs = $('crm-needs').checked;
+  const q = $('crm-search').value.trim().toLowerCase();
+  return CRM.programs.filter((p) => (!sport || p.sport === sport) && (!stage || p.stage === stage)
+    && (!needs || p.flags.length)
+    && (!q || [p.name, p.director && p.director.name, p.director && p.director.email].join(' ').toLowerCase().includes(q)));
+}
+
+function renderCrm() {
+  const t = CRM.totals;
+  $('crm-numbers').innerHTML = [
+    ['Programs', t.programs, t.new_7d ? `${t.new_7d} new this week` : ''],
+    ['Need a call', t.needs_me, '', t.needs_me ? 'bad' : ''],
+    ['Teams', t.teams, `${t.coaches} coaches`],
+    ['Athletes', t.athletes, `${t.active_7d} trained this week`],
+    ['Parents', t.parent_accounts, `joined, of ${t.parents} on rosters`],
+  ].map(([l, v, s, c]) => `<div class="big ${c || ''}"><b>${v}</b><span>${l}${s ? ' \u00b7 ' + s : ''}</span></div>`).join('');
+
+  const sel = $('crm-sport').value;
+  $('crm-sports').innerHTML = '<tr><th>Sport</th><th>Programs</th><th>Training</th><th>Teams</th><th>Coaches</th><th>Athletes</th><th>Trained this week</th><th>Parents joined</th><th>Paid</th></tr>'
+    + CRM.sports.map((s) => `<tr data-sport="${esc(s.sport)}" class="${sel === s.sport ? 'on' : ''}"><td><b>${esc(s.label)}</b></td><td>${s.programs}</td>
+      <td>${s.training_programs}</td><td>${s.teams}</td><td>${s.coaches}</td><td>${s.athletes}</td><td>${s.active_7d}</td>
+      <td>${s.parent_accounts} of ${s.parents}</td><td>${usd(s.paid_cents)}</td></tr>`).join('')
+    + (CRM.sports.length ? '' : '<tr><td colspan="9" class="muted">No programs yet.</td></tr>');
+  $('crm-sports').querySelectorAll('[data-sport]').forEach((r) => r.addEventListener('click', () => {
+    $('crm-sport').value = $('crm-sport').value === r.dataset.sport ? '' : r.dataset.sport; renderCrm();
+  }));
+  renderCrmList();
+}
+
+function renderCrmList() {
+  const rows = crmFiltered();
+  $('crm-count').textContent = `${rows.length} of ${CRM.programs.length} programs`;
+  $('crm-list').innerHTML = rows.length ? rows.map(crmRow).join('') : '<p class="muted">Nothing here.</p>';
+  $('crm-list').querySelectorAll('[data-crm-open]').forEach((b) => b.addEventListener('click', () => toggleDetail(Number(b.dataset.crmOpen))));
+  rows.forEach((p) => { if (OPEN.has(p.org_id) && DETAIL[p.org_id]) drawDetail(p.org_id); });
+}
+
+function crmRow(p) {
+  const c = p.counts, d = p.director || {};
+  const flags = p.flags.map((f) => `<div class="flag ${HOT.has(f.key) ? 'hot' : ''}">\u25CF ${esc(f.text)}</div>`).join('');
+  return `<div class="prog" id="crm-${p.org_id}">
+    <div class="prog-head"><h3>${esc(p.name)}</h3>
+      <span><span class="chip">${esc(p.sport_label)}</span>${p.kind === 'family' ? '<span class="chip">Family plan</span>' : ''}<span class="chip stage-${p.stage}">${esc(p.stage_label)}</span></span></div>
+    <div class="small muted">${esc(d.name || 'No director')}${d.email ? ' \u00b7 ' + esc(d.email) : ''}${d.phone ? ' \u00b7 ' + esc(d.phone) : ''}
+      \u00b7 started ${esc(day(p.created_at))} \u00b7 last activity ${esc(ago(p.last_activity))}</div>
+    <div class="small" style="margin-top:4px">${c.teams} team${c.teams === 1 ? '' : 's'} \u00b7 ${c.coaches} coach${c.coaches === 1 ? '' : 'es'}
+      \u00b7 ${c.athletes} athletes \u00b7 ${c.parent_accounts} of ${c.parents} parents joined \u00b7 ${c.active_7d} trained this week
+      ${p.billing ? ' \u00b7 ' + esc((STATUS[p.billing.status] || [p.billing.status])[0]) : ''}</div>
+    ${flags}
+    ${p.follow_up && p.follow_up.on ? `<div class="small muted" style="margin-top:4px">Follow up ${esc(p.follow_up.on)}${p.follow_up.what ? ': ' + esc(p.follow_up.what) : ''}</div>` : ''}
+    <div class="actions"><button type="button" class="secondary inline" style="width:auto" data-crm-open="${p.org_id}">${OPEN.has(p.org_id) ? 'Close' : 'Open'}</button></div>
+    <div id="crm-detail-${p.org_id}"></div>
+  </div>`;
+}
+
+async function toggleDetail(id) {
+  if (OPEN.has(id)) { OPEN.delete(id); renderCrmList(); return; }
+  OPEN.add(id); renderCrmList();
+  $(`crm-detail-${id}`).innerHTML = '<div class="detail small muted">Loading\u2026</div>';
+  try { DETAIL[id] = await call(`/api/admin/crm/programs/${id}`); drawDetail(id); }
+  catch (e) { $(`crm-detail-${id}`).innerHTML = `<div class="detail err">${esc(e.message)}</div>`; }
+}
+
+const tri = (v) => (v === null || v === undefined ? 'not asked' : v ? 'yes' : 'no');
+function people(list, cols) {
+  if (!list.length) return '<p class="small muted">None yet.</p>';
+  return `<div style="overflow-x:auto"><table><tr>${cols.map(([l]) => `<th>${l}</th>`).join('')}</tr>`
+    + list.map((r) => `<tr>${cols.map(([, f]) => `<td>${f(r)}</td>`).join('')}</tr>`).join('') + '</table></div>';
+}
+
+function drawDetail(id) {
+  const d = DETAIL[id], box = $(`crm-detail-${id}`);
+  if (!d || !box) return;
+  const staffCols = [['Name', (r) => esc(r.name)], ['Email', (r) => r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''],
+    ['Phone', (r) => r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ''], ['Teams', (r) => esc(r.teams)],
+    ['Added', (r) => esc(day(r.added_at))], ['Last seen', (r) => esc(ago(r.last_seen_at))]];
+  const teams = d.teams.length ? d.teams.map((t) => {
+    const trained = t.players.filter((p) => p.trained).length, joined = t.players.filter((p) => p.parent_joined).length;
+    return `<details style="margin:6px 0"><summary><b>${esc(t.name)}</b> <span class="small muted">${t.players.length} players \u00b7 ${joined} with a parent joined \u00b7 ${trained} trained in two weeks \u00b7 coach ${esc(t.coaches.join(', ') || 'none')}</span></summary>
+      ${people(t.players, [['Player', (p) => esc(p.name)], ['Jersey', (p) => esc(p.jersey)], ['Position', (p) => esc(p.position)],
+        ['Parent joined', (p) => (p.parent_joined ? 'yes' : 'no')], ['Trained in two weeks', (p) => (p.trained ? 'yes' : 'no')]])}</details>`;
+  }).join('') : '<p class="small muted">No teams yet.</p>';
+  box.innerHTML = `<div class="detail">
+    <h4>Follow up</h4>
+    <div class="crm-filters" style="margin:0">
+      <input type="date" id="fu-on-${id}" value="${esc(d.follow_up.on)}" style="flex:0 0 170px">
+      <input type="text" id="fu-what-${id}" value="${esc(d.follow_up.what)}" placeholder="What about (e.g. check roster is in)" style="flex:1 1 260px;max-width:none">
+      <button type="button" id="fu-save-${id}">Save</button>
+      <button type="button" class="secondary" id="fu-clear-${id}">Clear</button>
+    </div>
+    <h4>Notes</h4>
+    <textarea id="note-${id}" rows="3" placeholder="What was said on the call, what they need"></textarea>
+    <div class="actions" style="margin-top:6px"><button type="button" id="note-add-${id}">Add note</button>
+      <button type="button" class="secondary" data-open="${id}">Look at this program</button><span class="small" id="msg-${id}"></span></div>
+    <div id="notes-${id}">${notesHtml(id, d.notes)}</div>
+    <h4>Directors</h4>${people(d.directors, staffCols)}
+    <h4>Coaches</h4>${people(d.coaches, staffCols)}
+    <h4>Teams and rosters</h4>${teams}
+    <h4>Parents (${d.parents.length})</h4>
+    ${people(d.parents, [['Name', (r) => esc(r.name)], ['Email', (r) => r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''],
+      ['Phone', (r) => esc(r.phone)], ['Player', (r) => esc(r.player)], ['Team', (r) => esc(r.teams)],
+      ['Joined', (r) => (r.has_account ? 'yes' : 'no')], ['OK to market', (r) => tri(r.marketing)]])}
+    <p class="small muted" style="margin:6px 0 0">"OK to market" is the parent's own answer. Only a yes may be contacted about anything other than their child's training.</p>
+    <h4>What happened</h4>
+    <div class="timeline">${d.timeline.map((e) => `<div><span class="muted">${esc(day(e.at))}</span> ${esc(e.what)}</div>`).join('') || '<p class="small muted">Nothing yet.</p>'}</div>
+  </div>`;
+  $(`fu-save-${id}`).addEventListener('click', () => saveFollowUp(id, $(`fu-on-${id}`).value, $(`fu-what-${id}`).value));
+  $(`fu-clear-${id}`).addEventListener('click', () => saveFollowUp(id, '', ''));
+  $(`note-add-${id}`).addEventListener('click', () => addNote(id));
+  box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openProgram(b)));
+  wireNotes(id);
+}
+
+function notesHtml(id, list) {
+  return list.map((n) => `<div class="prog small" style="padding:8px 0"><span class="muted">${esc(day(n.at))} \u00b7 ${esc(n.author)}</span>
+    <button type="button" class="tiny" data-note-del="${n.id}" style="float:right">Delete</button>
+    <div style="white-space:pre-wrap;margin-top:2px">${esc(n.body)}</div></div>`).join('');
+}
+function wireNotes(id) {
+  $(`notes-${id}`).querySelectorAll('[data-note-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Delete this note?')) return;
+    try { DETAIL[id].notes = (await call(`/api/admin/crm/programs/${id}/notes/${b.dataset.noteDel}`, { method: 'DELETE' })).notes; drawDetail(id); }
+    catch (e) { $(`msg-${id}`).textContent = e.message; }
+  }));
+}
+async function addNote(id) {
+  const body = $(`note-${id}`).value.trim();
+  if (!body) return;
+  try { DETAIL[id].notes = (await call(`/api/admin/crm/programs/${id}/notes`, { method: 'POST', body: { body } })).notes; drawDetail(id); }
+  catch (e) { $(`msg-${id}`).textContent = e.message; }
+}
+async function saveFollowUp(id, on, what) {
+  try {
+    const r = await call(`/api/admin/crm/programs/${id}/follow-up`, { method: 'PUT', body: { on, what } });
+    DETAIL[id].follow_up = r.follow_up;
+    await loadCrm();
+    $(`msg-${id}`).textContent = on ? `Follow-up saved for ${on}.` : 'Follow-up cleared.';
+  } catch (e) { $(`msg-${id}`).textContent = e.message; }
+}
+
+async function downloadContacts() {
+  try {
+    const sport = $('crm-sport').value;
+    const res = await fetch(`/api/admin/crm/contacts.csv${sport ? '?sport=' + encodeURIComponent(sport) : ''}`, { headers: { Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = `0ffdays-contacts${sport ? '-' + sport : ''}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { $('crm-err').textContent = e.message; $('crm-err').classList.remove('hidden'); }
+}
+
+async function loadCrm() {
+  try {
+    CRM = await call('/api/admin/crm');
+    const keep = $('crm-sport').value, keepStage = $('crm-stage').value;
+    $('crm-sport').innerHTML = '<option value="">Every sport</option>' + CRM.sports.map((s) => `<option value="${esc(s.sport)}">${esc(s.label)}</option>`).join('');
+    $('crm-sport').value = CRM.sports.some((s) => s.sport === keep) ? keep : '';
+    $('crm-stage').innerHTML = '<option value="">Every stage</option>' + CRM.stages.map((s) => `<option value="${s.key}">${esc(s.label)}</option>`).join('');
+    $('crm-stage').value = keepStage;
+    renderCrm();
+  } catch (e) { $('crm-err').textContent = e.message; $('crm-err').classList.remove('hidden'); }
+}
+['crm-sport', 'crm-stage', 'crm-needs'].forEach((id) => $(id).addEventListener('change', renderCrm));
+$('crm-search').addEventListener('input', renderCrmList);
+$('crm-csv').addEventListener('click', downloadContacts);
+$('pagetabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => {
+  $('pagetabs').querySelectorAll('[data-page]').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-pane]').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== b.dataset.page));
+}));
+
 async function load(quiet) {
   try {
     DATA = await call('/api/admin/overview');
+    loadCrm();
     loadWall();
     loadLog();
     call('/api/admin/me').then((m) => { $('who').textContent = m.name; }).catch(() => {});

@@ -1,0 +1,59 @@
+# Customers (the operator's CRM)
+
+The **Customers** tab is the first thing on the master admin page (`/admin`). It is for the operator only.
+
+## What fills it
+
+Nothing is typed in to keep it current. A program appears the moment a director presses **Start a program**, and
+everything the director adds rolls up under it:
+
+| Comes from | Shown as |
+|---|---|
+| Start a program (name, sport, director) | The program, its sport, the director's name, email and phone |
+| Create a team, add a coach | Teams, with their coaches; the coaches with email, phone, teams and when last seen |
+| Roster upload, typed roster, Add a player | Players per team (jersey, position, parent joined, trained in two weeks) |
+| Parent columns in the roster, parents who join | Parents with email, phone, player, team, joined or not, and their own marketing answer |
+| Training | Athletes who trained this week, sessions this week against last week |
+| Invoices (Money tab) | Billing status on each program |
+
+The operator adds two things by hand: **notes** (signed with the admin's name) and a **follow-up date**.
+
+## Stages
+
+Signed up, Setting up (has a team), Roster in, Families joining (a parent has joined), Training (someone trained in
+the last 14 days), Gone quiet (trained before, nobody in 14 days).
+
+## Needs a call
+
+A program is flagged, and listed first, when:
+
+* a follow-up you set is due;
+* an invoice is overdue;
+* it signed up 3 days ago and has no team;
+* it has had teams for 7 days and no roster;
+* its roster has been in for 7 days and no parent has joined;
+* parents joined 7 days ago and nobody has trained;
+* nobody has trained in 14 days;
+* training fell by more than half against last week (from at least 5 sessions);
+* it has a roster but no season dates, so it cannot be invoiced;
+* its season ends within 30 days (time to talk about next season).
+
+The thresholds are constants at the top of `offdays/crm.py`.
+
+## By sport
+
+One row per sport the directors picked: programs, how many are training, teams, coaches, athletes, athletes who
+trained this week, parents joined, and money paid. Tapping a sport filters the program list to it.
+
+## Download contacts
+
+A spreadsheet of every director, coach and parent, cut by the sport filter. Parents carry their own marketing
+answer (yes / no / not asked). **Only a yes may be contacted about anything other than their child's training**; a
+sponsor or partner message to a parent who did not say yes is a TCPA problem, not a tone problem. Staff read "n/a".
+
+## Rules
+
+* Operator only: every route is behind the master admin door; a director's sign-in is refused. No other route reads
+  `crm_notes` or `crm_accounts` (pinned by `tests/test_crm.py`).
+* Looking changes nothing in any program.
+* Programs named "UI health..." (the automatic UI check's throwaways) are not customers and are left out.

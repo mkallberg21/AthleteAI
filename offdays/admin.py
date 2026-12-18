@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field
 
 from . import clock
 from . import billing as billing_mod
+from . import crm as crm_mod
 from . import funnel as funnel_mod
 from . import master as master_mod
 
@@ -291,6 +292,20 @@ class CatchUpRequest(BaseModel):
     days_until_due: int = Field(default=30, ge=1, le=120)
 
 
+class NoteRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class FollowUpRequest(BaseModel):
+    on: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    what: str = Field(default="", max_length=300)
+
+
+def _billing_map(conn: sqlite3.Connection) -> dict[int, dict[str, Any]]:
+    keep = ("status", "amount_cents", "invoiced_cents", "paid_cents", "overdue_cents")
+    return {int(o["id"]): {k: v for k, v in _program_row(conn, o).items() if k in keep} for o in _real_programs(conn)}
+
+
 class PaidRequest(BaseModel):
     note: str = Field(default="", max_length=200)
 
@@ -476,6 +491,51 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
     @router.get("/api/admin/overview")
     def admin_overview(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         return overview(conn)
+
+    # ------------------------------------------------ the customer list (offdays/crm.py)
+    @router.get("/api/admin/crm")
+    def admin_crm(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """Every program, what it has set up, its stage, and what might need a call. Reads only."""
+        return crm_mod.overview(conn, _billing_map(conn))
+
+    @router.get("/api/admin/crm/contacts.csv")
+    def admin_crm_csv(sport: str = "", role: str = "", _: dict = Depends(operator),
+                      conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        from fastapi.responses import Response
+        if role not in ("", "director", "coach", "parent"):
+            raise HTTPException(status_code=400, detail="role is director, coach or parent")
+        return Response(crm_mod.contacts_csv(conn, sport=sport, role=role), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="0ffdays-contacts.csv"',
+                                 "Cache-Control": "no-store"})
+
+    @router.get("/api/admin/crm/programs/{org_id}")
+    def admin_crm_program(org_id: int, _: dict = Depends(operator),
+                          conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        got = crm_mod.detail(conn, org_id, _billing_map(conn).get(org_id))
+        if got is None:
+            raise HTTPException(status_code=404, detail="unknown program")
+        return got
+
+    @router.post("/api/admin/crm/programs/{org_id}/notes", status_code=201)
+    def admin_crm_note(org_id: int, body: NoteRequest, who: dict = Depends(operator),
+                       conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if crm_mod.add_note(conn, org_id, who["name"], body.body) is None:
+            raise HTTPException(status_code=404, detail="unknown program")
+        return {"notes": crm_mod.notes(conn, org_id)}
+
+    @router.delete("/api/admin/crm/programs/{org_id}/notes/{note_id}")
+    def admin_crm_note_delete(org_id: int, note_id: int, _: dict = Depends(operator),
+                              conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if not crm_mod.delete_note(conn, org_id, note_id):
+            raise HTTPException(status_code=404, detail="no such note")
+        return {"notes": crm_mod.notes(conn, org_id)}
+
+    @router.put("/api/admin/crm/programs/{org_id}/follow-up")
+    def admin_crm_follow_up(org_id: int, body: FollowUpRequest, _: dict = Depends(operator),
+                            conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if not crm_mod.set_follow_up(conn, org_id, body.on, body.what):
+            raise HTTPException(status_code=404, detail="unknown program")
+        return {"follow_up": {"on": body.on, "what": body.what.strip() if body.on else ""}}
 
     @router.get("/api/admin/showcase")
     def admin_showcase(_: dict = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:

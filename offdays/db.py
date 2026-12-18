@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 53
+SCHEMA_VERSION = 54
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1168,6 +1168,24 @@ CREATE TABLE IF NOT EXISTS invoiced_athletes (
     PRIMARY KEY (invoice_id, athlete_id)
 );
 -- Stripe events already applied, so a retried delivery changes nothing.
+-- The operator's customer list (offdays/crm.py): notes from calls and a day to follow up. Operator only; no
+-- director, coach, parent or athlete route reads these.
+CREATE TABLE IF NOT EXISTS crm_notes (
+    id          INTEGER PRIMARY KEY,
+    org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    author      TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_crm_notes_org ON crm_notes(org_id);
+
+CREATE TABLE IF NOT EXISTS crm_accounts (
+    org_id          INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    follow_up_on    TEXT NOT NULL DEFAULT '',
+    follow_up_what  TEXT NOT NULL DEFAULT '',
+    updated_at      TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS stripe_events (
     id          TEXT PRIMARY KEY,
     received_at TEXT NOT NULL
