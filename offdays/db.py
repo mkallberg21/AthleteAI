@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 55
+SCHEMA_VERSION = 56
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1161,10 +1161,37 @@ CREATE TABLE IF NOT EXISTS org_invoices (
     created_at        TEXT NOT NULL,
     sent_at           TEXT,
     paid_at           TEXT,
-    updated_at        TEXT
+    updated_at        TEXT,
+    -- Wire invoices (offdays/wire_invoice.py) carry their own number and due day; Stripe's carry neither here.
+    number            TEXT NOT NULL DEFAULT '',
+    due_on            TEXT NOT NULL DEFAULT '',
+    method            TEXT NOT NULL DEFAULT 'stripe'
 );
 CREATE INDEX IF NOT EXISTS idx_org_invoices_org ON org_invoices(org_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_org_invoices_stripe ON org_invoices(stripe_invoice_id);
+-- The operator's wire instructions, printed on every wire invoice (offdays/wire_invoice.py). One row. Read only by
+-- that module and the master admin page; the full account number is never sent back to the page.
+CREATE TABLE IF NOT EXISTS wire_settings (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    beneficiary_name    TEXT NOT NULL DEFAULT '',
+    beneficiary_address TEXT NOT NULL DEFAULT '',
+    bank_name           TEXT NOT NULL DEFAULT '',
+    bank_address        TEXT NOT NULL DEFAULT '',
+    routing_number      TEXT NOT NULL DEFAULT '',
+    account_number      TEXT NOT NULL DEFAULT '',
+    swift               TEXT NOT NULL DEFAULT '',
+    verify_phone        TEXT NOT NULL DEFAULT '',
+    due_days            INTEGER NOT NULL DEFAULT 30,
+    updated_at          TEXT NOT NULL
+);
+-- The invoice exactly as it was emailed, kept under the program.
+CREATE TABLE IF NOT EXISTS invoice_documents (
+    invoice_id  INTEGER PRIMARY KEY REFERENCES org_invoices(id) ON DELETE CASCADE,
+    filename    TEXT NOT NULL,
+    pdf         BLOB NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS invoiced_athletes (
     invoice_id INTEGER NOT NULL REFERENCES org_invoices(id) ON DELETE CASCADE,
     athlete_id INTEGER NOT NULL,
@@ -1592,6 +1619,11 @@ def path_of(conn: sqlite3.Connection) -> str:
 # they have to be applied explicitly or an upgraded deployment reads a schema it
 # does not have.
 ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "org_invoices": [
+        ("number", "TEXT NOT NULL DEFAULT ''"),
+        ("due_on", "TEXT NOT NULL DEFAULT ''"),
+        ("method", "TEXT NOT NULL DEFAULT 'stripe'"),
+    ],
     "master_admins": [
         ("alert_email", "TEXT NOT NULL DEFAULT ''"),
     ],

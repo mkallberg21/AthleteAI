@@ -129,6 +129,7 @@ offdays/
   team_board.py     Team leaderboard: XP among teammates, on for the teams the director picks
   crm.py            Customer list for the operator: every program and what it has set up, by sport
   enrollment.py     The director confirms every team is in; the operator is emailed each morning to invoice
+  wire_invoice.py   Season invoice with wire instructions: made, kept as a PDF and emailed when a director confirms
   clip_share.py     A clip sent to one team is passed to the other coaches, one button to send it on
   benchmarks.py     Age-banded weekly time budgets and peer context
   positions.py      Canonical positions, aliases, and per-position drill mix
@@ -2792,11 +2793,11 @@ prints it; and tests assert both that the README matches the code and that the
 tool is not over-counting itself.
 
 ```
-SQL lives in 67 modules across 988 call sites.
+SQL lives in 68 modules across 1000 call sites.
 store.py holds 28% of them.
 
-2087 occurrences are mechanical (search-and-replace with tests behind it).
-106 need judgement.
+2126 occurrences are mechanical (search-and-replace with tests behind it).
+107 need judgement.
 ```
 
 The judgement work is the real cost: `lastrowid` has to become `INSERT ...

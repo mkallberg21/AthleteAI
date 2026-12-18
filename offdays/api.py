@@ -5161,10 +5161,23 @@ def confirm_enrollment(
     except enrollment.EnrollmentError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     # Tell the operator now, so the season invoice can go out today. Never lets mail break the director's page.
+    # Make, keep and email the season invoice with the wire instructions (offdays/wire_invoice.py), then tell the
+    # operator what happened. Never lets either break the director's page: the confirmation stands regardless.
+    from . import wire_invoice
+    queued: list[int] = []
     try:
-        _send_now(store, enrollment.confirmed_now(store.conn, principal.org_id), background)
+        line = enrollment.line_for(store.conn, principal.org_id)
+        ops = enrollment.recipients(store.conn)
+        invoice = None
+        if line is not None and line["what"] == "season":
+            invoice = wire_invoice.issue_season(store.conn, principal.org_id,
+                                                reply_to=ops[0]["email"] if ops else "")
+            queued += invoice.get("queued", [])
+        queued += enrollment.confirmed_now(store.conn, principal.org_id, line=line, invoice=invoice)
     except Exception:  # noqa: BLE001
-        logger.exception("operator alert for program %s failed", principal.org_id)
+        store.conn.rollback()
+        logger.exception("invoice or operator alert for program %s failed", principal.org_id)
+    _send_now(store, queued, background)
     return st
 
 

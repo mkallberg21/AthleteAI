@@ -57,3 +57,15 @@ sponsor or partner message to a parent who did not say yes is a TCPA problem, no
   `crm_notes` or `crm_accounts` (pinned by `tests/test_crm.py`).
 * Looking changes nothing in any program.
 * Programs named "UI health..." (the automatic UI check's throwaways) are not customers and are left out.
+
+## Invoices sent automatically (wire)
+
+When a director confirms every team (Teams tab, "All your teams"), and the wire instructions are filled in on the
+Money tab, the season invoice is made at once: athletes x season days x the per athlete per day rate. It is kept as a
+PDF under the program (Customers, open the program, Invoices) and emailed to the director with a copy to you. The
+email body has no bank details; they are only on the attached PDF, with a line to call your number before wiring.
+
+* One season invoice per program. Players added later are a catch-up invoice on the Money tab.
+* Mark it paid on the Money tab when the wire lands. Past its due day and unpaid, it shows Overdue.
+* "Send" on a wire invoice emails the same kept PDF again.
+* No wire instructions, or no director email: nothing is sent, and your confirmation email says why.

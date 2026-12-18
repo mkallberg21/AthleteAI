@@ -292,6 +292,18 @@ class CatchUpRequest(BaseModel):
     days_until_due: int = Field(default=30, ge=1, le=120)
 
 
+class WireRequest(BaseModel):
+    beneficiary_name: str = Field(default="", max_length=120)
+    beneficiary_address: str = Field(default="", max_length=300)
+    bank_name: str = Field(default="", max_length=120)
+    bank_address: str = Field(default="", max_length=300)
+    routing_number: str = Field(default="", max_length=20)
+    account_number: str = Field(default="", max_length=40)
+    swift: str = Field(default="", max_length=11)
+    verify_phone: str = Field(default="", max_length=30)
+    due_days: int = Field(default=30, ge=1, le=120)
+
+
 class AlertEmailRequest(BaseModel):
     email: str = Field(default="", max_length=200)
 
@@ -425,6 +437,11 @@ def _set_status(conn: sqlite3.Connection, invoice_id: int, status: str, *, note:
     conn.commit()
 
 
+def _is_wire(inv: sqlite3.Row) -> bool:
+    """A wire invoice (offdays/wire_invoice.py) lives only here; Stripe has never heard of it."""
+    return str(inv["stripe_invoice_id"] or "").startswith("wire:")
+
+
 def _invoice(conn: sqlite3.Connection, invoice_id: int) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM org_invoices WHERE id = ?", (invoice_id,)).fetchone()
     if row is None:
@@ -491,6 +508,33 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
             return {"alert_email": enrollment.set_alert_email(conn, who["id"], body.email)}
         except enrollment.EnrollmentError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/admin/wire")
+    def admin_wire(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """The wire instructions printed on invoices. The full account number never comes back."""
+        from . import wire_invoice
+        return wire_invoice.public(conn)
+
+    @router.put("/api/admin/wire")
+    def admin_wire_save(body: WireRequest, _: dict = Depends(operator),
+                        conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        from . import wire_invoice
+        try:
+            return wire_invoice.save(conn, body.model_dump())
+        except wire_invoice.WireError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/admin/invoices/{invoice_id}/pdf")
+    def admin_invoice_pdf(invoice_id: int, _: dict = Depends(operator),
+                          conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        from fastapi.responses import Response
+        from . import wire_invoice
+        doc = wire_invoice.document(conn, invoice_id)
+        if doc is None:
+            raise HTTPException(status_code=404, detail="no PDF kept for that invoice")
+        return Response(doc["pdf"], media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{doc["filename"]}"',
+                                 "Cache-Control": "no-store"})
 
     @router.get("/api/admin/ready-to-invoice")
     def admin_ready(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
@@ -611,6 +655,10 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         inv = _invoice(conn, invoice_id)
         if inv["status"] not in ("draft", "sent", "overdue"):
             raise HTTPException(status_code=400, detail=f"a {inv['status']} invoice cannot be sent")
+        if _is_wire(inv):
+            from . import wire_invoice
+            return {"invoice_id": invoice_id, "status": inv["status"],
+                    "resent_to": wire_invoice.resend(conn, invoice_id)}
         sent = gateway().send_invoice(inv["stripe_invoice_id"])
         conn.execute("UPDATE org_invoices SET status = CASE WHEN status = 'draft' THEN 'sent' ELSE status END, "
                      "hosted_url = COALESCE(NULLIF(?, ''), hosted_url), sent_at = ?, updated_at = ? WHERE id = ?",
@@ -625,7 +673,8 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         inv = _invoice(conn, invoice_id)
         if inv["status"] in ("void", "paid"):
             raise HTTPException(status_code=400, detail=f"already {inv['status']}")
-        gateway().mark_paid(inv["stripe_invoice_id"])
+        if not _is_wire(inv):
+            gateway().mark_paid(inv["stripe_invoice_id"])
         _set_status(conn, invoice_id, "paid", note=body.note.strip())
         return {"invoice_id": invoice_id, "status": "paid"}
 
@@ -636,7 +685,8 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         if inv["status"] == "paid":
             raise HTTPException(status_code=400, detail="a paid invoice cannot be voided; refund it in Stripe")
         if inv["status"] != "void":
-            gateway().void_invoice(inv["stripe_invoice_id"])
+            if not _is_wire(inv):
+                gateway().void_invoice(inv["stripe_invoice_id"])
             _set_status(conn, invoice_id, "void")
             # the athletes on it are free to be invoiced again
         return {"invoice_id": invoice_id, "status": "void"}

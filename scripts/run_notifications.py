@@ -153,6 +153,11 @@ def main() -> int:
     try:
         from offdays import enrollment
 
+        from offdays import wire_invoice
+
+        late = wire_invoice.mark_overdue(conn)
+        if late:
+            print(f"wire invoices now overdue: {late}")
         ready = enrollment.daily(conn, dry_run=args.no_email)
         if ready["queued"]:
             print(f"ready to invoice: {ready['programs']} programs, emailed {ready['queued']} admins")

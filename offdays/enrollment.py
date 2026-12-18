@@ -177,14 +177,25 @@ def _money(cents: int) -> str:
     return f"${int(cents or 0) / 100:,.2f}"
 
 
-def compose(lines: list[dict[str, Any]], *, now: bool = False) -> tuple[str, str, str]:
+def compose(lines: list[dict[str, Any]], *, now: bool = False,
+            invoice: dict[str, Any] | None = None) -> tuple[str, str, str]:
     base = (CONFIG.app_base_url or "https://app.0ffdays.com").rstrip("/")
     link = base + ADMIN_PAGE
     n = len(lines)
     subject = (f"0FFDAYS: {lines[0]['name']} confirmed every team, ready to invoice" if now
                else f"0FFDAYS: {n} program{'s' if n != 1 else ''} ready to invoice")
-    footer = ("Each morning you get a reminder while a program is still waiting. Nothing has been invoiced or sent."
-              if now else "You get this email each morning while a program is waiting. Nothing has been invoiced or sent.")
+    if invoice and invoice.get("issued"):
+        subject = f"0FFDAYS: {lines[0]['name']} confirmed every team, invoice {invoice['number']} sent"
+        footer = (f"Invoice {invoice['number']} for {_money(invoice['amount_cents'])}, due {invoice['due_on']}, was "
+                  f"emailed to {invoice['to']} with your wire instructions, and you were copied. It is saved under the "
+                  "program in Customers. Mark it paid on the Money tab when the wire arrives.")
+    elif invoice is not None:
+        footer = (f"No invoice was sent: {invoice.get('why', 'unknown reason')}. Make it on the Money tab. Each "
+                  "morning you get a reminder while a program is still waiting.")
+    else:
+        footer = ("Each morning you get a reminder while a program is still waiting. Nothing has been invoiced or sent."
+                  if now else
+                  "You get this email each morning while a program is waiting. Nothing has been invoiced or sent.")
     text_rows, html_rows = [], []
     for p in lines:
         season = f"{p['season_starts_on']} to {p['season_ends_on']}"
@@ -215,13 +226,19 @@ def compose(lines: list[dict[str, Any]], *, now: bool = False) -> tuple[str, str
     return subject, text, html
 
 
-def confirmed_now(conn: sqlite3.Connection, org_id: int) -> list[int]:
-    """Email the operator straight away that this program's director confirmed every team. Returns the queued ids,
-    for the caller to send now; the hourly job retries anything that does not go."""
-    line = next((d for d in due(conn) if d["org_id"] == org_id), None)
+def line_for(conn: sqlite3.Connection, org_id: int) -> dict[str, Any] | None:
+    """What the operator would be told about this program, read before anything is invoiced."""
+    return next((d for d in due(conn) if d["org_id"] == org_id), None)
+
+
+def confirmed_now(conn: sqlite3.Connection, org_id: int, *, line: dict[str, Any] | None = None,
+                  invoice: dict[str, Any] | None = None) -> list[int]:
+    """Email the operator straight away that this program's director confirmed every team, and what happened to the
+    invoice. Returns the queued ids, for the caller to send now; the hourly job retries anything that does not go."""
+    line = line or line_for(conn, org_id)
     if line is None:
         return []
-    subject, text, html = compose([line], now=True)
+    subject, text, html = compose([line], now=True, invoice=invoice)
     queued = []
     for r in recipients(conn):
         made = mailer.enqueue(conn, to_email=r["email"], subject=subject, html=html, text=text,

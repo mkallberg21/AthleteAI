@@ -25,6 +25,7 @@ from typing import Any
 
 from . import clock
 from . import csv_safe
+from . import wire_invoice as wire_invoice_mod
 from . import enrollment as enrollment_mod
 from . import funnel as funnel_mod
 from . import sports as sports_mod
@@ -307,6 +308,7 @@ def detail(conn: sqlite3.Connection, org_id: int, billing: dict[str, Any] | None
     return {**head,
             "directors": _staff(conn, org_id, "director"), "coaches": _staff(conn, org_id, "coach"),
             "teams": teams, "parents": _parents(conn, org_id),
+            "invoices": wire_invoice_mod.for_program(conn, org_id),
             "timeline": timeline(conn, org_id), "notes": notes(conn, org_id)}
 
 
@@ -342,10 +344,12 @@ def timeline(conn: sqlite3.Connection, org_id: int, limit: int = 80) -> list[dic
         ev.append((m["first_parent"], "First parent joined"))
     if m["first_session"]:
         ev.append((m["first_session"], "First training session"))
-    for r in conn.execute("SELECT kind, amount_cents, created_at, paid_at, status FROM org_invoices "
+    for r in conn.execute("SELECT kind, amount_cents, created_at, sent_at, paid_at, status FROM org_invoices "
                           "WHERE org_id = ?", (org_id,)):
         amount = f"${int(r['amount_cents'] or 0) / 100:,.2f}"
         ev.append((r["created_at"] or "", f"Invoice made ({r['kind']}, {amount})"))
+        if r["sent_at"]:
+            ev.append((r["sent_at"], f"Invoice sent ({amount})"))
         if r["paid_at"]:
             ev.append((r["paid_at"], f"Invoice paid ({amount})"))
     for r in conn.execute("SELECT author, body, created_at FROM crm_notes WHERE org_id = ?", (org_id,)):

@@ -415,6 +415,9 @@ def _attachments(conn: sqlite3.Connection, row: sqlite3.Row) -> list[tuple[str, 
     if "attachment" not in row.keys() or not row["attachment"]:
         return []
     try:
+        if row["attachment"].startswith("invoice:"):
+            from . import wire_invoice
+            return wire_invoice.attachments_for(conn, row["attachment"])
         from . import parent_guide
         return parent_guide.attachments_for(conn, row["attachment"])
     except Exception:  # noqa: BLE001

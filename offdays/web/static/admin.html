@@ -56,6 +56,9 @@
   .detail td,.detail th{padding:5px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
   .detail textarea{width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
   .timeline div{padding:3px 0;font-size:.85rem}
+  .wire-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 16px}
+  .wire-grid label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0}
+  .wire-grid textarea{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
 </style>
 </head>
 <body>
@@ -131,6 +134,26 @@
       <h2>Money</h2>
       <div class="big-numbers" id="money"></div>
       <p class="small muted" style="margin:10px 0 0" id="money-note"></p>
+    </div>
+
+    <div class="card card--wide" id="wire-card">
+      <h2>Wire instructions</h2>
+      <p class="small muted" style="margin:0 0 10px">Printed on every invoice. When a director confirms every team, the season invoice is made
+        from these, emailed to the director with a copy to you, and kept under the program. Nothing is invoiced until they are complete.</p>
+      <div id="wire-state" class="small" style="margin:0 0 10px"></div>
+      <div class="wire-grid">
+        <label>Beneficiary (account name)<input id="w-beneficiary_name" autocomplete="off"></label>
+        <label>Beneficiary address<textarea id="w-beneficiary_address" rows="2"></textarea></label>
+        <label>Bank name<input id="w-bank_name" autocomplete="off"></label>
+        <label>Bank address (optional)<textarea id="w-bank_address" rows="2"></textarea></label>
+        <label>Routing number (ABA)<input id="w-routing_number" inputmode="numeric" autocomplete="off"></label>
+        <label>Account number<input id="w-account_number" autocomplete="off" placeholder=""></label>
+        <label>SWIFT (only for wires from abroad)<input id="w-swift" autocomplete="off"></label>
+        <label>Phone to confirm a wire<input id="w-verify_phone" autocomplete="off"></label>
+        <label>Days to pay<input id="w-due_days" type="number" min="1" max="120"></label>
+      </div>
+      <div class="actions" style="margin-top:8px"><button type="button" id="wire-save" style="width:auto">Save wire instructions</button>
+        <span class="small" id="wire-msg"></span></div>
     </div>
 
     <div class="card card--wide" id="wall-card">
@@ -470,6 +493,12 @@ function drawDetail(id) {
       ['Phone', (r) => esc(r.phone)], ['Player', (r) => esc(r.player)], ['Team', (r) => esc(r.teams)],
       ['Joined', (r) => (r.has_account ? 'yes' : 'no')], ['OK to market', (r) => tri(r.marketing)]])}
     <p class="small muted" style="margin:6px 0 0">"OK to market" is the parent's own answer. Only a yes may be contacted about anything other than their child's training.</p>
+    <h4>Invoices (${d.invoices.length})</h4>
+    ${d.invoices.length ? people(d.invoices, [['Number', (r) => esc(r.number || '(Stripe)')], ['Amount', (r) => usd(r.amount_cents)],
+      ['Status', (r) => esc((STATUS[r.status] || [r.status])[0])], ['Sent to', (r) => esc(r.email)],
+      ['Sent', (r) => esc(day(r.sent_at))], ['Due', (r) => esc(r.due_on)], ['Paid', (r) => esc(day(r.paid_at))],
+      ['PDF', (r) => (r.has_pdf ? `<button type="button" class="tiny" data-pdf="${r.id}" data-name="${esc(r.number)}">Download</button>` : '')]])
+      : '<p class="small muted">None yet. The season invoice is made and kept here when the director confirms every team.</p>'}
     <h4>What happened</h4>
     <div class="timeline">${d.timeline.map((e) => `<div><span class="muted">${esc(day(e.at))}</span> ${esc(e.what)}</div>`).join('') || '<p class="small muted">Nothing yet.</p>'}</div>
   </div>`;
@@ -477,6 +506,7 @@ function drawDetail(id) {
   $(`fu-clear-${id}`).addEventListener('click', () => saveFollowUp(id, '', ''));
   $(`note-add-${id}`).addEventListener('click', () => addNote(id));
   box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openProgram(b)));
+  box.querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', () => downloadPdf(b.dataset.pdf, b.dataset.name)));
   wireNotes(id);
 }
 
@@ -506,6 +536,36 @@ async function saveFollowUp(id, on, what) {
     $(`msg-${id}`).textContent = on ? `Follow-up saved for ${on}.` : 'Follow-up cleared.';
   } catch (e) { $(`msg-${id}`).textContent = e.message; }
 }
+
+async function downloadPdf(id, number) {
+  try {
+    const res = await fetch(`/api/admin/invoices/${id}/pdf`, { headers: { Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = `0FFDAYS-invoice-${number || id}.pdf`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { alert(e.message); }
+}
+
+const WIRE = ['beneficiary_name', 'beneficiary_address', 'bank_name', 'bank_address', 'routing_number', 'account_number', 'swift', 'verify_phone', 'due_days'];
+async function loadWire() {
+  try {
+    const w = await call('/api/admin/wire');
+    WIRE.forEach((k) => { if (k !== 'account_number') $(`w-${k}`).value = w[k] ?? ''; });
+    $('w-account_number').value = '';
+    $('w-account_number').placeholder = w.account_last4 ? `On file, ending ${w.account_last4}. Leave blank to keep it.` : '';
+    $('wire-state').innerHTML = w.complete
+      ? '<span class="pill ok">Ready</span> Season invoices go out automatically when a director confirms every team.'
+      : '<span class="pill warn">Not set up</span> Until these are complete, a confirmation only emails you.';
+  } catch (e) { $('wire-msg').textContent = e.message; }
+}
+$('wire-save').addEventListener('click', async () => {
+  const body = {};
+  WIRE.forEach((k) => { body[k] = k === 'due_days' ? Number($(`w-${k}`).value || 30) : $(`w-${k}`).value; });
+  try { await call('/api/admin/wire', { method: 'PUT', body }); $('wire-msg').textContent = 'Saved.'; await loadWire(); }
+  catch (e) { $('wire-msg').textContent = e.message; }
+});
 
 async function downloadContacts() {
   try {
@@ -544,6 +604,7 @@ $('alert-save').addEventListener('click', async () => {
 
 async function loadCrm() {
   loadReady();
+  loadWire();
   try {
     CRM = await call('/api/admin/crm');
     const keep = $('crm-sport').value, keepStage = $('crm-stage').value;
