@@ -157,8 +157,8 @@
     </div>
 
     <div class="card card--wide" id="wall-card">
-      <h2>Website wall</h2>
-      <p class="small muted" style="margin:0 0 8px">Badges directors uploaded and agreed to show. Nothing is public until you approve it. Look at each image first.</p>
+      <h2>Website banner</h2>
+      <p class="small muted" style="margin:0 0 8px">Every program that uploads a badge scrolls across 0ffdays.com, as the director agreed at sign up. Nothing to approve. Take one down only if something is wrong with it.</p>
       <div id="wall"></div>
       <div id="wall-err" class="err hidden"></div>
     </div>
@@ -352,20 +352,20 @@ async function act(btn) {
 }
 
 function wallRow(p, live) {
+  const act = live ? ['hide', 'Take down'] : ['approve', 'Put back'];
   return `<div class="prog" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
     <div style="width:120px;height:80px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px">
       <img src="${esc(p.logo)}" alt="" style="max-width:112px;max-height:72px"></div>
     <div style="flex:1 1 160px;min-width:0"><b>${esc(p.name)}</b>
-      <div class="small muted">${live ? 'Live on the website' : 'Waiting for you'}</div></div>
-    <div class="actions">${live ? '' : `<button type="button" data-wall="approve" data-org="${p.org_id}">Approve</button>`}
-      <button type="button" class="secondary" data-wall="hide" data-org="${p.org_id}">${live ? 'Take down' : 'Do not use'}</button></div>
+      <div class="small muted">${live ? 'On the website' : 'Taken down'}</div></div>
+    <div class="actions"><button type="button" class="secondary" data-wall="${act[0]}" data-org="${p.org_id}">${act[1]}</button></div>
   </div>`;
 }
 
 async function loadWall() {
   try {
     const w = await call('/api/admin/showcase');
-    const rows = [...w.waiting.map((p) => wallRow(p, false)), ...w.live.map((p) => wallRow(p, true))];
+    const rows = [...w.live.map((p) => wallRow(p, true)), ...w.taken_down.map((p) => wallRow(p, false))];
     $('wall').innerHTML = rows.length ? rows.join('') : '<p class="muted">No badges yet.</p>';
     $('wall').querySelectorAll('[data-wall]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;

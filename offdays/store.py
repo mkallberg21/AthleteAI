@@ -1787,12 +1787,10 @@ class Store:
             status = "withdrawn"
         elif not logo:
             status = "no_logo"
-        elif row["showcase_approved_logo"] == logo:
-            status = "live"
         elif row["showcase_approved_logo"] == "!" + logo:
-            status = "declined"
+            status = "taken_down"
         else:
-            status = "waiting"
+            status = "live"
         return {"allowed": allowed, "status": status}
 
     def set_showcase_allowed(self, org_id: int, allowed: bool) -> dict[str, Any]:
@@ -1811,10 +1809,11 @@ class Store:
                 and (CONFIG.uploads_dir / r["logo_file"]).exists()]
 
     def public_showcase(self) -> list[dict[str, str]]:
-        """The wall on the website: only what has been looked at and approved."""
+        """The scrolling banner on the website: every program whose director agreed at sign-up (and has not taken it
+        back) and uploaded a badge. Nobody approves it first; the operator can take one down afterwards."""
         out = []
         for r in self._showcase_rows():
-            if r["showcase_approved_logo"] != r["logo_file"]:
+            if r["showcase_approved_logo"] == "!" + r["logo_file"]:
                 continue
             sport = sports.normalize(r["sport"])
             out.append({"name": r["name"], "sport": sport.label if sport else "",
@@ -1822,16 +1821,15 @@ class Store:
         return out
 
     def showcase_review(self) -> dict[str, list[dict[str, Any]]]:
-        """For the operator: images waiting for a look, and the ones live now."""
-        waiting, live = [], []
+        """For the operator: what is on the website banner now, and what was taken down."""
+        live, down = [], []
         for r in self._showcase_rows():
             item = {"org_id": r["id"], "name": r["name"], "logo": f"/uploads/{r['logo_file']}"}
-            if r["showcase_approved_logo"] == "!" + r["logo_file"]:
-                continue  # hidden by the operator: stays down until a different image is uploaded
-            (live if r["showcase_approved_logo"] == r["logo_file"] else waiting).append(item)
-        return {"waiting": waiting, "live": live}
+            (down if r["showcase_approved_logo"] == "!" + r["logo_file"] else live).append(item)
+        return {"live": live, "taken_down": down}
 
     def approve_showcase(self, org_id: int) -> None:
+        """Put back a badge the operator took down. Nothing else needs it: a badge is shown without approval."""
         row = self.conn.execute(
             "SELECT showcase_ok, logo_file FROM organizations WHERE id = ?", (org_id,)).fetchone()
         if row is None:
@@ -1846,8 +1844,8 @@ class Store:
         if self.conn.execute("SELECT 1 FROM organizations WHERE id = ?", (org_id,)).fetchone() is None:
             raise StoreError("unknown program")
         with transaction(self.conn) as conn:
-            # "!" + file marks this exact image as declined. A new upload resets the
-            # column, so it is looked at again; the same image is not queued again.
+            # "!" + file marks this exact image as taken down. A new upload resets the
+            # column, so a different image shows again; the same image stays down.
             conn.execute("UPDATE organizations SET showcase_approved_logo = '!' || COALESCE(logo_file, '') "
                          "WHERE id = ?", (org_id,))
 

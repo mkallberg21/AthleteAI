@@ -5,13 +5,13 @@ Rules held in place here:
   acceptance (when, which version) is recorded;
 * accepting also gives permission to show the program's name and badge on the
   0FFDAYS website, and the director can take that permission back;
-* nothing reaches the public list until 0FFDAYS has looked at that image and
-  approved it, so a stranger cannot put any picture they like on the site;
-* a new upload goes back to "waiting", and removing the badge takes the
-  program off the list at once;
+* a badge goes on the website banner as soon as it is uploaded, with no
+  approval step (the operator's choice); the operator can take one down, and
+  that image stays down until the director uploads a different one;
+* removing the badge, or the director withdrawing, takes it off at once;
 * the public list carries a name, a sport and an image address, nothing else:
   no ids, no counts, no people;
-* only the operator can approve or hide.
+* only the operator can take down or put back.
 """
 from __future__ import annotations
 
@@ -95,11 +95,11 @@ class TestWhatTheDirectorSees:
         s = client.get("/api/org/showcase", headers=org["h"]).json()
         assert s == {"allowed": True, "status": "no_logo"}
 
-    def test_an_upload_is_waiting_not_public(self, client):
+    def test_an_upload_goes_on_the_banner_at_once(self, client):
         org = make(client)
         assert upload(client, org).status_code == 201
-        assert client.get("/api/org/showcase", headers=org["h"]).json()["status"] == "waiting"
-        assert public(client) == []
+        assert client.get("/api/org/showcase", headers=org["h"]).json()["status"] == "live"
+        assert [p["name"] for p in public(client)] == ["Mad Dog Lacrosse"]
 
     def test_a_coach_cannot_read_or_change_it(self, client):
         org = make(client)
@@ -111,23 +111,18 @@ class TestWhatTheDirectorSees:
     def test_the_director_can_withdraw_and_allow_again(self, client):
         org = make(client)
         upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
-        assert [p["name"] for p in public(client)] == ["Mad Dog Lacrosse"]
         r = client.post("/api/org/showcase", headers=org["h"], json={"allowed": False})
         assert r.status_code == 200 and r.json()["status"] == "withdrawn"
         assert public(client) == []
-        # Allowing again does not skip the review of a logo that was already approved:
-        # the approval still stands, because the image has not changed.
         client.post("/api/org/showcase", headers=org["h"], json={"allowed": True})
         assert [p["name"] for p in public(client)] == ["Mad Dog Lacrosse"]
 
 
-class TestThePublicWall:
+class TestThePublicBanner:
 
-    def test_approved_programs_appear_with_name_sport_and_image_only(self, client):
+    def test_programs_appear_with_name_sport_and_image_only(self, client):
         org = make(client, sport="lacrosse")
         upload(client, org)
-        assert client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP).status_code == 200
         items = public(client)
         assert len(items) == 1
         assert set(items[0]) == {"name", "sport", "logo"}
@@ -140,41 +135,22 @@ class TestThePublicWall:
         assert r.status_code == 200
         assert r.headers.get("access-control-allow-origin") == "*"
 
-    def test_a_program_without_an_approval_never_appears(self, client):
-        a = make(client, "Approved FC")
-        b = make(client, "Pending FC")
+    def test_every_program_with_a_badge_is_listed_and_none_without(self, client):
+        a, b = make(client, "Alpha FC"), make(client, "Bravo FC")
+        make(client, "No Badge FC")
         upload(client, a)
         upload(client, b)
-        client.post("/api/admin/showcase/%d/approve" % a["org_id"], headers=OP)
-        assert [p["name"] for p in public(client)] == ["Approved FC"]
-
-    def test_a_new_upload_goes_back_to_waiting(self, client):
-        org = make(client)
-        upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
-        assert len(public(client)) == 1
-        upload(client, org, b"\xff\xd8\xff\xe0" + b"\x00" * 64)
-        assert public(client) == []
-        assert client.get("/api/org/showcase", headers=org["h"]).json()["status"] == "waiting"
+        assert [p["name"] for p in public(client)] == ["Alpha FC", "Bravo FC"]
 
     def test_removing_the_badge_takes_the_program_off(self, client):
         org = make(client)
         upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
         client.delete("/api/org/logo", headers=org["h"])
-        assert public(client) == []
-
-    def test_a_program_that_withdrew_before_approval_cannot_be_approved_onto_the_wall(self, client):
-        org = make(client)
-        upload(client, org)
-        client.post("/api/org/showcase", headers=org["h"], json={"allowed": False})
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
         assert public(client) == []
 
     def test_a_missing_file_is_never_listed(self, client, tmp_path):
         org = make(client)
         upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
         for f in (tmp_path / "uploads").iterdir():
             f.unlink()
         assert public(client) == []
@@ -182,13 +158,12 @@ class TestThePublicWall:
     def test_the_test_programs_are_never_listed(self, client):
         org = make(client, "UI health check")
         upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
         assert public(client) == []
 
 
 class TestTheOperator:
 
-    def test_only_the_operator_may_review(self, client):
+    def test_only_the_operator_may_take_down_or_put_back(self, client):
         org = make(client)
         upload(client, org)
         for path in ("/api/admin/showcase", f"/api/admin/showcase/{org['org_id']}/approve",
@@ -197,56 +172,41 @@ class TestTheOperator:
             assert call(path).status_code == 401
             assert call(path, headers=org["h"]).status_code == 401
 
-    def test_the_review_list_shows_waiting_and_live_with_their_images(self, client):
-        a = make(client, "Waiting FC")
-        b = make(client, "Live FC")
+    def test_the_list_shows_what_is_live_with_its_image(self, client):
+        a = make(client, "Live FC")
         upload(client, a)
-        upload(client, b)
-        client.post("/api/admin/showcase/%d/approve" % b["org_id"], headers=OP)
         data = client.get("/api/admin/showcase", headers=OP).json()
-        assert [p["name"] for p in data["waiting"]] == ["Waiting FC"]
-        assert [p["name"] for p in data["live"]] == ["Live FC"]
-        assert data["waiting"][0]["logo"].startswith("/uploads/org-")
-        assert data["waiting"][0]["org_id"] == a["org_id"]
+        assert [p["name"] for p in data["live"]] == ["Live FC"] and data["taken_down"] == []
+        assert data["live"][0]["logo"].startswith("/uploads/org-") and data["live"][0]["org_id"] == a["org_id"]
 
-    def test_hide_takes_it_down_and_it_stays_down_until_a_new_image(self, client):
+    def test_take_down_keeps_that_image_down_until_put_back(self, client):
         org = make(client)
         upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
         assert client.post("/api/admin/showcase/%d/hide" % org["org_id"], headers=OP).status_code == 200
         assert public(client) == []
-        assert client.get("/api/admin/showcase", headers=OP).json()["waiting"] == []
+        assert client.get("/api/org/showcase", headers=org["h"]).json()["status"] == "taken_down"
+        data = client.get("/api/admin/showcase", headers=OP).json()
+        assert data["live"] == [] and [p["name"] for p in data["taken_down"]] == ["Mad Dog Lacrosse"]
+        # Allowing again from the director's side does not undo the operator's take down.
+        client.post("/api/org/showcase", headers=org["h"], json={"allowed": False})
+        client.post("/api/org/showcase", headers=org["h"], json={"allowed": True})
+        assert public(client) == []
+        assert client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP).status_code == 200
+        assert [p["name"] for p in public(client)] == ["Mad Dog Lacrosse"]
 
-    def test_an_unknown_program_is_a_404(self, client):
-        assert client.post("/api/admin/showcase/999/approve", headers=OP).status_code == 404
-
-
-class TestApprovalBelongsToTheImage:
-    """The approval is for one image, not for a file name. org-<id>.png is the same name every time."""
-
-    def test_the_same_file_name_uploaded_again_is_looked_at_again(self, client):
+    def test_a_different_image_after_a_take_down_shows_again(self, client):
         org = make(client)
         upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
-        assert len(public(client)) == 1
-        upload(client, org, PNG + b"\x01")  # a different picture, saved under the very same name
-        assert public(client) == []
-        assert client.get("/api/org/showcase", headers=org["h"]).json()["status"] == "waiting"
+        client.post("/api/admin/showcase/%d/hide" % org["org_id"], headers=OP)
+        upload(client, org, PNG + b"\x01")
+        assert [p["name"] for p in public(client)] == ["Mad Dog Lacrosse"]
 
-    def test_removing_and_re_adding_the_badge_is_looked_at_again(self, client):
-        org = make(client)
-        upload(client, org)
-        client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
-        client.delete("/api/org/logo", headers=org["h"])
-        upload(client, org)
-        assert public(client) == []
-        assert client.get("/api/org/showcase", headers=org["h"]).json()["status"] == "waiting"
-
-    def test_an_approval_pressed_while_withdrawn_is_not_stored_for_later(self, client):
+    def test_put_back_cannot_override_a_director_who_withdrew(self, client):
         org = make(client)
         upload(client, org)
         client.post("/api/org/showcase", headers=org["h"], json={"allowed": False})
         client.post("/api/admin/showcase/%d/approve" % org["org_id"], headers=OP)
-        client.post("/api/org/showcase", headers=org["h"], json={"allowed": True})
         assert public(client) == []
-        assert client.get("/api/org/showcase", headers=org["h"]).json()["status"] == "waiting"
+
+    def test_an_unknown_program_is_a_404(self, client):
+        assert client.post("/api/admin/showcase/999/approve", headers=OP).status_code == 404
