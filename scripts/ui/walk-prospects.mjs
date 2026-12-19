@@ -63,7 +63,7 @@ for (const [tag, ctx] of [['laptop', { viewport: { width: 1366, height: 900 } }]
     check(await page.locator('#pr-list .prog select').first().inputValue() === 'contacted', `${tag}: reached out today marks it reached out`);
     await page.locator('#pr-list .prog').first().getByRole('button', { name: 'Edit' }).click();
     const id = (await page.locator('#pr-list .prog').first().getAttribute('id')).slice(3);
-    await page.fill(`#pr-notes-${id}`, 'Spoke to the director. Call back after tryouts.');
+    await page.fill(`#pr-notes-${id}`, 'Spoke to the director. Call back after tryouts. Source: https://maddoglax.com/contact');
     await page.fill(`#pr-follow_up_on-${id}`, '2020-01-05');
     await page.fill(`#pr-contact_email-${id}`, 'director@example.com');
     await page.fill(`#pr-contact_name-${id}`, 'Jamie Ortiz');
@@ -74,6 +74,9 @@ for (const [tag, ctx] of [['laptop', { viewport: { width: 1366, height: 900 } }]
     const saved = await page.locator('#pr-list .prog').first().innerText();
     check(/Jamie Ortiz/.test(saved) && /\(615\) 555-0142/.test(saved) && /director@example.com/.test(saved), `${tag}: director, phone and email show on the row`);
     check(await page.inputValue(`#pr-website-${id}`) === 'https://maddoglacrosse.com', `${tag}: website saved with https`);
+    const row1 = page.locator('#pr-list .prog').first();
+    check(await row1.locator('a[href="https://maddoglacrosse.com"][target="_blank"]').innerText() === 'maddoglacrosse.com', `${tag}: the website is a link showing its address`);
+    check(await row1.locator('a[href="https://maddoglax.com/contact"]').count() === 1, `${tag}: a web address in the notes is a link`);
     await page.locator('#pr-list .prog').first().screenshot({ path: path.join(out, `${tag}-row-open.png`) });
     await page.fill(`#pr-contact_email-${id}`, 'not an email');
     await page.locator(`[data-pr-save="${id}"]`).click();

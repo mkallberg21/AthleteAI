@@ -238,6 +238,14 @@ let KEY = '';
 let DATA = null;
 let FILTER = 'all';
 
+// Any web address in text becomes a link that opens in a new tab. The text is escaped first, and only http and
+// https addresses are linked, so nothing typed into a note can become script or markup.
+function linkify(text) {
+  return esc(text).replace(/https?:\/\/[^\s<]+?(?=[.,;:!?)\]]*(?:\s|$|<|&quot;|&#39;))/g,
+    (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+}
+const siteLabel = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
+
 async function call(path, opts = {}) {
   const res = await fetch(path, {
     method: opts.method || 'GET',
@@ -559,7 +567,7 @@ function drawDetail(id) {
 function notesHtml(id, list) {
   return list.map((n) => `<div class="prog small" style="padding:8px 0"><span class="muted">${esc(day(n.at))} \u00b7 ${esc(n.author)}</span>
     <button type="button" class="tiny" data-note-del="${n.id}" style="float:right">Delete</button>
-    <div style="white-space:pre-wrap;margin-top:2px">${esc(n.body)}</div></div>`).join('');
+    <div style="white-space:pre-wrap;margin-top:2px;overflow-wrap:anywhere">${linkify(n.body)}</div></div>`).join('');
 }
 function wireNotes(id) {
   $(`notes-${id}`).querySelectorAll('[data-note-del]').forEach((b) => b.addEventListener('click', async () => {
@@ -693,10 +701,10 @@ function prRow(p) {
     <div class="small muted">${esc(p.sport_label)}${side ? ' \u00b7 ' + side : ''}${p.states ? ' \u00b7 ' + esc(p.states) : ''}</div>
     ${p.size_note && open ? `<div class="small muted">Size means: ${esc(p.size_note)}</div>` : ''}
     <div class="small">${p.contact_name ? esc(p.contact_name) + ' ' : ''}${p.contact_email ? `<a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a>` : ''}${p.contact_phone ? ` \u00b7 <a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
-      ${p.website ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">website</a>` : ''}</div>
+      ${/^https?:\/\//i.test(p.website || '') ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a>` : ''}</div>
     ${p.program ? `<div class="small" style="color:#2fbf71;margin-top:4px">Signed up as ${esc(p.program.name)}</div>` : ''}
     ${due ? `<div class="flag hot">Follow up was due ${esc(p.follow_up_on)}</div>` : (p.follow_up_on && !p.program ? `<div class="small muted">Follow up ${esc(p.follow_up_on)}</div>` : '')}
-    ${p.notes && !open ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap">${esc(p.notes.length > 160 ? p.notes.slice(0, 160) + '\u2026' : p.notes)}</div>` : ''}
+    ${p.notes && !open ? `<div class="small muted pr-note" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${linkify(p.notes)}</div>` : ''}
     <div class="actions">
       <select data-pr-status="${id}" aria-label="Status for ${esc(p.name)}" style="width:auto;margin:0" ${p.program ? 'disabled' : ''}>${opts}</select>
       <button type="button" class="secondary inline" style="width:auto" data-pr-today="${id}">Reached out today</button>
@@ -708,6 +716,7 @@ function prRow(p) {
         ${field('website', 'Website', 'url')}${field('last_contacted_on', 'Last reached out', 'date')}${field('follow_up_on', 'Follow up on', 'date')}</div>
       <label style="display:block;margin:10px 0 4px;text-transform:none;letter-spacing:normal;font-size:.82rem">Notes</label>
       <textarea id="pr-notes-${id}" rows="4">${esc(p.notes || '')}</textarea>
+      ${/https?:\/\//.test(p.notes || '') ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">Links in these notes: ${(p.notes.match(/https?:\/\/[^\s<>"']+?(?=[.,;:!?)\]]*(?:\s|$))/g) || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join(' ')}</div>` : ''}
       <div class="actions"><button type="button" data-pr-save="${id}">Save</button>
         <button type="button" class="secondary" data-pr-del="${id}">Take off the list</button></div>
     </div>` : ''}

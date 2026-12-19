@@ -235,6 +235,16 @@ class TestOnlyTheOperator:
             assert "prospects" not in path.read_text(encoding="utf-8"), path
 
 
+class TestLinksOnThePage:
+    HTML = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+
+    def test_web_addresses_in_notes_and_websites_are_links(self):
+        assert "function linkify(text)" in self.HTML and "return esc(text).replace(/https?:" in self.HTML
+        assert "${linkify(p.notes)}" in self.HTML and "${linkify(n.body)}" in self.HTML
+        assert "esc(siteLabel(p.website))" in self.HTML
+        assert self.HTML.count('target="_blank" rel="noopener noreferrer"') >= 3
+
+
 class TestTheLaunchWipeKeepsIt:
     def test_prospects_survive_the_wipe(self, client, tmp_path):
         load(client)
