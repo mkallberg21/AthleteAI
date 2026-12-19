@@ -13,6 +13,15 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=4">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=4">
 <link rel="stylesheet" href="styles.css?v=43">
+<style>
+  /* "Start a program" from 0ffdays.com (index.html#start): only the start form, nothing else on the page. */
+  main.landing.start-only { display: block; max-width: 620px; }
+  main.landing.start-only .landing-left, main.landing.start-only .landing-empty,
+  main.landing.start-only #director-signin-card { display: none !important; }
+  main.landing.start-only .landing-right { position: static; min-height: 0; }
+  #start-signin { display: none; }
+  main.landing.start-only #start-signin { display: block; }
+</style>
 <title>0FFDAYS</title>
 </head>
 <body>
@@ -243,6 +252,7 @@
       <div class="section-header">
         <span class="section-title">Start your program</span>
       </div>
+      <p class="small" id="start-signin" style="margin:0.25rem 0 0">Already have a program? <a href="#director" id="start-to-signin">Sign in</a></p>
       <p class="small muted" style="margin-top:0.25rem;">Name it, pick the sport, and you are the director. We email you a link to verify your address; after that you add teams, coaches and the rosters with parents' emails, and the app takes it from there. Fifty cents per rostered athlete per day of the season you set, one total for the whole program; nothing until then.</p>
       <form style="margin-top:0.75rem;" id="org-form" novalidate>
        <div id="org-fields">
@@ -265,6 +275,10 @@
           <p class="form-hint">We send a link here to verify it. It is also how you sign in.</p>
         </div>
         <div class="form-group">
+          <label class="form-label" for="org-phone">Your phone number</label>
+          <input id="org-phone" class="form-input" type="tel" placeholder="615 555 0100" autocomplete="tel" required>
+        </div>
+        <div class="form-group">
           <label class="terms-check" for="org-terms">
             <input type="checkbox" id="org-terms">
             <span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Program Terms</a>,
@@ -278,7 +292,7 @@
       </form>
     </div>
 
-    <div class="card">
+    <div class="card" id="director-signin-card">
       <div class="section-header">
         <span class="section-title">Already have a program?</span>
       </div>
@@ -434,6 +448,23 @@ function showRole(role, { focus = true } = {}) {
   }
 }
 document.querySelectorAll('.role-btn').forEach((b) => b.addEventListener('click', () => showRole(b.dataset.role)));
+
+// "Start a program" on 0ffdays.com opens index.html#start: only a director or administrator starts a program, so the
+// page is the start form and nothing else. "Sign in" under its title brings back the whole director panel.
+function showStart() {
+  showRole('director', { focus: false });
+  history.replaceState(null, '', '#start');
+  document.querySelector('main.landing').classList.add('start-only');
+  window.scrollTo(0, 0);
+  setTimeout(() => $('org-name').focus({ preventScroll: true }), 200);
+}
+$('start-to-signin').addEventListener('click', (e) => {
+  e.preventDefault();
+  document.querySelector('main.landing').classList.remove('start-only');
+  showRole('director', { focus: false });
+  $('director-signin-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => $('director-email').focus({ preventScroll: true }), 300);
+});
 document.querySelectorAll('.link-signin').forEach((a) => a.addEventListener('click', (e) => {
   e.preventDefault(); showRole('athlete');
 }));
@@ -488,6 +519,7 @@ $('create-org').addEventListener('click', async () => {
   const name = $('org-name').value.trim();
   const director = $('org-director').value.trim();
   const email = $('org-email').value.trim();
+  const phone = $('org-phone').value.trim();
   $('oerr').classList.add('hidden');
   if (!name || !director) {
     $('oerr').textContent = 'A program name and your name, please.';
@@ -498,6 +530,12 @@ $('create-org').addEventListener('click', async () => {
     $('oerr').textContent = 'Enter your email address. We send a link there to verify it.';
     $('oerr').classList.remove('hidden');
     $('org-email').focus();
+    return;
+  }
+  if ((phone.match(/\d/g) || []).length < 7) {
+    $('oerr').textContent = 'Enter your phone number, with the area code.';
+    $('oerr').classList.remove('hidden');
+    $('org-phone').focus();
     return;
   }
   if (!$('org-terms').checked) {
@@ -512,7 +550,7 @@ $('create-org').addEventListener('click', async () => {
     // the program and signs the director in.
     const res = await api('/api/orgs/start', {
       method: 'POST',
-      body: { name, sport: $('org-sport').value, director_name: director, email, accept_terms: true },
+      body: { name, sport: $('org-sport').value, director_name: director, email, phone, accept_terms: true },
     });
     showCheckEmail(res.email || email);
   } catch (e) {
@@ -1170,7 +1208,8 @@ if (parentLink) {
   // #director etc. from a link or a reload reopens that role; otherwise
   // the four buttons are the page.
   const hash = window.location.hash.replace('#', '');
-  if (ROLES.includes(hash)) showRole(hash, { focus: false });
+  if (hash === 'start') showStart();
+  else if (ROLES.includes(hash)) showRole(hash, { focus: false });
   // An athlete who asked a coach to let them in and came back: straight to the waiting number.
   else if (!hash && askSaved()) showRole('athlete', { focus: false });
   if (hash === 'family') { showRole('parent', { focus: false }); $('family-card').classList.remove('hidden'); }

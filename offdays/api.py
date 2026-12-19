@@ -1011,6 +1011,7 @@ class StartProgramRequest(BaseModel):
     sport: str = "lacrosse"
     director_name: str = Field(min_length=1, max_length=120)
     email: str = Field(min_length=1, max_length=200)
+    phone: str = Field(default="", max_length=40)
     accept_terms: bool = False
 
 
@@ -1049,7 +1050,7 @@ def start_program(
     throttle.record_failure(store.conn, attempt)      # every ask counts, answered or not
     try:
         out = signup_mod.start(store.conn, org_name=body.name, sport=resolved.key,
-                               director_name=body.director_name, email=body.email)
+                               director_name=body.director_name, email=body.email, phone=body.phone)
     except signup_mod.SignupError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not out["mail"]:
