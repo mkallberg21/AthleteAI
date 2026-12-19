@@ -130,6 +130,7 @@ offdays/
   crm.py            Customer list for the operator: every program and what it has set up, by sport
   enrollment.py     The director confirms every team is in; the operator is emailed each morning to invoice
   wire_invoice.py   Season invoice with wire instructions: made, kept as a PDF and emailed when a director confirms
+  prospects.py      Prospect list for the operator: clubs not signed up yet, imported from a sheet, worked by hand
   pilot_wipe.py     The end of the pilot: every program and person removed for launch (Jan 1 2027), platform kept
   clip_share.py     A clip sent to one team is passed to the other coaches, one button to send it on
   benchmarks.py     Age-banded weekly time budgets and peer context
@@ -2794,10 +2795,10 @@ prints it; and tests assert both that the README matches the code and that the
 tool is not over-counting itself.
 
 ```
-SQL lives in 69 modules across 1019 call sites.
+SQL lives in 70 modules across 1028 call sites.
 store.py holds 28% of them.
 
-2130 occurrences are mechanical (search-and-replace with tests behind it).
+2167 occurrences are mechanical (search-and-replace with tests behind it).
 114 need judgement.
 ```
 

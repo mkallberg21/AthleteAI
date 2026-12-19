@@ -1,0 +1,84 @@
+// Operator prospect list: import a sheet, filter, work a club, reload.  node walk-prospects.mjs <base> <outdir> <sheet.csv>
+import { chromium, devices } from 'playwright';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+const [base, out, sheet] = process.argv.slice(2);
+mkdirSync(out, { recursive: true });
+const OPKEY = 'k'.repeat(32);
+let bad = 0;
+const check = (ok, what, extra = '') => { console.log(`${ok ? 'ok   ' : 'FAIL '}${what} ${extra}`); if (!ok) bad += 1; };
+const browser = await chromium.launch();
+
+for (const [tag, ctx] of [['laptop', { viewport: { width: 1366, height: 900 } }], ['phone', { ...devices['iPhone 13'] }]]) {
+  const page = await (await browser.newContext(ctx)).newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(`${base}/admin`);
+  await page.fill('#key', OPKEY);
+  await page.locator('#enter').click();
+  await page.locator('[data-page="prospects"]').click();
+  await page.locator('#pr-list').waitFor({ state: 'visible' });
+
+  if (tag === 'laptop') {
+    check(/Nothing here/.test(await page.locator('#pr-list').innerText()), `${tag}: starts empty`);
+    await page.locator('#pr-import').click();
+    check(/Choose a CSV/.test(await page.locator('#pr-import-msg').innerText()), `${tag}: import with no file says so`);
+    await page.setInputFiles('#pr-file', sheet);
+    await page.locator('#pr-import').click();
+    await page.waitForFunction(() => /added/.test(document.getElementById('pr-import-msg').textContent), null, { timeout: 20000 });
+    const msg = await page.locator('#pr-import-msg').innerText();
+    check(/^563 added, 0 already listed/.test(msg), `${tag}: the sheet imports`, msg);
+  }
+  await page.waitForFunction(() => /of 563 clubs/.test(document.getElementById('pr-count').textContent), null, { timeout: 15000 });
+  check(true, `${tag}: 563 clubs listed`);
+  const rows = await page.locator('#pr-list .prog').count();
+  check(rows === 50 && await page.locator('#pr-more').isVisible(), `${tag}: first 50 shown, with Show more`, String(rows));
+  const first = await page.locator('#pr-list .prog h3').first().innerText();
+  check(first === 'True Lacrosse', `${tag}: tier 1 and most ranked teams first`, first);
+
+  if (tag === 'laptop') {
+    await page.selectOption('#pr-tier', '1');
+    check(/^4 of 563/.test(await page.locator('#pr-count').innerText()), `${tag}: tier filter`);
+    await page.selectOption('#pr-tier', '');
+    await page.check('#pr-has-email');
+    check(/^8 of 563/.test(await page.locator('#pr-count').innerText()), `${tag}: has an email filter`, await page.locator('#pr-count').innerText());
+    await page.uncheck('#pr-has-email');
+    await page.fill('#pr-search', 'mad dog');
+    check(/^1 of 563/.test(await page.locator('#pr-count').innerText()), `${tag}: search`);
+    const row = page.locator('#pr-list .prog').first();
+    await row.getByRole('button', { name: 'Reached out today' }).click();
+    await page.waitForFunction(() => /Saved/.test(document.querySelector('#pr-list .prog').textContent), null, { timeout: 10000 });
+    check(await page.locator('#pr-list .prog select').first().inputValue() === 'contacted', `${tag}: reached out today marks it reached out`);
+    await page.locator('#pr-list .prog').first().getByRole('button', { name: 'Open' }).click();
+    const id = (await page.locator('#pr-list .prog').first().getAttribute('id')).slice(3);
+    await page.fill(`#pr-notes-${id}`, 'Spoke to the director. Call back after tryouts.');
+    await page.fill(`#pr-follow_up_on-${id}`, '2020-01-05');
+    await page.fill(`#pr-contact_email-${id}`, 'director@example.com');
+    await page.locator(`[data-pr-save="${id}"]`).click();
+    await page.waitForFunction(() => /Saved/.test(document.querySelector('#pr-list .prog').textContent), null, { timeout: 10000 });
+    await page.locator('#pr-list .prog').first().screenshot({ path: path.join(out, `${tag}-row-open.png`) });
+    await page.fill(`#pr-contact_email-${id}`, 'not an email');
+    await page.locator(`[data-pr-save="${id}"]`).click();
+    await page.waitForFunction(() => /look complete/.test(document.querySelector('#pr-list .prog').textContent), null, { timeout: 10000 }).catch(() => {});
+    check(/look complete/.test(await page.locator('#pr-list .prog').first().innerText()), `${tag}: a bad email is refused in words`);
+    await page.locator('#pr-list .prog').first().getByRole('button', { name: 'Close' }).click();
+    await page.fill('#pr-search', '');
+  }
+  check(/^1$/.test(await page.locator('#pr-numbers .big', { hasText: 'Follow ups due' }).locator('b').innerText()), `${tag}: the overdue follow up is counted`);
+  await page.check('#pr-due');
+  const dueRow = await page.locator('#pr-list .prog').first().innerText();
+  check(/Mad Dog/.test(dueRow) && /Follow up was due/.test(dueRow) && /Call back after tryouts/.test(dueRow), `${tag}: it kept the note and date after a reload`);
+  await page.uncheck('#pr-due');
+  await page.locator('#pr-more').click();
+  check(await page.locator('#pr-list .prog').count() === 100, `${tag}: Show more adds 50`);
+  const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 1, `${tag}: no sideways scroll`, String(ov));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(out, `${tag}-prospects.png`) });
+  check(errors.length === 0, `${tag}: no script errors`, errors.join(' | '));
+  await page.close();
+}
+await browser.close();
+console.log(bad ? `\n${bad} FAILED` : '\nall good');
+process.exit(bad ? 1 : 0);

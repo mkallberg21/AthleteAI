@@ -70,6 +70,21 @@ email body has no bank details; they are only on the attached PDF, with a line t
 * "Send" on a wire invoice emails the same kept PDF again.
 * No wire instructions, or no director email: nothing is sent, and your confirmation email says why.
 
+## Prospects (clubs not signed up yet)
+
+The Prospects tab on the master admin page (`offdays/prospects.py`). A sheet comes in as a CSV (Google Sheets: File,
+Download, Comma separated values; or the Import box). Columns read when present: Program/Club/Name (needed), Tier,
+Ranked teams, States, Director, Director email, Phone, Website.
+
+* One row per club. The same name spelled twice ("Cityside" / "CitySide", "Delco" / "DELCO LC") is joined: ranked
+  teams added, the better tier kept. The same name in states that do not overlap stays two clubs.
+* Importing again refreshes tier, teams, states and any contact the sheet now has. Status, notes, dates and any
+  contact typed by hand are kept.
+* Status: Not contacted, Reached out, In conversation, Signed up, Not interested. "Reached out today" sets the date.
+* A club whose name matches a program on the customer list shows as signed up by itself; nothing is stored, so the
+  launch wipe cannot attach a prospect to the wrong program.
+* Nothing on this tab sends anything. The list is kept by the launch wipe (`pilot_wipe.KEEP`).
+
 ## The pilot wipe (January 1 2027)
 
 The pilot's programs and people are removed at 00:30 Central on January 1 2027 so the customer list starts empty

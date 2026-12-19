@@ -554,6 +554,9 @@ class TestPrivacy:
             # parser never treats a cell as anything but a string.
             "RosterFile.content",
             "RosterImport.content",
+            # The operator's prospect sheet (offdays/prospects.py): CSV text of club names and contacts, read
+            # cell by cell as strings; operator only.
+            "ProspectImportRequest.content",
         }
         for name, model in schema.get("components", {}).get("schemas", {}).items():
             for prop, spec in (model.get("properties") or {}).items():

@@ -40,6 +40,7 @@ from pydantic import BaseModel, Field
 from . import clock
 from . import billing as billing_mod
 from . import crm as crm_mod
+from . import prospects as prospects_mod
 from . import funnel as funnel_mod
 from . import master as master_mod
 
@@ -310,6 +311,23 @@ class AlertEmailRequest(BaseModel):
 
 class NoteRequest(BaseModel):
     body: str = Field(min_length=1, max_length=4000)
+
+
+class ProspectImportRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=2_000_000)
+    sport: str = Field(default="lacrosse", max_length=40)
+    source: str = Field(default="", max_length=200)
+
+
+class ProspectEditRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=4000)
+    last_contacted_on: str | None = Field(default=None, max_length=10)
+    follow_up_on: str | None = Field(default=None, max_length=10)
+    contact_name: str | None = Field(default=None, max_length=120)
+    contact_email: str | None = Field(default=None, max_length=200)
+    contact_phone: str | None = Field(default=None, max_length=40)
+    website: str | None = Field(default=None, max_length=300)
 
 
 class FollowUpRequest(BaseModel):
@@ -604,6 +622,45 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         if not crm_mod.set_follow_up(conn, org_id, body.on, body.what):
             raise HTTPException(status_code=404, detail="unknown program")
         return {"follow_up": {"on": body.on, "what": body.what.strip() if body.on else ""}}
+
+    # ------------------------------------------------ the prospect list (offdays/prospects.py)
+    @router.get("/api/admin/prospects")
+    def admin_prospects(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        return prospects_mod.listing(conn)
+
+    @router.post("/api/admin/prospects/import")
+    def admin_prospects_import(body: ProspectImportRequest, _: dict = Depends(operator),
+                               conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        try:
+            return prospects_mod.import_csv(conn, body.content, sport=body.sport.strip().lower() or "lacrosse",
+                                            source=body.source.strip())
+        except prospects_mod.ProspectError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/admin/prospects.csv")
+    def admin_prospects_csv(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        from fastapi.responses import Response
+        return Response(prospects_mod.to_csv(conn), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="0ffdays-prospects.csv"',
+                                 "Cache-Control": "no-store"})
+
+    @router.put("/api/admin/prospects/{prospect_id}")
+    def admin_prospect_edit(prospect_id: int, body: ProspectEditRequest, _: dict = Depends(operator),
+                            conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        try:
+            got = prospects_mod.update(conn, prospect_id, body.model_dump(exclude_none=True))
+        except prospects_mod.ProspectError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if got is None:
+            raise HTTPException(status_code=404, detail="unknown prospect")
+        return got
+
+    @router.delete("/api/admin/prospects/{prospect_id}")
+    def admin_prospect_delete(prospect_id: int, _: dict = Depends(operator),
+                              conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if not prospects_mod.remove(conn, prospect_id):
+            raise HTTPException(status_code=404, detail="unknown prospect")
+        return {"removed": prospect_id}
 
     @router.get("/api/admin/showcase")
     def admin_showcase(_: dict = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:

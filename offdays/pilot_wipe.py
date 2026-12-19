@@ -24,7 +24,7 @@ from typing import Any
 
 KEEP = frozenset({
     "meta", "master_admins", "wire_settings", "video_suggestions", "tv_games", "ocsp_staples", "stripe_events",
-    "email_suppressions",
+    "email_suppressions", "prospects",
 })
 WIPE = frozenset({
     "access_log", "access_requests", "adaptive_profiles", "assignment_athletes", "assignments", "athlete_drills",

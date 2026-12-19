@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 56
+SCHEMA_VERSION = 57
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1216,6 +1216,30 @@ CREATE TABLE IF NOT EXISTS crm_accounts (
     follow_up_on    TEXT NOT NULL DEFAULT '',
     follow_up_what  TEXT NOT NULL DEFAULT '',
     updated_at      TEXT NOT NULL
+);
+
+-- The operator's prospect list (offdays/prospects.py): clubs that have not signed up yet. Operator only. No link to
+-- organizations is stored: a prospect that signed up is found by name on every read, so the launch wipe, which
+-- restarts program ids, can never attach a prospect to the wrong club. Kept by the launch wipe.
+CREATE TABLE IF NOT EXISTS prospects (
+    id                INTEGER PRIMARY KEY,
+    name              TEXT NOT NULL,
+    name_key          TEXT NOT NULL UNIQUE,
+    sport             TEXT NOT NULL DEFAULT 'lacrosse',
+    tier              INTEGER,
+    ranked_teams      INTEGER NOT NULL DEFAULT 0,
+    states            TEXT NOT NULL DEFAULT '',
+    contact_name      TEXT NOT NULL DEFAULT '',
+    contact_email     TEXT NOT NULL DEFAULT '',
+    contact_phone     TEXT NOT NULL DEFAULT '',
+    website           TEXT NOT NULL DEFAULT '',
+    source            TEXT NOT NULL DEFAULT '',
+    status            TEXT NOT NULL DEFAULT 'new',
+    notes             TEXT NOT NULL DEFAULT '',
+    last_contacted_on TEXT NOT NULL DEFAULT '',
+    follow_up_on      TEXT NOT NULL DEFAULT '',
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS stripe_events (

@@ -81,6 +81,7 @@
   <div id="app" class="hidden">
     <div class="pagetabs" id="pagetabs">
       <button type="button" data-page="customers" class="on">Customers</button>
+      <button type="button" data-page="prospects">Prospects</button>
       <button type="button" data-page="money">Money and website</button>
       <button type="button" data-page="log">Who opened what</button>
     </div>
@@ -124,6 +125,47 @@
         <div class="small muted" id="crm-count"></div>
         <div id="crm-list"></div>
         <div id="crm-err" class="err hidden"></div>
+      </div>
+    </div>
+
+    <div data-pane="prospects" class="hidden">
+      <div class="card card--wide">
+        <h2>Prospects</h2>
+        <p class="small muted" style="margin:0 0 10px">Clubs that have not signed up yet. Keep a status, a note and a day to follow up for each.
+          Nothing here contacts anyone. When a club on this list starts a program under the same name, it shows as signed up by itself.</p>
+        <div class="big-numbers" id="pr-numbers"></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2 style="margin:0">The list</h2>
+        <div class="crm-filters">
+          <select id="pr-status" aria-label="Status"></select>
+          <select id="pr-tier" aria-label="Tier"></select>
+          <select id="pr-state" aria-label="State"></select>
+          <input id="pr-search" type="search" placeholder="Search a club, person or email" aria-label="Search">
+          <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
+            <input type="checkbox" id="pr-has-email" style="width:auto;margin-right:6px">Has an email</label>
+          <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
+            <input type="checkbox" id="pr-due" style="width:auto;margin-right:6px">Follow up due</label>
+          <button type="button" class="secondary" id="pr-csv">Download the list</button>
+        </div>
+        <div class="small muted" id="pr-count"></div>
+        <div id="pr-list"></div>
+        <div class="actions"><button type="button" class="secondary hidden" id="pr-more">Show more</button></div>
+        <div id="pr-err" class="err hidden"></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2>Add clubs from a sheet</h2>
+        <p class="small muted" style="margin:0 0 8px">Download the sheet as a CSV (in Google Sheets: File, Download, Comma separated values) and choose it here.
+          A column for the club's name is needed (Program, Club or Name). Tier, Ranked teams, States, Director, Director email and Website are read when present.
+          Importing again refreshes those numbers and never touches your statuses, notes or dates.</p>
+        <div class="crm-filters">
+          <input type="file" id="pr-file" accept=".csv,text/csv" style="flex:1 1 260px;max-width:360px">
+          <select id="pr-sport" aria-label="Sport"><option value="lacrosse">Lacrosse</option></select>
+          <button type="button" id="pr-import">Import</button>
+        </div>
+        <div class="small" id="pr-import-msg"></div>
       </div>
     </div>
 
@@ -567,6 +609,141 @@ $('wire-save').addEventListener('click', async () => {
   catch (e) { $('wire-msg').textContent = e.message; }
 });
 
+// ---------------------------------------------------------------- prospects
+let PR = null, PR_SHOWN = 50;
+const PR_OPEN = new Set();
+const PR_PAGE = 50;
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+function prFiltered() {
+  const st = $('pr-status').value, tier = $('pr-tier').value, state = $('pr-state').value;
+  const q = $('pr-search').value.trim().toLowerCase(), em = $('pr-has-email').checked, due = $('pr-due').checked;
+  return PR.prospects.filter((p) => (!st || p.status === st) && (!tier || String(p.tier) === tier)
+    && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email)
+    && (!due || (p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status)))
+    && (!q || [p.name, p.contact_name, p.contact_email, p.notes].join(' ').toLowerCase().includes(q)));
+}
+
+function renderPr() {
+  const t = PR.totals, by = Object.fromEntries(PR.statuses.map((s) => [s.key, s.count]));
+  $('pr-numbers').innerHTML = [
+    [t.all, 'Clubs on the list'], [by.new || 0, 'Not contacted'], [(by.contacted || 0) + (by.talking || 0), 'Reached out or talking'],
+    [by.signed_up || 0, 'Signed up', 'good'], [t.follow_up_due, 'Follow ups due', t.follow_up_due ? 'bad' : ''],
+    [t.with_contact, 'Have an email'],
+  ].map(([n, l, c]) => `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
+  renderPrList();
+}
+
+function renderPrList() {
+  const rows = prFiltered();
+  $('pr-count').textContent = `${rows.length} of ${PR.prospects.length} clubs`;
+  $('pr-list').innerHTML = rows.length ? rows.slice(0, PR_SHOWN).map(prRow).join('') : '<p class="muted">Nothing here.</p>';
+  $('pr-more').classList.toggle('hidden', rows.length <= PR_SHOWN);
+  $('pr-more').textContent = `Show ${Math.min(PR_PAGE, rows.length - PR_SHOWN)} more`;
+  $('pr-list').querySelectorAll('[data-pr-open]').forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.prOpen); PR_OPEN.has(id) ? PR_OPEN.delete(id) : PR_OPEN.add(id); renderPrList();
+  }));
+  $('pr-list').querySelectorAll('select[data-pr-status]').forEach((s) => s.addEventListener('change', () =>
+    savePr(Number(s.dataset.prStatus), { status: s.value })));
+  $('pr-list').querySelectorAll('[data-pr-save]').forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.prSave), body = {};
+    ['notes', 'last_contacted_on', 'follow_up_on', 'contact_name', 'contact_email', 'contact_phone', 'website']
+      .forEach((k) => { body[k] = $(`pr-${k}-${id}`).value; });
+    savePr(id, body);
+  }));
+  $('pr-list').querySelectorAll('[data-pr-today]').forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.prToday);
+    savePr(id, { last_contacted_on: todayIso(), status: (PR.prospects.find((p) => p.id === id) || {}).status === 'new' ? 'contacted' : undefined });
+  }));
+  $('pr-list').querySelectorAll('[data-pr-del]').forEach((b) => b.addEventListener('click', async () => {
+    const id = Number(b.dataset.prDel), p = PR.prospects.find((x) => x.id === id);
+    if (!confirm(`Take ${p.name} off the list? Its notes go too.`)) return;
+    try { await call(`/api/admin/prospects/${id}`, { method: 'DELETE' }); PR_OPEN.delete(id); await loadPr(); }
+    catch (e) { prErr(e.message); }
+  }));
+}
+
+function prRow(p) {
+  const open = PR_OPEN.has(p.id), id = p.id;
+  const opts = PR.statuses.map((s) => `<option value="${s.key}" ${s.key === p.status ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
+  const due = p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status);
+  const field = (k, label, type = 'text') => `<label style="display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0">${label}
+      <input id="pr-${k}-${id}" type="${type}" value="${esc(p[k] || '')}" style="margin:0"></label>`;
+  return `<div class="prog" id="pr-${id}">
+    <div class="prog-head"><h3>${esc(p.name)}</h3>
+      <span>${p.tier ? `<span class="chip">Tier ${p.tier}</span>` : ''}${p.ranked_teams ? `<span class="chip">${p.ranked_teams} ranked team${p.ranked_teams === 1 ? '' : 's'}</span>` : ''}</span></div>
+    <div class="small muted">${esc(p.sport_label)}${p.states ? ' \u00b7 ' + esc(p.states) : ''}</div>
+    <div class="small">${p.contact_name ? esc(p.contact_name) + ' ' : ''}${p.contact_email ? `<a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a>` : '<span class="muted">No contact yet</span>'}
+      ${p.website ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">website</a>` : ''}</div>
+    ${p.program ? `<div class="small" style="color:#2fbf71;margin-top:4px">Signed up as ${esc(p.program.name)}</div>` : ''}
+    ${due ? `<div class="flag hot">Follow up was due ${esc(p.follow_up_on)}</div>` : (p.follow_up_on && !p.program ? `<div class="small muted">Follow up ${esc(p.follow_up_on)}</div>` : '')}
+    ${p.notes && !open ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap">${esc(p.notes.length > 160 ? p.notes.slice(0, 160) + '\u2026' : p.notes)}</div>` : ''}
+    <div class="actions">
+      <select data-pr-status="${id}" aria-label="Status for ${esc(p.name)}" style="width:auto;margin:0" ${p.program ? 'disabled' : ''}>${opts}</select>
+      <button type="button" class="secondary inline" style="width:auto" data-pr-today="${id}">Reached out today</button>
+      <button type="button" class="secondary inline" style="width:auto" data-pr-open="${id}">${open ? 'Close' : 'Open'}</button>
+      <span class="small" id="pr-msg-${id}"></span></div>
+    ${open ? `<div class="detail">
+      <div class="wire-grid">${field('contact_name', 'Contact')}${field('contact_email', 'Email', 'email')}${field('contact_phone', 'Phone', 'tel')}
+        ${field('website', 'Website', 'url')}${field('last_contacted_on', 'Last reached out', 'date')}${field('follow_up_on', 'Follow up on', 'date')}</div>
+      <label style="display:block;margin:10px 0 4px;text-transform:none;letter-spacing:normal;font-size:.82rem">Notes</label>
+      <textarea id="pr-notes-${id}" rows="4">${esc(p.notes || '')}</textarea>
+      <div class="actions"><button type="button" data-pr-save="${id}">Save</button>
+        <button type="button" class="secondary" data-pr-del="${id}">Take off the list</button></div>
+    </div>` : ''}
+  </div>`;
+}
+
+function prErr(m) { $('pr-err').textContent = m; $('pr-err').classList.remove('hidden'); }
+
+async function savePr(id, body) {
+  Object.keys(body).forEach((k) => body[k] === undefined && delete body[k]);
+  try {
+    const got = await call(`/api/admin/prospects/${id}`, { method: 'PUT', body });
+    const i = PR.prospects.findIndex((p) => p.id === id); if (i >= 0) PR.prospects[i] = got;
+    await loadPr(true);
+    const m = $(`pr-msg-${id}`); if (m) { m.textContent = 'Saved.'; m.style.color = ''; }
+  } catch (e) { const m = $(`pr-msg-${id}`); if (m) { m.textContent = e.message; m.style.color = 'var(--danger)'; } else prErr(e.message); }
+}
+
+async function loadPr(keepPage) {
+  try {
+    PR = await call('/api/admin/prospects');
+    if (!keepPage) PR_SHOWN = PR_PAGE;
+    const keep = { s: $('pr-status').value, t: $('pr-tier').value, st: $('pr-state').value };
+    $('pr-status').innerHTML = '<option value="">Every status</option>' + PR.statuses.map((s) => `<option value="${s.key}">${esc(s.label)} (${s.count})</option>`).join('');
+    $('pr-tier').innerHTML = '<option value="">Every tier</option>' + PR.tiers.map((t) => `<option value="${t}">Tier ${t}</option>`).join('');
+    $('pr-state').innerHTML = '<option value="">Every state</option>' + PR.states.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    $('pr-status').value = keep.s; $('pr-tier').value = PR.tiers.map(String).includes(keep.t) ? keep.t : ''; $('pr-state').value = PR.states.includes(keep.st) ? keep.st : '';
+    renderPr();
+  } catch (e) { prErr(e.message); }
+}
+['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
+$('pr-search').addEventListener('input', () => { PR_SHOWN = PR_PAGE; renderPrList(); });
+$('pr-more').addEventListener('click', () => { PR_SHOWN += PR_PAGE; renderPrList(); });
+$('pr-import').addEventListener('click', async () => {
+  const f = $('pr-file').files[0], msg = $('pr-import-msg');
+  msg.style.color = '';
+  if (!f) { msg.textContent = 'Choose a CSV file first.'; return; }
+  if (f.size > 2000000) { msg.textContent = 'That file is over 2 MB. Split it and import each part.'; return; }
+  $('pr-import').disabled = true; msg.textContent = 'Importing\u2026';
+  try {
+    const r = await call('/api/admin/prospects/import', { method: 'POST', body: { content: await f.text(), sport: $('pr-sport').value, source: f.name } });
+    msg.textContent = `${r.added} added, ${r.updated} already listed and refreshed${r.merged ? `, ${r.merged} repeated rows joined into one club` : ''}${r.skipped ? `, ${r.skipped} rows with no name skipped` : ''}.`;
+    $('pr-file').value = '';
+    await loadPr();
+  } catch (e) { msg.textContent = e.message; msg.style.color = 'var(--danger)'; }
+  finally { $('pr-import').disabled = false; }
+});
+$('pr-csv').addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/admin/prospects.csv', { headers: { Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    const url = URL.createObjectURL(await res.blob()), a = document.createElement('a');
+    a.href = url; a.download = '0ffdays-prospects.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { prErr(e.message); }
+});
+
 async function downloadContacts() {
   try {
     const sport = $('crm-sport').value;
@@ -627,6 +804,7 @@ async function load(quiet) {
   try {
     DATA = await call('/api/admin/overview');
     loadCrm();
+    loadPr();
     loadWall();
     loadLog();
     call('/api/admin/me').then((m) => { $('who').textContent = m.name; }).catch(() => {});
