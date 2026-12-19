@@ -118,6 +118,26 @@ class TestWorkingTheList:
             assert client.put(f"/api/admin/prospects/{pid}", headers=H, json=body).status_code == 400, body
         assert client.put("/api/admin/prospects/9999", headers=H, json={"status": "new"}).status_code == 404
 
+    def test_the_club_details_can_be_corrected_and_survive_a_reimport(self, client):
+        load(client)
+        pid = by_name(client, "Westward LC")["id"]
+        r = client.put(f"/api/admin/prospects/{pid}", headers=H, json={
+            "name": "Westward Lacrosse Club", "states": "nv, ca", "tier": "3", "contact_name": "Sam Lee",
+            "contact_phone": "(702) 555-0199", "website": "westwardlax.com", "contact_email": "sam@westwardlax.com"})
+        assert r.status_code == 200, r.text
+        got = r.json()
+        assert (got["name"], got["states"], got["tier"], got["contact_phone"], got["website"]) == \
+            ("Westward Lacrosse Club", "CA, NV", 3, "(702) 555-0199", "https://westwardlax.com")
+        # the next import of the sheet still finds this club, and keeps what was typed
+        assert load(client)["added"] == 0
+        p = by_name(client, "Westward Lacrosse Club")
+        assert (p["contact_name"], p["contact_phone"], p["website"], p["tier"], p["states"]) == \
+            ("Sam Lee", "(702) 555-0199", "https://westwardlax.com", 3, "CA, NV")
+        client.put(f"/api/admin/prospects/{pid}", headers=H, json={"tier": ""})
+        assert by_name(client, "Westward Lacrosse Club")["tier"] is None
+        for body in ({"name": "  "}, {"tier": "12"}, {"tier": "x"}, {"contact_phone": "call me"}):
+            assert client.put(f"/api/admin/prospects/{pid}", headers=H, json=body).status_code == 400, body
+
     def test_follow_ups_due_are_counted(self, client):
         load(client)
         pid = by_name(client, "Team 91")["id"]

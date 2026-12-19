@@ -80,8 +80,8 @@ Ranked teams, States, Director, Director email, Phone, Website.
   one-sided tab (Lacrosse Boys, Lacrosse Girls). `Size signal` and `What the size signal means` are read too.
 * One row per club. The same name spelled twice ("Cityside" / "CitySide", "Delco" / "DELCO LC") is joined: ranked
   teams added, the better tier kept. The same name in states that do not overlap stays two clubs.
-* Importing again refreshes tier, teams, states and any contact the sheet now has. Status, notes, dates and any
-  contact typed by hand are kept.
+* Importing again refreshes the size number and fills anything still blank. Status, notes, dates, tier, states and
+  every contact already on a row are kept, and a club renamed by hand is still matched.
 * Status: Not contacted, Reached out, In conversation, Signed up, Not interested. "Reached out today" sets the date.
 * A club whose name matches a program on the customer list shows as signed up by itself; nothing is stored, so the
   launch wipe cannot attach a prospect to the wrong program.

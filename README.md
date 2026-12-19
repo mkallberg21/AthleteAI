@@ -2798,7 +2798,7 @@ tool is not over-counting itself.
 SQL lives in 70 modules across 1028 call sites.
 store.py holds 28% of them.
 
-2171 occurrences are mechanical (search-and-replace with tests behind it).
+2167 occurrences are mechanical (search-and-replace with tests behind it).
 114 need judgement.
 ```
 

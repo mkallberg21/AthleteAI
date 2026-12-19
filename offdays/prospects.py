@@ -8,9 +8,9 @@ director, coach, parent or athlete route reads this table.
 Rules:
 
 * **Operator only.** Every route sits behind the master admin door.
-* **Importing again never loses work.** A club already on the list is matched by its name and gets the sheet's
-  numbers refreshed; its status, notes and dates are kept, and a contact typed by the operator is not overwritten
-  by a blank cell.
+* **Importing again never loses work.** A club already on the list is matched by the name it was imported under
+  (renaming it by hand does not break the match) and gets its size number refreshed. Status, notes, dates, tier,
+  states and every contact already on the row are kept; the sheet only fills what is blank.
 * **One row per club, per sport.** A club on the soccer list and the hockey list is two prospects, because each sport
   is its own sale. A sheet tab can also carry a segment (Lacrosse Boys and Lacrosse Girls are separate programs at
   most clubs), and the same name in two segments stays two rows.
@@ -219,15 +219,14 @@ def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", sou
                 added += 1
             else:
                 conn.execute(
-                    "UPDATE prospects SET gender = ?, size_note = ?, tier = ?, ranked_teams = ?, states = ?, "
-                    "contact_name = CASE WHEN ? <> '' THEN ? ELSE contact_name END, "
-                    "contact_email = CASE WHEN ? <> '' THEN ? ELSE contact_email END, "
-                    "contact_phone = CASE WHEN ? <> '' THEN ? ELSE contact_phone END, "
-                    "website = CASE WHEN ? <> '' THEN ? ELSE website END, updated_at = ? WHERE id = ?",
+                    "UPDATE prospects SET gender = ?, size_note = ?, tier = COALESCE(tier, ?), ranked_teams = ?, "
+                    "states = CASE WHEN states <> '' THEN states ELSE ? END, "
+                    "contact_name = CASE WHEN contact_name = '' THEN ? ELSE contact_name END, "
+                    "contact_email = CASE WHEN contact_email = '' THEN ? ELSE contact_email END, "
+                    "contact_phone = CASE WHEN contact_phone = '' THEN ? ELSE contact_phone END, "
+                    "website = CASE WHEN website = '' THEN ? ELSE website END, updated_at = ? WHERE id = ?",
                     (r["gender"], r["size_note"], r["tier"], r["ranked_teams"], states, r["contact_name"],
-                     r["contact_name"],
-                     r["contact_email"], r["contact_email"], r["contact_phone"], r["contact_phone"],
-                     r["website"], r["website"], now, old["id"]))
+                     r["contact_email"], r["contact_phone"], r["website"], now, old["id"]))
                 updated += 1
     return {"added": added, "updated": updated, "merged": got["merged"], "skipped": got["skipped"],
             "columns": got["columns"]}
@@ -274,7 +273,7 @@ def listing(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 EDITABLE = ("status", "notes", "last_contacted_on", "follow_up_on", "contact_name", "contact_email",
-            "contact_phone", "website")
+            "contact_phone", "website", "name", "states", "tier")
 
 
 def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any]) -> dict[str, Any] | None:
@@ -293,6 +292,20 @@ def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any]) 
             v = v.lower()
             if v and not _EMAIL.match(v):
                 raise ProspectError("That email address does not look complete.")
+        if k == "name":
+            v = re.sub(r"\s+", " ", v)
+            if not name_key(v):
+                raise ProspectError("The club needs a name.")
+            v = v[:120]
+        if k == "states":
+            v = ", ".join(sorted(set(_states(v))))
+        if k == "tier":
+            if v and not (v.isdigit() and 1 <= int(v) <= 9):
+                raise ProspectError("Tier is a number from 1 to 9, or blank.")
+            sets[k] = int(v) if v else None
+            continue
+        if k == "contact_phone" and v and not re.fullmatch(r"[0-9+().\- x]{7,40}", v, re.I):
+            raise ProspectError("That phone number does not look right.")
         if k == "website" and v:
             v = _website(v)
             if not v:

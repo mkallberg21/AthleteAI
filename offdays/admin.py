@@ -330,6 +330,9 @@ class ProspectEditRequest(BaseModel):
     contact_email: str | None = Field(default=None, max_length=200)
     contact_phone: str | None = Field(default=None, max_length=40)
     website: str | None = Field(default=None, max_length=300)
+    name: str | None = Field(default=None, max_length=120)
+    states: str | None = Field(default=None, max_length=300)
+    tier: str | None = Field(default=None, max_length=2)
 
 
 class FollowUpRequest(BaseModel):
