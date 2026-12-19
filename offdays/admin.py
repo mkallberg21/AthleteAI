@@ -317,6 +317,8 @@ class ProspectImportRequest(BaseModel):
     content: str = Field(min_length=1, max_length=2_000_000)
     sport: str = Field(default="lacrosse", max_length=40)
     source: str = Field(default="", max_length=200)
+    segment: str = Field(default="", max_length=20)
+    size_note: str = Field(default="", max_length=300)
 
 
 class ProspectEditRequest(BaseModel):
@@ -625,15 +627,26 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
 
     # ------------------------------------------------ the prospect list (offdays/prospects.py)
     @router.get("/api/admin/prospects")
-    def admin_prospects(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
-        return prospects_mod.listing(conn)
+    def admin_prospects(request: Request, _: dict = Depends(operator),
+                        conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        """Thousands of clubs: compressed when the browser accepts it (it always does), about a tenth the size."""
+        import gzip
+        import json
+        from fastapi.responses import Response
+        body = json.dumps(prospects_mod.listing(conn), separators=(",", ":")).encode("utf-8")
+        headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            body = gzip.compress(body, compresslevel=6)
+            headers["Content-Encoding"] = "gzip"
+        return Response(body, media_type="application/json", headers=headers)
 
     @router.post("/api/admin/prospects/import")
     def admin_prospects_import(body: ProspectImportRequest, _: dict = Depends(operator),
                                conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         try:
-            return prospects_mod.import_csv(conn, body.content, sport=body.sport.strip().lower() or "lacrosse",
-                                            source=body.source.strip())
+            return prospects_mod.import_csv(conn, body.content, sport=body.sport.strip() or "lacrosse",
+                                            source=body.source.strip(), segment=body.segment,
+                                            size_note=body.size_note.strip())
         except prospects_mod.ProspectError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

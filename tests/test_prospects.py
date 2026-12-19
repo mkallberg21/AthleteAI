@@ -150,6 +150,49 @@ class TestWorkingTheList:
         assert any(row[0].startswith("'=HYPERLINK") for row in rows[1:])
 
 
+class TestManySports:
+    SOCCER = ("Tier,Program,Size signal,States,Boys/Girls,Director,Director email (published),Website,"
+              "What the size signal means\n"
+              "1,Mad Dog,40,\"CA, ID\",Both,,,,Ranked teams on USA Rank\n"
+              "2,Concorde Fire Soccer Club,240,GA,Boys,,,,Ranked teams on USA Rank\n")
+
+    def test_the_same_club_on_two_sports_is_two_prospects(self, client):
+        load(client)
+        r = client.post("/api/admin/prospects/import", headers=H, json={"content": self.SOCCER, "sport": "Soccer"})
+        assert r.status_code == 200 and r.json()["added"] == 2, r.text
+        dogs = sorted((p["sport"], p["ranked_teams"]) for p in listing(client)["prospects"]
+                      if p["name"].startswith("Mad Dog"))
+        assert dogs == [("lacrosse", 59), ("soccer", 40)]
+        cf = by_name(client, "Concorde Fire Soccer Club")
+        assert (cf["gender"], cf["size_note"], cf["sport_label"]) == ("boys", "Ranked teams on USA Rank", "Soccer")
+        assert {s["sport"]: s["count"] for s in listing(client)["sports"]} == {"lacrosse": 7, "soccer": 2}
+
+    def test_boys_and_girls_tabs_stay_separate(self, client):
+        for seg, teams in (("boys", 59), ("girls", 12)):
+            text = f'Tier,Program,Ranked teams,States\n1,Mad Dog Lacrosse,{teams},"CA, ID"\n'
+            r = client.post("/api/admin/prospects/import", headers=H,
+                            json={"content": text, "sport": "lacrosse", "segment": seg})
+            assert r.json()["added"] == 1
+        rows = sorted((p["gender"], p["ranked_teams"]) for p in listing(client)["prospects"])
+        assert rows == [("boys", 59), ("girls", 12)]
+        # importing the boys tab again refreshes the boys row only
+        client.post("/api/admin/prospects/import", headers=H, json={
+            "content": 'Tier,Program,Ranked teams,States\n1,Mad Dog Lacrosse,61,"CA, ID"\n', "segment": "boys"})
+        assert sorted(p["ranked_teams"] for p in listing(client)["prospects"]) == [12, 61]
+
+    def test_a_soccer_program_does_not_sign_up_the_lacrosse_prospect(self, client):
+        load(client)
+        client.post("/api/orgs", json={"name": "Mad Dog", "sport": "soccer", "accept_terms": True,
+                                       "director_name": "Dana"})
+        assert by_name(client, "Mad Dog Lacrosse")["program"] is None
+
+    def test_the_big_list_comes_compressed(self, client):
+        load(client)
+        r = client.get("/api/admin/prospects", headers={**H, "Accept-Encoding": "gzip"})
+        assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
+        assert len(r.json()["prospects"]) == 7
+
+
 class TestOnlyTheOperator:
     def test_no_key_or_a_directors_sign_in_is_refused(self, client):
         load(client)

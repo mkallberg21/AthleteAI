@@ -76,6 +76,8 @@ The Prospects tab on the master admin page (`offdays/prospects.py`). A sheet com
 Download, Comma separated values; or the Import box). Columns read when present: Program/Club/Name (needed), Tier,
 Ranked teams, States, Director, Director email, Phone, Website.
 
+* Pick the sport for each sheet (a club on two sports' lists is two prospects) and Boys only / Girls only for a
+  one-sided tab (Lacrosse Boys, Lacrosse Girls). `Size signal` and `What the size signal means` are read too.
 * One row per club. The same name spelled twice ("Cityside" / "CitySide", "Delco" / "DELCO LC") is joined: ranked
   teams added, the better tier kept. The same name in states that do not overlap stays two clubs.
 * Importing again refreshes tier, teams, states and any contact the sheet now has. Status, notes, dates and any

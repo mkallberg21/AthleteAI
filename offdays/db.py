@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 57
+SCHEMA_VERSION = 58
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1228,6 +1228,8 @@ CREATE TABLE IF NOT EXISTS prospects (
     sport             TEXT NOT NULL DEFAULT 'lacrosse',
     tier              INTEGER,
     ranked_teams      INTEGER NOT NULL DEFAULT 0,
+    size_note         TEXT NOT NULL DEFAULT '',
+    gender            TEXT NOT NULL DEFAULT '',
     states            TEXT NOT NULL DEFAULT '',
     contact_name      TEXT NOT NULL DEFAULT '',
     contact_email     TEXT NOT NULL DEFAULT '',
@@ -1644,6 +1646,10 @@ def path_of(conn: sqlite3.Connection) -> str:
 # they have to be applied explicitly or an upgraded deployment reads a schema it
 # does not have.
 ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "prospects": [
+        ("size_note", "TEXT NOT NULL DEFAULT ''"),
+        ("gender", "TEXT NOT NULL DEFAULT ''"),
+    ],
     "org_invoices": [
         ("number", "TEXT NOT NULL DEFAULT ''"),
         ("due_on", "TEXT NOT NULL DEFAULT ''"),

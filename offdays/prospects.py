@@ -11,7 +11,10 @@ Rules:
 * **Importing again never loses work.** A club already on the list is matched by its name and gets the sheet's
   numbers refreshed; its status, notes and dates are kept, and a contact typed by the operator is not overwritten
   by a blank cell.
-* **One club, one row.** The same club spelled twice in a file ("Cityside" and "CitySide") is merged: the ranked
+* **One row per club, per sport.** A club on the soccer list and the hockey list is two prospects, because each sport
+  is its own sale. A sheet tab can also carry a segment (Lacrosse Boys and Lacrosse Girls are separate programs at
+  most clubs), and the same name in two segments stays two rows.
+* **The same club spelled twice in a file ("Cityside" and "CitySide") is merged: the ranked
   teams added up, the better tier kept, the states joined.
 * **A prospect that signs up is spotted by itself.** When a program on the customer list has the same name, the
   prospect shows as signed up and names the program. The link is worked out on every read, never stored, so the
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections import Counter
 import re
 import sqlite3
 from typing import Any
@@ -30,6 +34,7 @@ from typing import Any
 from . import clock
 from . import crm as crm_mod
 from . import csv_safe
+from . import sports as sports_mod
 
 STATUSES = (
     ("new", "Not contacted"),
@@ -47,7 +52,9 @@ _FILLER = {"the", "lacrosse", "lax", "club", "lc", "lcc", "inc", "llc", "and"}
 _HEADERS = {
     "name": ("program", "club", "organization", "organisation", "name", "programname", "clubname", "team"),
     "tier": ("tier", "priority"),
-    "ranked_teams": ("rankedteams", "teams", "teamcount", "numberofteams"),
+    "ranked_teams": ("rankedteams", "sizesignal", "size", "teams", "teamcount", "numberofteams"),
+    "size_note": ("whatthesizesignalmeans", "sizesignalmeans", "sizenote", "sizesource"),
+    "gender": ("boysgirls", "boysorgirls", "gender"),
     "states": ("states", "state", "location", "region"),
     "contact_name": ("director", "contact", "contactname", "directorname", "owner"),
     "contact_email": ("directoremailpublished", "directoremail", "email", "contactemail", "emailpublished"),
@@ -86,6 +93,21 @@ def _columns(header: list[str]) -> dict[str, int]:
     return out
 
 
+def _gender(v: str) -> str:
+    v = (v or "").lower()
+    boys, girls = "boy" in v or "men" in v, "girl" in v or "women" in v
+    return "both" if "both" in v or (boys and girls) else "boys" if boys else "girls" if girls else ""
+
+
+def sport_key(raw: str) -> str:
+    s = sports_mod.normalize(raw)
+    return s.key if s else re.sub(r"[^a-z0-9]+", "_", (raw or "").lower()).strip("_")[:40] or "lacrosse"
+
+
+def _key(sport: str, segment: str, name: str) -> str:
+    return f"{sport}::{segment}::{name_key(name)}"
+
+
 def _int(v: str) -> int:
     m = re.search(r"\d+", v or "")
     return int(m.group()) if m else 0
@@ -106,7 +128,7 @@ def _website(v: str) -> str:
     return v if re.match(r"^https?://[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#][^\s<>\"']*)?$", v, re.I) else ""
 
 
-def parse(text: str, sport: str = "lacrosse") -> dict[str, Any]:
+def parse(text: str, sport: str = "lacrosse", segment: str = "", size_note: str = "") -> dict[str, Any]:
     """Read a prospect CSV into one entry per club. Returns {rows, merged, skipped, columns}."""
     if len(text.encode("utf-8")) > MAX_BYTES:
         raise ProspectError("That file is over 2 MB. Split it and import each part.")
@@ -129,13 +151,15 @@ def parse(text: str, sport: str = "lacrosse") -> dict[str, Any]:
             return raw[i].strip() if i is not None and i < len(raw) else ""
 
         name = re.sub(r"\s+", " ", get("name"))[:120]
-        key = name_key(name)
-        if not key:
+        if not name_key(name):
             skipped += 1
             continue
+        row_sport = sport_key(get("sport")) if get("sport") else sport
+        key = _key(row_sport, segment, name)
         email = get("contact_email").lower()
         row = {
-            "name": name, "key": key, "sport": (get("sport") or sport).strip().lower()[:40] or sport,
+            "name": name, "key": key, "sport": row_sport, "gender": _gender(get("gender")) or segment,
+            "size_note": (get("size_note") or size_note)[:300],
             "tier": _int(get("tier")) or None, "ranked_teams": _int(get("ranked_teams")),
             "states": _states(get("states")), "contact_name": get("contact_name")[:120],
             "contact_email": email if _EMAIL.match(email) else "", "contact_phone": get("contact_phone")[:40],
@@ -153,6 +177,8 @@ def parse(text: str, sport: str = "lacrosse") -> dict[str, Any]:
         tiers = [t for t in (have["tier"], row["tier"]) if t]
         have["tier"] = min(tiers) if tiers else None
         have["states"] += [s for s in row["states"] if s not in have["states"]]
+        if have["gender"] != row["gender"] and row["gender"]:
+            have["gender"] = "both" if have["gender"] else row["gender"]
         for f in ("contact_name", "contact_email", "contact_phone", "website"):
             have[f] = have[f] or row[f]
     out = [r for same in groups.values() for r in same]
@@ -169,9 +195,10 @@ def _listed(conn: sqlite3.Connection, key: str, states: list[str]) -> sqlite3.Ro
     return None
 
 
-def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", source: str = "") -> dict[str, Any]:
+def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", source: str = "", segment: str = "",
+               size_note: str = "") -> dict[str, Any]:
     """Add new clubs and refresh the ones already listed. Status, notes and dates are never touched."""
-    got = parse(text, sport)
+    got = parse(text, sport_key(sport), _gender(segment), size_note)
     now = clock.now_utc().isoformat()
     added = updated = 0
     with conn:
@@ -183,20 +210,22 @@ def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", sou
                 if taken:  # same name, somewhere else: a second club, told apart by where it plays
                     r["key"] = f"{r['key']} | {min(r['states']) if r['states'] else '-'}"
                 conn.execute(
-                    "INSERT INTO prospects (name, name_key, sport, tier, ranked_teams, states, contact_name, "
-                    "contact_email, contact_phone, website, source, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (r["name"], r["key"], r["sport"], r["tier"], r["ranked_teams"], states, r["contact_name"],
+                    "INSERT INTO prospects (name, name_key, sport, gender, size_note, tier, ranked_teams, states, "
+                    "contact_name, contact_email, contact_phone, website, source, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (r["name"], r["key"], r["sport"], r["gender"], r["size_note"], r["tier"], r["ranked_teams"],
+                     states, r["contact_name"],
                      r["contact_email"], r["contact_phone"], r["website"], source[:200], now, now))
                 added += 1
             else:
                 conn.execute(
-                    "UPDATE prospects SET tier = ?, ranked_teams = ?, states = ?, "
+                    "UPDATE prospects SET gender = ?, size_note = ?, tier = ?, ranked_teams = ?, states = ?, "
                     "contact_name = CASE WHEN ? <> '' THEN ? ELSE contact_name END, "
                     "contact_email = CASE WHEN ? <> '' THEN ? ELSE contact_email END, "
                     "contact_phone = CASE WHEN ? <> '' THEN ? ELSE contact_phone END, "
                     "website = CASE WHEN ? <> '' THEN ? ELSE website END, updated_at = ? WHERE id = ?",
-                    (r["tier"], r["ranked_teams"], states, r["contact_name"], r["contact_name"],
+                    (r["gender"], r["size_note"], r["tier"], r["ranked_teams"], states, r["contact_name"],
+                     r["contact_name"],
                      r["contact_email"], r["contact_email"], r["contact_phone"], r["contact_phone"],
                      r["website"], r["website"], now, old["id"]))
                 updated += 1
@@ -204,15 +233,18 @@ def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", sou
             "columns": got["columns"]}
 
 
-def _signed_up(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
-    return {name_key(o["name"]): {"org_id": int(o["id"]), "name": o["name"]} for o in crm_mod._customers(conn)}
+def _signed_up(conn: sqlite3.Connection) -> dict[tuple[str, str], dict[str, Any]]:
+    """Programs on the customer list, by (sport, name): a soccer club that signs up is not the hockey prospect."""
+    return {(o["sport"] or "", name_key(o["name"])): {"org_id": int(o["id"]), "name": o["name"]}
+            for o in crm_mod._customers(conn)}
 
 
-def _row(r: sqlite3.Row, programs: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    prog = programs.get(name_key(r["name"]))
+def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]]) -> dict[str, Any]:
+    prog = programs.get((r["sport"], name_key(r["name"])))
     status = "signed_up" if prog else r["status"]
     return {"id": r["id"], "name": r["name"], "sport": r["sport"], "sport_label": crm_mod.sport_label(r["sport"]),
-            "tier": r["tier"], "ranked_teams": r["ranked_teams"], "states": r["states"],
+            "tier": r["tier"], "ranked_teams": r["ranked_teams"], "size_note": r["size_note"],
+            "gender": r["gender"], "states": r["states"],
             "contact_name": r["contact_name"], "contact_email": r["contact_email"],
             "contact_phone": r["contact_phone"], "website": r["website"], "status": status,
             "status_label": STATUS_LABEL.get(status, status), "notes": r["notes"],
@@ -223,7 +255,7 @@ def _row(r: sqlite3.Row, programs: dict[str, dict[str, Any]]) -> dict[str, Any]:
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:
     programs = _signed_up(conn)
     rows = [_row(r, programs) for r in conn.execute(
-        "SELECT * FROM prospects ORDER BY COALESCE(tier, 99), ranked_teams DESC, name COLLATE NOCASE")]
+        "SELECT * FROM prospects ORDER BY COALESCE(tier, 99), ranked_teams DESC, name COLLATE NOCASE, sport")]
     today = clock.now_utc().date().isoformat()
     counts = {k: 0 for k, _ in STATUSES}
     for p in rows:
@@ -232,6 +264,8 @@ def listing(conn: sqlite3.Connection) -> dict[str, Any]:
         "prospects": rows,
         "statuses": [{"key": k, "label": v, "count": counts.get(k, 0)} for k, v in STATUSES],
         "tiers": sorted({p["tier"] for p in rows if p["tier"]}),
+        "sports": [{"sport": k, "label": crm_mod.sport_label(k), "count": n}
+                   for k, n in sorted(Counter(p["sport"] for p in rows).items(), key=lambda kv: -kv[1])],
         "states": sorted({s for p in rows for s in _states(p["states"])}),
         "totals": {"all": len(rows), "with_contact": sum(1 for p in rows if p["contact_email"]),
                    "follow_up_due": sum(1 for p in rows if p["follow_up_on"] and p["follow_up_on"] <= today
@@ -278,7 +312,7 @@ def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
         return conn.execute("DELETE FROM prospects WHERE id = ?", (prospect_id,)).rowcount > 0
 
 
-CSV_COLUMNS = ("club", "sport", "tier", "ranked_teams", "states", "contact", "email", "phone", "website", "status",
+CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email", "phone", "website", "status",
                "last_contacted", "follow_up", "signed_up_as", "notes")
 
 
@@ -288,7 +322,8 @@ def to_csv(conn: sqlite3.Connection) -> str:
     w.writerow(CSV_COLUMNS)
     for p in listing(conn)["prospects"]:
         w.writerow([csv_safe.cell(v) for v in (
-            p["name"], p["sport_label"], p["tier"] or "", p["ranked_teams"], p["states"], p["contact_name"],
+            p["name"], p["sport_label"], p["gender"], p["tier"] or "", p["ranked_teams"], p["size_note"], p["states"],
+            p["contact_name"],
             p["contact_email"], p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
             p["follow_up_on"], (p["program"] or {}).get("name", ""), p["notes"])])
     return buf.getvalue()

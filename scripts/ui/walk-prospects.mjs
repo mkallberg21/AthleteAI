@@ -1,8 +1,8 @@
-// Operator prospect list: import a sheet, filter, work a club, reload.  node walk-prospects.mjs <base> <outdir> <sheet.csv>
+// Operator prospect list: import two sports' sheets, filter, work a club, reload.  node walk-prospects.mjs <base> <outdir> <lacrosse-boys.csv> <soccer.csv>
 import { chromium, devices } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-const [base, out, sheet] = process.argv.slice(2);
+const [base, out, sheet, soccer] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const OPKEY = 'k'.repeat(32);
 let bad = 0;
@@ -25,13 +25,24 @@ for (const [tag, ctx] of [['laptop', { viewport: { width: 1366, height: 900 } }]
     await page.locator('#pr-import').click();
     check(/Choose a CSV/.test(await page.locator('#pr-import-msg').innerText()), `${tag}: import with no file says so`);
     await page.setInputFiles('#pr-file', sheet);
+    await page.selectOption('#pr-sport', 'lacrosse');
+    await page.selectOption('#pr-segment', 'boys');
     await page.locator('#pr-import').click();
     await page.waitForFunction(() => /added/.test(document.getElementById('pr-import-msg').textContent), null, { timeout: 20000 });
     const msg = await page.locator('#pr-import-msg').innerText();
-    check(/^563 added, 0 already listed/.test(msg), `${tag}: the sheet imports`, msg);
+    check(/^563 added, 0 already listed/.test(msg), `${tag}: the lacrosse boys sheet imports`, msg);
+    await page.setInputFiles('#pr-file', soccer);
+    await page.selectOption('#pr-sport', 'soccer');
+    await page.selectOption('#pr-segment', '');
+    await page.locator('#pr-import').click();
+    await page.waitForFunction(() => /^2122 added/.test(document.getElementById('pr-import-msg').textContent), null, { timeout: 30000 }).catch(() => {});
+    check(/^2122 added/.test(await page.locator('#pr-import-msg').innerText()), `${tag}: the soccer sheet imports`, await page.locator('#pr-import-msg').innerText());
   }
-  await page.waitForFunction(() => /of 563 clubs/.test(document.getElementById('pr-count').textContent), null, { timeout: 15000 });
-  check(true, `${tag}: 563 clubs listed`);
+  await page.waitForFunction(() => /of 2685 clubs/.test(document.getElementById('pr-count').textContent), null, { timeout: 15000 });
+  check(true, `${tag}: 2685 clubs listed across two sports`);
+  await page.selectOption('#pr-sport-f', 'lacrosse');
+  check(/^563 of 2685/.test(await page.locator('#pr-count').innerText()), `${tag}: the sport filter`, await page.locator('#pr-count').innerText());
+  check(/^563/.test(await page.locator('#pr-numbers .big').first().innerText()), `${tag}: the numbers follow the sport`);
   const rows = await page.locator('#pr-list .prog').count();
   check(rows === 50 && await page.locator('#pr-more').isVisible(), `${tag}: first 50 shown, with Show more`, String(rows));
   const first = await page.locator('#pr-list .prog h3').first().innerText();
@@ -39,13 +50,13 @@ for (const [tag, ctx] of [['laptop', { viewport: { width: 1366, height: 900 } }]
 
   if (tag === 'laptop') {
     await page.selectOption('#pr-tier', '1');
-    check(/^4 of 563/.test(await page.locator('#pr-count').innerText()), `${tag}: tier filter`);
+    check(/^4 of 2685/.test(await page.locator('#pr-count').innerText()), `${tag}: tier filter`);
     await page.selectOption('#pr-tier', '');
     await page.check('#pr-has-email');
-    check(/^8 of 563/.test(await page.locator('#pr-count').innerText()), `${tag}: has an email filter`, await page.locator('#pr-count').innerText());
+    check(/^8 of 2685/.test(await page.locator('#pr-count').innerText()), `${tag}: has an email filter`, await page.locator('#pr-count').innerText());
     await page.uncheck('#pr-has-email');
     await page.fill('#pr-search', 'mad dog');
-    check(/^1 of 563/.test(await page.locator('#pr-count').innerText()), `${tag}: search`);
+    check(/^1 of 2685/.test(await page.locator('#pr-count').innerText()), `${tag}: search`);
     const row = page.locator('#pr-list .prog').first();
     await row.getByRole('button', { name: 'Reached out today' }).click();
     await page.waitForFunction(() => /Saved/.test(document.querySelector('#pr-list .prog').textContent), null, { timeout: 10000 });
@@ -70,6 +81,10 @@ for (const [tag, ctx] of [['laptop', { viewport: { width: 1366, height: 900 } }]
   const dueRow = await page.locator('#pr-list .prog').first().innerText();
   check(/Mad Dog/.test(dueRow) && /Follow up was due/.test(dueRow) && /Call back after tryouts/.test(dueRow), `${tag}: it kept the note and date after a reload`);
   await page.uncheck('#pr-due');
+  await page.selectOption('#pr-sport-f', 'soccer');
+  const soc = await page.locator('#pr-list .prog').first().innerText();
+  check(/Soccer/.test(soc) && /Size \d+/.test(soc), `${tag}: soccer rows show the sport and size`, soc.split('\n').slice(0, 3).join(' / '));
+  await page.selectOption('#pr-sport-f', 'lacrosse');
   await page.locator('#pr-more').click();
   check(await page.locator('#pr-list .prog').count() === 100, `${tag}: Show more adds 50`);
   const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

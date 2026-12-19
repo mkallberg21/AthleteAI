@@ -139,6 +139,7 @@
       <div class="card card--wide">
         <h2 style="margin:0">The list</h2>
         <div class="crm-filters">
+          <select id="pr-sport-f" aria-label="Sport"></select>
           <select id="pr-status" aria-label="Status"></select>
           <select id="pr-tier" aria-label="Tier"></select>
           <select id="pr-state" aria-label="State"></select>
@@ -158,11 +159,14 @@
       <div class="card card--wide">
         <h2>Add clubs from a sheet</h2>
         <p class="small muted" style="margin:0 0 8px">Download the sheet as a CSV (in Google Sheets: File, Download, Comma separated values) and choose it here.
-          A column for the club's name is needed (Program, Club or Name). Tier, Ranked teams, States, Director, Director email and Website are read when present.
+          Pick the sport the sheet is for; a club on two sports' lists is two prospects. A column for the club's name is needed (Program, Club or Name).
+          Tier, Ranked teams or Size signal, States, Boys/Girls, Director, Director email and Website are read when present. Pick Boys only or Girls only
+          for a tab that lists one side (Lacrosse Boys), so a club with both stays two rows.
           Importing again refreshes those numbers and never touches your statuses, notes or dates.</p>
         <div class="crm-filters">
           <input type="file" id="pr-file" accept=".csv,text/csv" style="flex:1 1 260px;max-width:360px">
-          <select id="pr-sport" aria-label="Sport"><option value="lacrosse">Lacrosse</option></select>
+          <select id="pr-sport" aria-label="Sport"></select>
+          <select id="pr-segment" aria-label="Boys or girls"><option value="">Boys and girls together</option><option value="boys">Boys only</option><option value="girls">Girls only</option></select>
           <button type="button" id="pr-import">Import</button>
         </div>
         <div class="small" id="pr-import-msg"></div>
@@ -613,21 +617,33 @@ $('wire-save').addEventListener('click', async () => {
 let PR = null, PR_SHOWN = 50;
 const PR_OPEN = new Set();
 const PR_PAGE = 50;
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const PR_SPORTS = [['lacrosse', 'Lacrosse'], ['soccer', 'Soccer'], ['basketball', 'Basketball'], ['baseball', 'Baseball'],
+  ['softball', 'Softball'], ['volleyball', 'Volleyball'], ['football', 'Football'], ['hockey', 'Hockey'], ['field_hockey', 'Field Hockey'],
+  ['cheer', 'Cheer'], ['gymnastics', 'Gymnastics'], ['swimming', 'Swimming'], ['track', 'Track & Field'], ['tennis', 'Tennis'],
+  ['dance', 'Dance'], ['rugby', 'Rugby'], ['wrestling', 'Wrestling'], ['golf', 'Golf']];
+$('pr-sport').innerHTML = PR_SPORTS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+const isDue = (p) => p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status);
+function todayIso() { return new Date().toISOString().slice(0, 10); }
 
 function prFiltered() {
-  const st = $('pr-status').value, tier = $('pr-tier').value, state = $('pr-state').value;
+  const st = $('pr-status').value, tier = $('pr-tier').value, state = $('pr-state').value, sport = $('pr-sport-f').value;
   const q = $('pr-search').value.trim().toLowerCase(), em = $('pr-has-email').checked, due = $('pr-due').checked;
-  return PR.prospects.filter((p) => (!st || p.status === st) && (!tier || String(p.tier) === tier)
+  return PR.prospects.filter((p) => (!sport || p.sport === sport) && (!st || p.status === st) && (!tier || String(p.tier) === tier)
     && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email)
-    && (!due || (p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status)))
+    && (!due || isDue(p))
     && (!q || [p.name, p.contact_name, p.contact_email, p.notes].join(' ').toLowerCase().includes(q)));
 }
 
 function renderPr() {
-  const t = PR.totals, by = Object.fromEntries(PR.statuses.map((s) => [s.key, s.count]));
+  // Counted here from the list itself, so a save redraws without fetching thousands of clubs again.
+  const sport = $('pr-sport-f').value, list = PR.prospects.filter((p) => !sport || p.sport === sport);
+  const by = {}; list.forEach((p) => { by[p.status] = (by[p.status] || 0) + 1; });
+  const t = { all: list.length, follow_up_due: list.filter(isDue).length, with_contact: list.filter((p) => p.contact_email).length };
+  const keepSt = $('pr-status').value;
+  $('pr-status').innerHTML = '<option value="">Every status</option>' + PR.statuses.map((s) => `<option value="${s.key}">${esc(s.label)} (${by[s.key] || 0})</option>`).join('');
+  $('pr-status').value = keepSt;
   $('pr-numbers').innerHTML = [
-    [t.all, 'Clubs on the list'], [by.new || 0, 'Not contacted'], [(by.contacted || 0) + (by.talking || 0), 'Reached out or talking'],
+    [t.all, sport ? `${(PR.sports.find((s) => s.sport === sport) || {}).label || sport} clubs` : 'Clubs on the list'], [by.new || 0, 'Not contacted'], [(by.contacted || 0) + (by.talking || 0), 'Reached out or talking'],
     [by.signed_up || 0, 'Signed up', 'good'], [t.follow_up_due, 'Follow ups due', t.follow_up_due ? 'bad' : ''],
     [t.with_contact, 'Have an email'],
   ].map(([n, l, c]) => `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
@@ -666,13 +682,16 @@ function renderPrList() {
 function prRow(p) {
   const open = PR_OPEN.has(p.id), id = p.id;
   const opts = PR.statuses.map((s) => `<option value="${s.key}" ${s.key === p.status ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
-  const due = p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status);
+  const due = isDue(p);
+  const side = { boys: 'Boys', girls: 'Girls', both: 'Boys and girls' }[p.gender] || '';
+  const sizeWord = p.size_note ? 'size' : 'ranked team' + (p.ranked_teams === 1 ? '' : 's');
   const field = (k, label, type = 'text') => `<label style="display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0">${label}
       <input id="pr-${k}-${id}" type="${type}" value="${esc(p[k] || '')}" style="margin:0"></label>`;
   return `<div class="prog" id="pr-${id}">
     <div class="prog-head"><h3>${esc(p.name)}</h3>
-      <span>${p.tier ? `<span class="chip">Tier ${p.tier}</span>` : ''}${p.ranked_teams ? `<span class="chip">${p.ranked_teams} ranked team${p.ranked_teams === 1 ? '' : 's'}</span>` : ''}</span></div>
-    <div class="small muted">${esc(p.sport_label)}${p.states ? ' \u00b7 ' + esc(p.states) : ''}</div>
+      <span>${p.tier ? `<span class="chip">Tier ${p.tier}</span>` : ''}${p.ranked_teams ? `<span class="chip" title="${esc(p.size_note)}">${p.size_note ? 'Size ' + p.ranked_teams : p.ranked_teams + ' ' + sizeWord}</span>` : ''}</span></div>
+    <div class="small muted">${esc(p.sport_label)}${side ? ' \u00b7 ' + side : ''}${p.states ? ' \u00b7 ' + esc(p.states) : ''}</div>
+    ${p.size_note && open ? `<div class="small muted">Size means: ${esc(p.size_note)}</div>` : ''}
     <div class="small">${p.contact_name ? esc(p.contact_name) + ' ' : ''}${p.contact_email ? `<a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a>` : '<span class="muted">No contact yet</span>'}
       ${p.website ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">website</a>` : ''}</div>
     ${p.program ? `<div class="small" style="color:#2fbf71;margin-top:4px">Signed up as ${esc(p.program.name)}</div>` : ''}
@@ -701,7 +720,7 @@ async function savePr(id, body) {
   try {
     const got = await call(`/api/admin/prospects/${id}`, { method: 'PUT', body });
     const i = PR.prospects.findIndex((p) => p.id === id); if (i >= 0) PR.prospects[i] = got;
-    await loadPr(true);
+    renderPr();
     const m = $(`pr-msg-${id}`); if (m) { m.textContent = 'Saved.'; m.style.color = ''; }
   } catch (e) { const m = $(`pr-msg-${id}`); if (m) { m.textContent = e.message; m.style.color = 'var(--danger)'; } else prErr(e.message); }
 }
@@ -710,15 +729,17 @@ async function loadPr(keepPage) {
   try {
     PR = await call('/api/admin/prospects');
     if (!keepPage) PR_SHOWN = PR_PAGE;
-    const keep = { s: $('pr-status').value, t: $('pr-tier').value, st: $('pr-state').value };
-    $('pr-status').innerHTML = '<option value="">Every status</option>' + PR.statuses.map((s) => `<option value="${s.key}">${esc(s.label)} (${s.count})</option>`).join('');
+    const keep = { t: $('pr-tier').value, st: $('pr-state').value, sp: $('pr-sport-f').value };
+    $('pr-sport-f').innerHTML = '<option value="">Every sport</option>' + PR.sports.map((s) => `<option value="${esc(s.sport)}">${esc(s.label)} (${s.count})</option>`).join('');
+    $('pr-sport-f').value = PR.sports.some((s) => s.sport === keep.sp) ? keep.sp : '';
     $('pr-tier').innerHTML = '<option value="">Every tier</option>' + PR.tiers.map((t) => `<option value="${t}">Tier ${t}</option>`).join('');
     $('pr-state').innerHTML = '<option value="">Every state</option>' + PR.states.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
-    $('pr-status').value = keep.s; $('pr-tier').value = PR.tiers.map(String).includes(keep.t) ? keep.t : ''; $('pr-state').value = PR.states.includes(keep.st) ? keep.st : '';
+    $('pr-tier').value = PR.tiers.map(String).includes(keep.t) ? keep.t : ''; $('pr-state').value = PR.states.includes(keep.st) ? keep.st : '';
     renderPr();
   } catch (e) { prErr(e.message); }
 }
 ['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
+$('pr-sport-f').addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPr(); });
 $('pr-search').addEventListener('input', () => { PR_SHOWN = PR_PAGE; renderPrList(); });
 $('pr-more').addEventListener('click', () => { PR_SHOWN += PR_PAGE; renderPrList(); });
 $('pr-import').addEventListener('click', async () => {
@@ -728,7 +749,7 @@ $('pr-import').addEventListener('click', async () => {
   if (f.size > 2000000) { msg.textContent = 'That file is over 2 MB. Split it and import each part.'; return; }
   $('pr-import').disabled = true; msg.textContent = 'Importing\u2026';
   try {
-    const r = await call('/api/admin/prospects/import', { method: 'POST', body: { content: await f.text(), sport: $('pr-sport').value, source: f.name } });
+    const r = await call('/api/admin/prospects/import', { method: 'POST', body: { content: await f.text(), sport: $('pr-sport').value, segment: $('pr-segment').value, source: f.name } });
     msg.textContent = `${r.added} added, ${r.updated} already listed and refreshed${r.merged ? `, ${r.merged} repeated rows joined into one club` : ''}${r.skipped ? `, ${r.skipped} rows with no name skipped` : ''}.`;
     $('pr-file').value = '';
     await loadPr();
