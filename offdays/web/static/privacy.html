@@ -9,7 +9,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=4">
 <link rel="stylesheet" href="styles.css?v=43">
 <style>
-  .legal { max-width: 46rem; margin: 0 auto; padding: 1.25rem 1.25rem 4rem; line-height: 1.6; }
+  /* In the phone app the page runs under the status bar (viewport-fit=cover); the inset is 0 in a browser tab. */
+  .legal { max-width: 46rem; margin: 0 auto; padding: calc(1.25rem + env(safe-area-inset-top, 0px)) calc(1.25rem + env(safe-area-inset-right, 0px)) 4rem calc(1.25rem + env(safe-area-inset-left, 0px)); line-height: 1.6; }
   .legal h1 { margin: 1rem 0 .25rem; }
   .legal h2 { margin: 2rem 0 .5rem; font-size: 1.25rem; }
   .legal p, .legal li { color: var(--text); }
