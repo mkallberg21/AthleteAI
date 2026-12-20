@@ -94,6 +94,7 @@ from . import roster as roster_mod
 from . import season as season_mod
 from . import team_goals as team_goals_mod
 from . import demo as demo_mod
+from . import internal_programs
 from . import passwords as passwords_mod
 from . import staff_mail as staff_mail_mod
 from . import technique as technique_mod
@@ -1660,7 +1661,46 @@ def _signed_in(store: Store, row: Any) -> dict[str, Any]:
         "org_id": row["org_id"],
         "token": passwords_mod.start_session(store.conn, int(row["id"])),
         "side": _side_words(store, row["org_id"]),
+        "review": _is_review_program(store, row["org_id"]),
     }
+
+
+def _is_review_program(store: Store, org_id: Any) -> bool:
+    row = store.conn.execute("SELECT name FROM organizations WHERE id = ?", (org_id,)).fetchone()
+    return bool(row) and row["name"] == internal_programs.REVIEW_PROGRAM
+
+
+class ReviewViewRequest(BaseModel):
+    role: Literal["director", "coach", "parent", "athlete"]
+
+
+_REVIEW_HOMES = {"director": "coach.html", "coach": "coach.html", "guardian": "parent.html", "athlete": "capture.html"}
+
+
+@app.post("/api/review/view-as")
+def review_view_as(
+    body: ReviewViewRequest, principal: Principal = Depends(_principal), store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """The app store review program only (scripts/review_account.py): its one sign-in looks at the app as the
+    program's director, coach, parent or athlete. Anyone in any other program is refused, so this opens nothing real.
+    """
+    if principal.master_admin or not _is_review_program(store, principal.org_id):
+        raise HTTPException(status_code=403, detail="Only the app review account can do this.")
+    role = "guardian" if body.role == "parent" else body.role
+    if role == "athlete":
+        # The athlete whose parent is in the program, so the parent's and the athlete's views are the same child.
+        row = store.conn.execute(
+            "SELECT u.id, u.org_id, u.role, u.display_name, u.active FROM users u "
+            "JOIN guardians g ON g.athlete_id = u.id JOIN users p ON p.id = g.guardian_id "
+            "WHERE u.org_id = ? AND u.role = 'athlete' AND u.active = 1 AND p.org_id = ? ORDER BY u.id LIMIT 1",
+            (principal.org_id, principal.org_id)).fetchone()
+    else:
+        row = store.conn.execute(
+            "SELECT id, org_id, role, display_name, active FROM users WHERE org_id = ? AND role = ? AND active = 1 "
+            "ORDER BY id LIMIT 1", (principal.org_id, role)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="The review program has nobody in that role.")
+    return {**_signed_in(store, row), "home": _REVIEW_HOMES[row["role"]]}
 
 
 @app.post("/api/login/second-step")

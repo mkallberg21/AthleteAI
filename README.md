@@ -2795,10 +2795,10 @@ prints it; and tests assert both that the README matches the code and that the
 tool is not over-counting itself.
 
 ```
-SQL lives in 70 modules across 1029 call sites.
+SQL lives in 70 modules across 1032 call sites.
 store.py holds 28% of them.
 
-2170 occurrences are mechanical (search-and-replace with tests behind it).
+2175 occurrences are mechanical (search-and-replace with tests behind it).
 114 need judgement.
 ```
 

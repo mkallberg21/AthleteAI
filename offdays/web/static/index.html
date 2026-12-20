@@ -419,7 +419,7 @@
 </div>
 
 <script type="module">
-import { api, setToken } from './api.js';
+import { api, setToken, markReview } from './api.js';
 
 const $ = (id) => document.getElementById(id);
 const tokenInput = document.getElementById('token');
@@ -750,6 +750,7 @@ const LOGIN_HOMES = { athlete: 'capture.html', guardian: 'parent.html' };
             return askSecondStep(e.target, body, device, err, (out) => { setToken(out.token); window.location.href = LOGIN_HOMES[out.role] || 'coach.html'; });
           }
           setToken(body.token);
+          markReview(!!body.review);
           window.location.href = LOGIN_HOMES[body.role] || 'coach.html';
         } catch (ex) { btn.disabled = false; showFieldError(err, ex.message); }
       });

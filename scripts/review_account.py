@@ -14,6 +14,11 @@ reviewer gets two sign-ins, both email and password, typed on the first screen o
 Coaches and directors are not offered: they also get an emailed code on a new device, which a reviewer cannot read,
 and they use the website, not the app.
 
+One sign-in reaches everything: the universal account (the program's director) signs in with an email and a
+password and gets a bar at the top of every page, "View as: Director, Coach, Parent, Athlete", that switches the view
+in one tap (POST /api/review/view-as, refused for every other program). The parent's and the athlete's own sign-ins
+are kept too, for a reviewer who wants to type them.
+
 The email addresses are at example.com, which never receives mail. The passwords are chosen once and kept in
 review_account.json beside the database (on the data volume, readable by the app only), so running this again,
 for example right after the January 1 pilot wipe, rebuilds the same program with the same sign-ins and nothing
@@ -51,6 +56,7 @@ from offdays.store import Store  # noqa: E402
 PARENT_EMAIL = "review.parent@example.com"
 ATHLETE_EMAIL = "review.athlete@example.com"
 DIRECTOR_EMAIL = "review.director@example.com"
+COACH_EMAIL = "review.coach@example.com"
 
 #: name, dominant hand, sessions a week
 ATHLETES = [
@@ -70,13 +76,17 @@ def creds_path(db_path: Path) -> Path:
     return Path(db_path).resolve().parent / "review_account.json"
 
 
+def _new_password() -> str:
+    return "Review-" + secrets.token_urlsafe(9)
+
+
 def load_or_make_creds(path: Path) -> dict[str, Any]:
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    creds = {
-        "parent": {"email": PARENT_EMAIL, "password": "Review-" + secrets.token_urlsafe(9)},
-        "athlete": {"email": ATHLETE_EMAIL, "password": "Review-" + secrets.token_urlsafe(9)},
-    }
+    creds = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    wanted = {"universal": DIRECTOR_EMAIL, "parent": PARENT_EMAIL, "athlete": ATHLETE_EMAIL}
+    if all(k in creds for k in wanted):
+        return creds
+    for key, email in wanted.items():
+        creds.setdefault(key, {"email": email, "password": _new_password()})
     path.write_text(json.dumps(creds, indent=2), encoding="utf-8")
     try:
         os.chmod(path, 0o600)
@@ -130,6 +140,11 @@ def build(store: Store, creds: dict[str, Any], seed: int = 7) -> dict[str, Any]:
     org_id = store.create_org(REVIEW_PROGRAM, sport="lacrosse")
     director = store.create_user(org_id, "director", "Review Director", email=DIRECTOR_EMAIL)
     team = store.create_team(org_id, TEAM, "2026", age_group="2031")
+    coach = store.create_user(org_id, "coach", "Review Coach", email=COACH_EMAIL)
+    store.assign_staff_to_team(coach["id"], team["id"])
+    # Contact details on file, so neither dashboard opens on a step asking for them.
+    store.conn.execute("UPDATE users SET phone = ? WHERE id IN (?, ?)", ("615 555 0101", director["id"], coach["id"]))
+    store.conn.commit()
     athletes = []
     sessions = 0
     for i, (name, hand, per_week) in enumerate(ATHLETES):
@@ -147,6 +162,8 @@ def build(store: Store, creds: dict[str, Any], seed: int = 7) -> dict[str, Any]:
     passwords_mod.set_first(store.conn, int(parent["guardian_id"]), creds["parent"]["email"],
                             creds["parent"]["password"])
     passwords_mod.set_first(store.conn, int(first["id"]), creds["athlete"]["email"], creds["athlete"]["password"])
+    passwords_mod.set_first(store.conn, int(director["id"]), creds["universal"]["email"],
+                            creds["universal"]["password"])
     return {"org_id": org_id, "sessions": sessions, "athletes": len(athletes)}
 
 
@@ -157,7 +174,12 @@ def ensure(store: Store, creds: dict[str, Any]) -> dict[str, Any]:
     if org_id is None:
         made = build(store, creds)
         org_id = made["org_id"]
-    for who in ("parent", "athlete"):
+    director = store.conn.execute(
+        "SELECT id FROM users WHERE org_id = ? AND role = 'director' ORDER BY id LIMIT 1", (org_id,)).fetchone()
+    if director is not None and passwords_mod.get(store.conn, int(director["id"])) is None:
+        passwords_mod.set_first(store.conn, int(director["id"]), creds["universal"]["email"],
+                                creds["universal"]["password"])
+    for who in ("universal", "parent", "athlete"):
         uid = passwords_mod.verify_login(store.conn, creds[who]["email"], creds[who]["password"])
         row = store.conn.execute("SELECT org_id, active FROM users WHERE id = ?", (uid,)).fetchone() if uid else None
         if row is None or int(row["org_id"]) != org_id or not row["active"]:
@@ -183,6 +205,7 @@ def main() -> int:
     else:
         print(f"{REVIEW_PROGRAM} is there (program {out['org_id']}); both sign-ins work.")
     if args.show:
+        print(f"  Universal (every view): {creds['universal']['email']}  /  {creds['universal']['password']}")
         print(f"  Parent:  {creds['parent']['email']}  /  {creds['parent']['password']}")
         print(f"  Athlete: {creds['athlete']['email']}  /  {creds['athlete']['password']}")
     return 0

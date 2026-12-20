@@ -26,7 +26,8 @@ _spec = importlib.util.spec_from_file_location("review_account", ROOT / "scripts
 review = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(review)
 
-CREDS = {"parent": {"email": "review.parent@example.com", "password": "Review-parent-pass-1"},
+CREDS = {"universal": {"email": "review.director@example.com", "password": "Review-universal-pass-1"},
+         "parent": {"email": "review.parent@example.com", "password": "Review-parent-pass-1"},
          "athlete": {"email": "review.athlete@example.com", "password": "Review-athlete-pass-1"}}
 
 
@@ -112,7 +113,7 @@ def test_after_the_pilot_wipe_it_comes_back_with_the_same_sign_ins(tmp_path):
     assert store.conn.execute("SELECT COUNT(*) FROM organizations").fetchone()[0] == 0
     out = review.ensure(store, CREDS)
     assert out["made"] is not None
-    for who in ("parent", "athlete"):
+    for who in ("universal", "parent", "athlete"):
         assert review.passwords_mod.verify_login(store.conn, CREDS[who]["email"], CREDS[who]["password"])
 
 
@@ -121,7 +122,7 @@ def test_the_sign_ins_are_kept_beside_the_database_and_reused(tmp_path):
     assert path.parent == tmp_path
     first = review.load_or_make_creds(path)
     assert review.load_or_make_creds(path) == first
-    for who in ("parent", "athlete"):
+    for who in ("universal", "parent", "athlete"):
         assert len(first[who]["password"]) >= 12 and first[who]["email"].endswith("@example.com")
 
 
@@ -137,3 +138,65 @@ def test_no_sign_in_is_in_the_repo():
     assert "Review-" in text and "token_urlsafe" in text  # made on the server, never written here
     notes = (ROOT / "mobile" / "REVIEWER_NOTES.md").read_text(encoding="utf-8")
     assert "review_account.py --show" in notes and "[PASTE" in notes
+
+
+class TestTheUniversalSignIn:
+    """One email and password, then a tap to see the app as the director, a coach, a parent or an athlete."""
+
+    def test_it_signs_in_with_no_emailed_code_and_says_it_is_the_review_account(self):
+        org = _made()
+        out = _login("universal")
+        assert out["role"] == "director" and out["org_id"] == org and out["review"] is True
+        assert "second_step" not in out
+        verified = _store().conn.execute("SELECT email_verified_at FROM credentials WHERE email = ?",
+                                         (CREDS["universal"]["email"],)).fetchone()[0]
+        assert verified is None, "a confirmed address would turn on the emailed second step a reviewer cannot read"
+
+    def test_it_views_the_app_as_every_role_and_back(self):
+        org = _made()
+        c = TestClient(api_module.app)
+        token = _login("universal")["token"]
+        homes = {}
+        for role, want in (("coach", "coach"), ("parent", "guardian"), ("athlete", "athlete"), ("director", "director")):
+            r = c.post("/api/review/view-as", json={"role": role}, headers={"Authorization": f"Bearer {token}"})
+            assert r.status_code == 200, r.text
+            out = r.json()
+            assert out["role"] == want and out["org_id"] == org and out["review"] is True
+            homes[role] = out["home"]
+            token = out["token"]  # each view can switch on to the next
+            assert c.get("/api/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+        assert homes == {"coach": "coach.html", "parent": "parent.html", "athlete": "capture.html",
+                         "director": "coach.html"}
+
+    def test_the_parent_and_athlete_views_are_the_same_child(self):
+        _made()
+        c = TestClient(api_module.app)
+        h = {"Authorization": f"Bearer {_login('universal')['token']}"}
+        parent = c.post("/api/review/view-as", json={"role": "parent"}, headers=h).json()
+        athlete = c.post("/api/review/view-as", json={"role": "athlete"}, headers=h).json()
+        linked = _store().conn.execute("SELECT 1 FROM guardians WHERE guardian_id = ? AND athlete_id = ?",
+                                       (parent["athlete_id"], athlete["athlete_id"])).fetchone()
+        assert linked is not None
+
+    def test_nobody_in_a_real_program_can_use_it(self):
+        _made()
+        c = TestClient(api_module.app)
+        made = c.post("/api/orgs", json={"name": "Real Club", "sport": "lacrosse", "accept_terms": True,
+                                         "director_name": "Dana"}).json()
+        h = {"Authorization": f"Bearer {made['director']['token']}"}
+        for role in ("director", "coach", "parent", "athlete"):
+            assert c.post("/api/review/view-as", json={"role": role}, headers=h).status_code == 403
+        assert c.post("/api/review/view-as", json={"role": "parent"}).status_code == 401
+
+    def test_a_program_named_almost_the_same_is_refused(self):
+        c = TestClient(api_module.app)
+        made = c.post("/api/orgs", json={"name": "0FFDAYS App Review Club", "sport": "lacrosse", "accept_terms": True,
+                                         "director_name": "Dana"}).json()
+        h = {"Authorization": f"Bearer {made['director']['token']}"}
+        assert c.post("/api/review/view-as", json={"role": "parent"}, headers=h).status_code == 403
+
+    def test_the_page_shows_the_bar_only_for_the_review_account(self):
+        js = (ROOT / "offdays" / "web" / "static" / "api.js").read_text(encoding="utf-8")
+        index = (ROOT / "offdays" / "web" / "static" / "index.html").read_text(encoding="utf-8")
+        assert "localStorage.getItem(REVIEW_KEY) === '1'" in js and "if (!t) markReview(false);" in js
+        assert "markReview(!!body.review);" in index
