@@ -995,19 +995,6 @@ def purge_old_wellness(conn: sqlite3.Connection, today: "date | None" = None) ->
     return removed + injury_history.purge_old_plans(conn, today)
 
 
-def purge_expired_clips(conn: sqlite3.Connection, now: "datetime | None" = None) -> int:
-    """Delete shared clips past their expiry.
-
-    A child's video is kept for as long as it is useful for feedback and not
-    a day longer. Runs from the same cron as everything else.
-    """
-    cutoff = _iso(now or _now())
-    with conn:
-        return conn.execute(
-            "DELETE FROM shared_clips WHERE expires_at < ?", (cutoff,)
-        ).rowcount
-
-
 def _parent_reports(conn: sqlite3.Connection, today: date | None) -> int:
     """Imported here rather than at module scope: parent_report reads this
     module for `enqueue`, and a top-level import would close the loop."""

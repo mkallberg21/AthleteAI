@@ -49,7 +49,7 @@ roster**. Proving you can read that inbox is the verification.
 3. Redeeming by **bare code** (no link) still works, so a family without email
    isn't locked out, but the guardian is created **unverified**:
    - they can view training and the report;
-   - they **cannot** grant `coach_video` or `leaderboard_name`, export, or
+   - they **cannot** grant `leaderboard_name`, export, or
      erase until verified (a "verify your email" banner re-sends the link to
      the roster address, *not* to an address they type).
 4. Schema: `users.email_verified_at TEXT` (add to `db.ADDED_COLUMNS` so

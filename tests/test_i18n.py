@@ -55,7 +55,7 @@ class TestNothingIsHalfTranslated:
         assert i18n.missing() == {}
 
     def test_a_missing_key_returns_empty_rather_than_the_key_itself(self):
-        """Showing `consent.coach_video.why` to a parent would be worse than
+        """Showing `consent.marketing.why` to a parent would be worse than
         showing English."""
         assert i18n.t("nope.not.a.key", i18n.ES) == ""
 
@@ -79,25 +79,9 @@ class TestConsentIsTranslatedWhereItIsBuilt:
                 (k, lbl) for k, lbl, _ in scopes_for("program", "en"))[key], \
                 f"{key} was not translated"
 
-    def test_the_household_wording_is_translated_too(self):
-        """A consent screen describing somebody else's situation is not
-        informed consent, and that stays true in Spanish."""
-        family = dict((k, lbl) for k, lbl, _ in scopes_for("family", "es"))
-        program = dict((k, lbl) for k, lbl, _ in scopes_for("program", "es"))
-        assert family["coach_video"] != program["coach_video"]
-        assert "panel" in family["coach_video"]
-
     def test_english_is_unchanged(self):
         assert scopes_for()[0][1] == "Training in the app"
         assert scopes_for("program", "en") == scopes_for("program")
-
-    def test_the_video_permission_still_says_what_actually_happens(self):
-        """The English copy is careful that a clip really is uploaded. A
-        translation that softened that would be the one place this matters
-        most."""
-        why = dict((k, w) for k, _, w in scopes_for("program", "es"))["coach_video"]
-        assert "30 días" in why
-        assert "se borran" in why
 
     def test_a_guardian_reads_consent_in_their_own_language(self, store):
         from offdays import guardians as guardians_mod

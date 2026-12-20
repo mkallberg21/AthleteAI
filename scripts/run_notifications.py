@@ -99,12 +99,6 @@ def main() -> int:
     if pruned:
         print(f"pruned {pruned} per-rep timings past the retention window")
 
-    # A child's video is kept for as long as it is useful for feedback and not
-    # a day longer.
-    clips = notify.purge_expired_clips(conn)
-    if clips:
-        print(f"deleted {clips} shared clips past their expiry")
-
     # The weekly report goes out on Monday morning by the program's clock, and on a later day of the week if
     # Monday's run did not happen (notify.coach_digests_due). One scheduled job to configure, and deduped by week
     # so running it twice is harmless.
@@ -143,6 +137,33 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001
         print(f"challenges failed: {exc!r}")
 
+    # Game of the week (offdays/game_watch.py): reads the TV schedule, picks, tells the directors, sends. Does
+    # nothing at all while no program or team has it on.
+    try:
+        from offdays import game_watch
+
+        watched = game_watch.sweep(conn)
+        if any(watched.values()):
+            print("game of the week: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in watched.items()))
+    except Exception as exc:  # noqa: BLE001
+        print(f"game of the week failed: {exc!r}")
+
+    # The operator's morning email: programs whose director confirmed every team, to invoice (offdays/enrollment.py).
+    # Queued here, once a day per admin, and sent by the flush just below.
+    try:
+        from offdays import enrollment
+
+        from offdays import wire_invoice
+
+        late = wire_invoice.mark_overdue(conn)
+        if late:
+            print(f"wire invoices now overdue: {late}")
+        ready = enrollment.daily(conn, dry_run=args.no_email)
+        if ready["queued"]:
+            print(f"ready to invoice: {ready['programs']} programs, emailed {ready['queued']} admins")
+    except Exception as exc:  # noqa: BLE001
+        print(f"ready to invoice failed: {exc!r}")
+
     # Delivery runs on every tick, not just Monday. Queueing and sending are
     # separate steps so a retry does not have to wait a week for the next
     # scheduled composition.
@@ -155,6 +176,23 @@ def main() -> int:
                 f"mail: {stats['sent']} sent, {stats['retrying']} retrying, "
                 f"{stats['failed']} failed, {stats['suppressed']} suppressed"
             )
+
+    try:
+        from offdays import access_log
+
+        access_log.prune(conn)
+    except Exception as exc:  # noqa: BLE001
+        print(f"access log prune failed: {exc!r}")
+
+    # Alerts to phones that have the app (offdays/app_push.py). Daytime only; what is held goes in the morning.
+    try:
+        from offdays import app_push
+
+        pushed = app_push.dispatch(conn)
+        if any(pushed.values()):
+            print("app push: " + ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in pushed.items()))
+    except Exception as exc:  # noqa: BLE001
+        print(f"app push failed: {exc!r}")
 
     if args.generate_only:
         return 0

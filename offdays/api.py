@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import secrets
 from datetime import timedelta
 from contextlib import asynccontextmanager
@@ -39,6 +40,15 @@ from . import team_link as team_link_mod
 from . import master as master_mod
 from . import new_drills as new_drills_mod
 from . import challenges as challenges_mod
+from . import app_push
+from . import clip_for
+from . import clip_share
+from . import signin_life
+from . import second_step
+from . import access_log
+from . import beat_last
+from . import game_watch
+from . import team_board
 from . import create_login as create_login_mod
 from . import signup as signup_mod
 from . import badge as badge_mod
@@ -84,6 +94,7 @@ from . import roster as roster_mod
 from . import season as season_mod
 from . import team_goals as team_goals_mod
 from . import demo as demo_mod
+from . import internal_programs
 from . import passwords as passwords_mod
 from . import staff_mail as staff_mail_mod
 from . import technique as technique_mod
@@ -114,7 +125,7 @@ from .leaderboard import (
     team_standings,
 )
 from .db import fresh_token, hash_token
-from .store import Principal, Store, StoreError, transaction
+from .store import SEASON_FIRST, Principal, Store, StoreError, transaction
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +145,39 @@ class _NoCacheMiddleware(BaseHTTPMiddleware):
             response.headers["Pragma"] = "no-cache"
             response.headers["Expires"] = "0"
         return response
+
+
+#: Sent with every response. What each one stops:
+#:   Strict-Transport-Security  a browser that has been here once never asks over plain http again
+#:   X-Content-Type-Options     a file is never run as something other than what the server says it is
+#:   X-Frame-Options / frame-ancestors   no other site can put these pages in a frame and trick a click out of someone
+#:   Referrer-Policy            another company's player (YouTube, Instagram, Facebook) is told the site's name only,
+#:                              never the address of the page, which for a sign-in link carries the code
+#:   Permissions-Policy         only these pages can ask for the camera and microphone, never something framed in them
+#:   base-uri / object-src / form-action   an injected tag cannot repoint links, load a plugin or post a form elsewhere
+#: There is no script-src here on purpose: the pages carry their scripts inline, so a rule strict enough to matter
+#: would stop them working. That is a separate piece of work.
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
+    "Content-Security-Policy": "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'",
+}
+
+
+class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: ASGIApp) -> Response:
+        response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
+
+
+#: The interactive API pages (/docs, /redoc, /openapi.json) list every route. Useful on a laptop; on a server they
+#: are a floor plan for anyone. The production compose file sets OFFDAYS_API_DOCS=0.
+API_DOCS = os.environ.get("OFFDAYS_API_DOCS", "1") != "0"
 
 
 #: Routes that finished with a write still open, and how often (route template, never a real path with ids in it).
@@ -168,6 +212,10 @@ class _NothingLeftOpenMiddleware(BaseHTTPMiddleware):
                 if where not in LEFT_OPEN:
                     logger.warning("%s returned with a write still open; committed it", where)
                 LEFT_OPEN[where] = LEFT_OPEN.get(where, 0) + 1
+            # A request that changed something may have made an alert for someone with the phone app: send it now
+            # rather than at the next hourly run (offdays/app_push.py). One cheap read when there is nothing.
+            if store is not None and request.method not in ("GET", "HEAD", "OPTIONS"):
+                app_push.dispatch_soon(store.conn)
 
 
 class TokenLoginRequest(BaseModel):
@@ -233,8 +281,12 @@ app = FastAPI(
         "reporting only."
     ),
     lifespan=_lifespan,
+    docs_url="/docs" if API_DOCS else None,
+    redoc_url="/redoc" if API_DOCS else None,
+    openapi_url="/openapi.json" if API_DOCS else None,
 )
 
+app.add_middleware(_SecurityHeadersMiddleware)
 app.add_middleware(_NoCacheMiddleware)
 app.add_middleware(_NothingLeftOpenMiddleware)
 
@@ -341,6 +393,9 @@ def _principal(
         # sent, and the message has to reach them rather than a lockout.
         if "season has ended" in str(exc):
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        # Nor is a real code that was switched off: the person is told why and how to get back in.
+        if str(exc) in (signin_life.EXPIRED, signin_life.USE_PASSWORD):
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
         throttle.record_failure(store.conn, attempt)
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     throttle.record_success(store.conn, attempt)
@@ -413,13 +468,13 @@ def _athlete(principal: Principal = Depends(_principal)) -> Principal:
 
 
 def _competitor(principal: Principal = Depends(_principal)) -> Principal:
-    """Who may see any ranking of athletes: coaches and directors, and nobody else.
+    """Who may see these rankings: coaches and directors, and nobody else.
 
     A ranked list of other people's children is the mechanism behind the worst
-    behaviour in youth sports. It used to be open to the athletes themselves,
-    and to a parent for their own child's age group; both are closed now. An
-    athlete earns badges and watches their own numbers move; a parent sees
-    their own child. Staff run the program and see everyone, by name.
+    behaviour in youth sports. The program, team, age-group and sport boards
+    here are staff only. The one ranking a player or parent can see is a team's
+    own XP board, and only where the director turned it on for that team
+    (offdays/team_board.py, /api/team-board).
     """
     if not principal.is_staff:
         raise HTTPException(
@@ -766,12 +821,23 @@ def set_team_drills(
             "athletes_notified": new_drills_mod.announce(store.conn, principal.org_id, sport, had, principal.display_name)}
 
 
+def _staff_sees(store: Store, principal: Principal, athlete_id: int) -> bool:
+    """May this staff member reach this one player's record? A yes is written down (offdays/access_log.py)."""
+    allowed = store.staff_can_see_athlete(principal, athlete_id)
+    if allowed and principal.is_staff:
+        if principal.master_admin:
+            access_log.note(store.conn, principal.org_id, None, principal.master_admin, "0FFDAYS admin", athlete_id)
+        else:
+            access_log.note(store.conn, principal.org_id, principal.id, principal.display_name, principal.role, athlete_id)
+    return allowed
+
+
 def _athlete_for_staff(store: Store, principal: Principal, athlete_id: int) -> bool:
     """An active athlete in this program that this staff member may see (a coach: only their own teams' players)."""
     row = store.conn.execute(
         "SELECT id FROM users WHERE id = ? AND org_id = ? AND role = 'athlete' AND active = 1",
         (athlete_id, principal.org_id)).fetchone()
-    return row is not None and store.staff_can_see_athlete(principal, athlete_id)
+    return row is not None and _staff_sees(store, principal, athlete_id)
 
 
 def _player_drill_view(store: Store, principal: Principal, athlete_id: int) -> dict[str, Any]:
@@ -868,6 +934,18 @@ def set_coach_drill_choice(
     return {"user_id": body.user_id, "can_choose_drills": body.allowed}
 
 
+@app.get("/api/drills/{drill_key}/last-time")
+def drill_last_time(
+    drill_key: str,
+    principal: Principal = Depends(_athlete),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """How many more reps today would beat this athlete's own last day on this drill (offdays/beat_last.py)."""
+    if drill_key not in DRILLS_BY_KEY:
+        raise HTTPException(status_code=404, detail=f"unknown drill: {drill_key}")
+    return beat_last.before(store, principal.id, DRILLS_BY_KEY[drill_key], clock.today().isoformat())
+
+
 @app.get("/api/drills/{drill_key}")
 def get_drill_spec(drill_key: str, sport: str | None = None) -> dict[str, Any]:
     if drill_key not in DRILLS_BY_KEY:
@@ -934,6 +1012,7 @@ class StartProgramRequest(BaseModel):
     sport: str = "lacrosse"
     director_name: str = Field(min_length=1, max_length=120)
     email: str = Field(min_length=1, max_length=200)
+    phone: str = Field(default="", max_length=40)
     accept_terms: bool = False
 
 
@@ -972,7 +1051,7 @@ def start_program(
     throttle.record_failure(store.conn, attempt)      # every ask counts, answered or not
     try:
         out = signup_mod.start(store.conn, org_name=body.name, sport=resolved.key,
-                               director_name=body.director_name, email=body.email)
+                               director_name=body.director_name, email=body.email, phone=body.phone)
     except signup_mod.SignupError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not out["mail"]:
@@ -1136,6 +1215,12 @@ class CreateAthleteRequest(BaseModel):
     position: str = ""
 
 
+def _season_first(store: Store, org_id: int) -> None:
+    """Refuse a roster, or one more player, until the director has set the season's dates (store.SEASON_FIRST)."""
+    if store.season_missing(org_id):
+        raise HTTPException(status_code=409, detail=SEASON_FIRST)
+
+
 @app.post("/api/athletes", status_code=201)
 def create_athlete(
     body: CreateAthleteRequest,
@@ -1147,6 +1232,7 @@ def create_athlete(
     Coach-mediated on purpose: for minors, an adult in the program is the one
     who creates the account, and the token is handed over in person.
     """
+    _season_first(store, principal.org_id)
     athlete = store.create_user(
         principal.org_id,
         "athlete",
@@ -1457,10 +1543,7 @@ def me(
         return {
             "role": principal.role,
             **store.athlete_profile(principal.id),
-            # So the capture screen knows whether to offer sending a clip. The
-            # button is absent rather than present-and-failing when permission
-            # is off: a child tapping something that tells them their parent
-            # said no is a conversation the app should not start.
+            # What a parent has decided for this athlete, for the screens that depend on it.
             "consents": guardians_mod.current_consents(store.conn, principal.id),
             # The cohort their team sits in, so the leaderboard knows whether
             # there is a wider board to offer than their own squad.
@@ -1560,6 +1643,84 @@ class SetPasswordRequest(BaseModel):
 class PasswordLoginRequest(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=400)
+    #: This browser's own random name, so a device that has finished the second step is not asked again.
+    device: str | None = Field(default=None, max_length=100)
+
+
+class SecondStepRequest(BaseModel):
+    challenge: str = Field(min_length=10, max_length=200)
+    code: str = Field(min_length=1, max_length=20)
+    device: str = Field(min_length=16, max_length=100)
+
+
+def _signed_in(store: Store, row: Any) -> dict[str, Any]:
+    return {
+        "role": row["role"],
+        "athlete_id": row["id"],
+        "display_name": row["display_name"],
+        "org_id": row["org_id"],
+        "token": passwords_mod.start_session(store.conn, int(row["id"])),
+        "side": _side_words(store, row["org_id"]),
+        "review": _is_review_program(store, row["org_id"]),
+    }
+
+
+def _is_review_program(store: Store, org_id: Any) -> bool:
+    row = store.conn.execute("SELECT name FROM organizations WHERE id = ?", (org_id,)).fetchone()
+    return bool(row) and row["name"] == internal_programs.REVIEW_PROGRAM
+
+
+class ReviewViewRequest(BaseModel):
+    role: Literal["director", "coach", "parent", "athlete"]
+
+
+_REVIEW_HOMES = {"director": "coach.html", "coach": "coach.html", "guardian": "parent.html", "athlete": "capture.html"}
+
+
+@app.post("/api/review/view-as")
+def review_view_as(
+    body: ReviewViewRequest, principal: Principal = Depends(_principal), store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """The app store review program only (scripts/review_account.py): its one sign-in looks at the app as the
+    program's director, coach, parent or athlete. Anyone in any other program is refused, so this opens nothing real.
+    """
+    if principal.master_admin or not _is_review_program(store, principal.org_id):
+        raise HTTPException(status_code=403, detail="Only the app review account can do this.")
+    role = "guardian" if body.role == "parent" else body.role
+    if role == "athlete":
+        # The athlete whose parent is in the program, so the parent's and the athlete's views are the same child.
+        row = store.conn.execute(
+            "SELECT u.id, u.org_id, u.role, u.display_name, u.active FROM users u "
+            "JOIN guardians g ON g.athlete_id = u.id JOIN users p ON p.id = g.guardian_id "
+            "WHERE u.org_id = ? AND u.role = 'athlete' AND u.active = 1 AND p.org_id = ? ORDER BY u.id LIMIT 1",
+            (principal.org_id, principal.org_id)).fetchone()
+    else:
+        row = store.conn.execute(
+            "SELECT id, org_id, role, display_name, active FROM users WHERE org_id = ? AND role = ? AND active = 1 "
+            "ORDER BY id LIMIT 1", (principal.org_id, role)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="The review program has nobody in that role.")
+    return {**_signed_in(store, row), "home": _REVIEW_HOMES[row["role"]]}
+
+
+@app.post("/api/login/second-step")
+def password_login_second_step(
+    request: Request, body: SecondStepRequest, store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """The emailed code, typed on a device this coach or director has not signed in on before."""
+    attempt = throttle.Attempt.for_link(_client_host(request), "secondstep")
+    try:
+        throttle.check(store.conn, attempt)
+    except throttle.Throttled as exc:
+        raise _throttled(exc) from None
+    uid = second_step.finish(store.conn, body.challenge, body.code, body.device)
+    row = store.conn.execute(
+        "SELECT id, org_id, role, display_name, active FROM users WHERE id = ?", (uid,)).fetchone() if uid else None
+    if row is None or not row["active"]:
+        throttle.record_failure(store.conn, attempt)
+        raise HTTPException(status_code=401, detail=second_step.WRONG)
+    throttle.record_success(store.conn, attempt)
+    return _signed_in(store, row)
 
 
 class PasswordResetRequest(BaseModel):
@@ -1572,6 +1733,20 @@ def _staff_only(principal: Principal = Depends(_principal)) -> Principal:
     if principal.role not in ("coach", "director"):
         raise HTTPException(status_code=403, detail="coach or director role required")
     return principal
+
+
+@app.post("/api/me/sign-out-everywhere")
+def sign_out_everywhere(
+    principal: Principal = Depends(_principal), store: Store = Depends(get_store)
+) -> dict[str, Any]:
+    """End every sign-in this person has, on every phone and browser (offdays/signin_life.py)."""
+    if principal.role == "athlete":
+        raise HTTPException(
+            status_code=403,
+            detail="A parent does this for an athlete: sending a new sign-in link signs every other phone out.")
+    if not signin_life.has_way_back(store.conn, principal.id):
+        raise HTTPException(status_code=400, detail=signin_life.NO_WAY_BACK)
+    return signin_life.sign_out_everywhere(store.conn, principal.id)
 
 
 @app.get("/api/me/password")
@@ -1626,14 +1801,44 @@ def password_login(
         throttle.record_failure(store.conn, attempt)
         raise HTTPException(status_code=401, detail=_BAD_LOGIN)
     throttle.record_success(store.conn, attempt)
-    return {
-        "role": row["role"],
-        "athlete_id": row["id"],
-        "display_name": row["display_name"],
-        "org_id": row["org_id"],
-        "token": passwords_mod.start_session(store.conn, int(row["id"])),
-        "side": _side_words(store, row["org_id"]),
-    }
+    # A coach or director on a device they have not signed in on before also types a code sent to their email
+    # (offdays/second_step.py). If the email cannot be sent right now, the password alone lets them in.
+    if second_step.applies(store.conn, int(row["id"]), row["role"]):
+        if not second_step.valid_device(body.device):
+            raise HTTPException(status_code=401, detail=second_step.OUT_OF_DATE)
+        if not second_step.trusted(store.conn, int(row["id"]), body.device):
+            asked = second_step.start(store.conn, int(row["id"]), body.device)
+            if asked is not None:
+                return {"second_step": True, **asked}
+    return _signed_in(store, row)
+
+
+@app.get("/api/org/access-log")
+def org_access_log(
+    days: int = Query(default=30, ge=1, le=365),
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """The director's view of who has opened players' records (offdays/access_log.py)."""
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="director role required")
+    return {"days": days, "looks": access_log.for_org(store.conn, principal.org_id, days)}
+
+
+@app.get("/api/guardians/athletes/{athlete_id}/access-log")
+def athlete_access_log(
+    athlete_id: int,
+    principal: Principal = Depends(_principal),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """A parent's view of who has opened their own child's record."""
+    if principal.role != "guardian":
+        raise HTTPException(status_code=403, detail="parent role required")
+    try:
+        guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
+    except guardians_mod.GuardianError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return {"days": 90, "looks": access_log.for_athlete(store.conn, athlete_id, 90)}
 
 
 class CreateLoginStart(BaseModel):
@@ -2020,7 +2225,8 @@ def resend_staff_link(
     may_pick = library.coach_may_pick(store.conn, principal.org_id, user_id)
     token = fresh_token(store.conn)
     with transaction(store.conn) as c:
-        c.execute("UPDATE users SET token_hash = ? WHERE id = ?", (hash_token(token), user_id))
+        c.execute("UPDATE users SET token_hash = ?, token_at = ? WHERE id = ?",
+                  (hash_token(token), signin_life.stamp(), user_id))
     sender = store._invite_sender(principal.org_id, principal.id)
     queued: list[int] = []
     email = (coach["email"] or "").strip()
@@ -2116,7 +2322,7 @@ def athlete_profile(
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
     if principal.id != athlete_id:
-        if not principal.is_staff or not store.staff_can_see_athlete(principal, athlete_id):
+        if not principal.is_staff or not _staff_sees(store, principal, athlete_id):
             raise HTTPException(status_code=403, detail="not permitted")
     return store.athlete_profile(athlete_id)
 
@@ -2314,6 +2520,65 @@ def set_team_goal_reward(
     return {"reward": challenges_mod.set_reward(store.conn, team_id, body.reward)}
 
 
+class GameWatchSetting(BaseModel):
+    #: None sets the program (directors only); a team id sets that team.
+    team_id: int | None = None
+    #: Program: off, m, w. Team: "" follows the program, or off, m, w.
+    value: str = Field(max_length=3)
+
+
+class GameWatchSkip(BaseModel):
+    team_id: int
+    pick_id: int
+
+
+def _game_watch_view(store: Store, principal: Principal) -> dict[str, Any]:
+    team_ids = [int(r["id"]) for r in store.conn.execute(
+        "SELECT id FROM teams WHERE org_id = ? ORDER BY name", (principal.org_id,)).fetchall()
+        if principal.can_see_team(int(r["id"]))]
+    out = game_watch.view(store.conn, principal.org_id, team_ids)
+    out["can_set_program"] = bool(principal.is_director)
+    return out
+
+
+@app.get("/api/coach/game-watch")
+def get_game_watch(principal: Principal = Depends(_staff), store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Game of the week: whether it is on for the program and each team, and the game coming up (offdays/game_watch.py)."""
+    return _game_watch_view(store, principal)
+
+
+@app.put("/api/coach/game-watch")
+def set_game_watch(body: GameWatchSetting, principal: Principal = Depends(_staff),
+                   store: Store = Depends(get_store)) -> dict[str, Any]:
+    """A director turns it on for the program or any team; a coach for a team of their own."""
+    try:
+        if body.team_id is None:
+            if not principal.is_director:
+                raise HTTPException(status_code=403, detail="only a director sets this for the whole program")
+        else:
+            _own_team(store, principal, body.team_id)
+        # Turning it on is refused while the schedule cannot be read; turning it off never is.
+        if body.value in ("m", "w") and not game_watch.readable():
+            raise HTTPException(status_code=503, detail=game_watch.UNREADABLE)
+        if body.team_id is None:
+            game_watch.set_program(store.conn, principal.org_id, body.value)
+        else:
+            game_watch.set_team(store.conn, body.team_id, body.value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _game_watch_view(store, principal)
+
+
+@app.post("/api/coach/game-watch/skip")
+def skip_game_watch(body: GameWatchSkip, principal: Principal = Depends(_staff),
+                    store: Store = Depends(get_store)) -> dict[str, Any]:
+    """This team is not sent this week's game."""
+    _own_team(store, principal, body.team_id)
+    if not game_watch.skip(store.conn, body.pick_id, body.team_id, principal.id):
+        raise HTTPException(status_code=409, detail="That one has already gone out, or is no longer the pick.")
+    return _game_watch_view(store, principal)
+
+
 @app.post("/api/coach/assignments", status_code=201)
 def create_assignment(
     body: CreateAssignmentRequest,
@@ -2472,6 +2737,45 @@ def subscribe_push(
         store.conn, principal.id, body.endpoint, body.p256dh, body.auth
     )
     return {"subscribed": True}
+
+
+@app.get("/.well-known/apple-app-site-association", include_in_schema=False)
+def apple_app_site_association() -> JSONResponse:
+    """Tells an iPhone which app may open this site's links (offdays/app_links.py). 404 until a Team ID is set."""
+    from . import app_links
+
+    body = app_links.association()
+    if body is None:
+        raise HTTPException(status_code=404, detail="no app is associated with this site")
+    return JSONResponse(body, media_type="application/json")
+
+
+class DeviceRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    platform: str = Field(default="", max_length=10)
+
+
+@app.post("/api/notifications/device", status_code=201)
+def register_device(
+    body: DeviceRequest,
+    principal: Principal = Depends(_principal),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """The phone app says: this person is signed in on this phone. Their alerts then also go to it."""
+    if not app_push.valid_token(body.token):
+        raise HTTPException(status_code=400, detail="That is not a device token.")
+    app_push.save_device(store.conn, principal.id, body.token, body.platform)
+    return {"registered": True}
+
+
+@app.post("/api/notifications/device/forget")
+def forget_device(
+    body: DeviceRequest,
+    principal: Principal = Depends(_principal),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """Signing out on a phone: stop sending this person's alerts to it."""
+    return {"forgotten": app_push.forget_device(store.conn, principal.id, body.token)}
 
 
 @app.get("/api/notifications/vapid-key")
@@ -2657,6 +2961,44 @@ def get_leaderboard(
         full_names=full,
     )
     return {"board": board, "window": window, "team_id": team_id, "rows": rows}
+
+
+class TeamBoardSetting(BaseModel):
+    players: bool
+    parents: bool = False
+
+
+@app.get("/api/coach/team-boards")
+def get_team_boards(principal: Principal = Depends(_staff), store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Which teams' players, and parents, see their team's leaderboard. Director only."""
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can choose who sees a team leaderboard")
+    return {"teams": team_board.settings(store.conn, principal.org_id)}
+
+
+@app.put("/api/coach/team-boards/{team_id}")
+def put_team_board(team_id: int, body: TeamBoardSetting, principal: Principal = Depends(_staff),
+                   store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Turn a team's leaderboard on or off for its players, and for their parents. Director only."""
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can choose who sees a team leaderboard")
+    if not team_board.set_team(store.conn, principal.org_id, team_id, body.players, body.parents):
+        raise HTTPException(status_code=404, detail="no team with that id in this program")
+    return {"teams": team_board.settings(store.conn, principal.org_id)}
+
+
+@app.get("/api/team-board")
+def my_team_board(principal: Principal = Depends(_athlete), store: Store = Depends(get_store)) -> dict[str, Any]:
+    """This player's team leaderboards: their own teams the director turned it on for. Empty when none."""
+    return {"boards": team_board.for_player(store.conn, principal.id)}
+
+
+@app.get("/api/parent/athletes/{athlete_id}/team-board")
+def parent_team_board(athlete_id: int, principal: Principal = Depends(_principal),
+                      store: Store = Depends(get_store)) -> dict[str, Any]:
+    """Their child's team leaderboards, only where the director let parents see it. Empty when none."""
+    guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
+    return {"boards": team_board.for_parent(store.conn, athlete_id)}
 
 
 @app.get("/api/sessions/{session_id}/quality")
@@ -3451,7 +3793,9 @@ def unsubscribe(token: str) -> str:
         "<!doctype html><meta charset='utf-8'>"
         "<body style='font-family:system-ui;padding:40px;max-width:32rem;line-height:1.6'>"
         f"<h2>Unsubscribed</h2><p>{who} will no longer receive "
-        + ("an email copy of the messages your athlete is sent" if kind == mailer.Kind.MESSAGE_COPY else "the weekly email")
+        + ("an email copy of the messages your athlete is sent" if kind == mailer.Kind.MESSAGE_COPY
+           else "an email when another coach sends a film clip to a team" if kind == clip_share.MAIL_KIND
+           else "the weekly email")
         + ".</p>"
         "<p style='color:#5b6b7c'>Alerts inside the app are unaffected, and this "
         "changes nothing for your athletes. You can turn the email back on from "
@@ -3543,8 +3887,10 @@ def preview_roster(
 ) -> dict[str, Any]:
     """Parse a roster file and say exactly what importing it would do.
 
-    Nothing is written. Applying is a separate, explicit call.
+    Nothing is written. Applying is a separate, explicit call. Refused before the season's dates are set, so the
+    director hears it before matching columns rather than after.
     """
+    _season_first(store, principal.org_id)
     plan = store.resolve_import(
         principal.org_id,
         roster_mod.parse(body.content, sport=_org_sport(store, principal.org_id)),
@@ -3577,6 +3923,7 @@ def import_roster(
     """
     if not principal.can_see_team(body.team_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that team")
+    _season_first(store, principal.org_id)
     plan = store.resolve_import(
         principal.org_id,
         roster_mod.parse(body.content, sport=_org_sport(store, principal.org_id)),
@@ -3813,6 +4160,8 @@ def sync_roster(
 ) -> dict[str, Any]:
     if not principal.can_see_team(body.team_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that team")
+    if body.apply:
+        _season_first(store, principal.org_id)
     return store.sync_roster(
         principal.org_id, body.team_id, body.provider,
         dry_run=not body.apply, actor_id=principal.id,
@@ -3939,7 +4288,7 @@ def create_guardian_invite(
         raise HTTPException(status_code=404, detail="unknown athlete")
     if owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=403, detail="athlete belongs to another program")
-    if not store.staff_can_see_athlete(principal, body.athlete_id):
+    if not _staff_sees(store, principal, body.athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     invite = guardians_mod.create_invite(
         store.conn, body.athlete_id, principal.id, body.email
@@ -4058,7 +4407,7 @@ def _nudge_one(principal: Principal, store: Store, athlete_id: int, intro: str =
         raise HTTPException(status_code=404, detail="unknown athlete")
     if owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=403, detail="athlete belongs to another program")
-    if not store.staff_can_see_athlete(principal, athlete_id):
+    if not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     if store.conn.execute(
         "SELECT 1 FROM guardians WHERE athlete_id = ?", (athlete_id,)
@@ -4144,7 +4493,7 @@ def add_family_parent(
         raise HTTPException(status_code=404, detail="unknown athlete")
     if owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=403, detail="athlete belongs to another program")
-    if not store.staff_can_see_athlete(principal, body.athlete_id):
+    if not _staff_sees(store, principal, body.athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     email = body.email.strip().lower()
     if not mailer.looks_like_email(email):
@@ -4172,7 +4521,7 @@ def add_family_parent(
         theirs = on_file(athlete_id)
         if athlete_id != body.athlete_id and (
                 email in theirs or len(theirs) >= contacts_mod.MAX_EMAILS_PER_ATHLETE
-                or not store.staff_can_see_athlete(principal, athlete_id)):
+                or not _staff_sees(store, principal, athlete_id)):
             continue
         contacts_mod.upsert(conn, org_id=principal.org_id, athlete_id=athlete_id, name=body.name.strip(),
                             email=email, source="roster")
@@ -4258,7 +4607,7 @@ def _message_sample(principal: Principal, store: Store, body: MessagePreviewRequ
         row = store.conn.execute(
             "SELECT display_name FROM users WHERE id = ? AND org_id = ? AND role = 'athlete'",
             (body.athlete_id, principal.org_id)).fetchone()
-        if row is not None and store.staff_can_see_athlete(principal, body.athlete_id):
+        if row is not None and _staff_sees(store, principal, body.athlete_id):
             name = row["display_name"]
     reply_to = invites_mod.staff_reply_to(store.conn, principal.id)
     sending = mailer.can_send(store.conn, principal.org_id)
@@ -4828,6 +5177,63 @@ class MailHoldSetting(BaseModel):
     held: bool
 
 
+@app.get("/api/org/enrollment")
+def get_enrollment(
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """Every team in the program with its player count, and whether the director has said that is all of them."""
+    from . import enrollment
+    return enrollment.status(store.conn, principal.org_id)
+
+
+@app.post("/api/org/enrollment/confirm")
+def confirm_enrollment(
+    background: BackgroundTasks,
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """The director confirms these are all the teams the program is enrolling (offdays/enrollment.py)."""
+    from . import enrollment
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can confirm the program's teams")
+    try:
+        st = enrollment.confirm(store.conn, principal.org_id)
+    except enrollment.EnrollmentError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    # Tell the operator now, so the season invoice can go out today. Never lets mail break the director's page.
+    # Make, keep and email the season invoice with the wire instructions (offdays/wire_invoice.py), then tell the
+    # operator what happened. Never lets either break the director's page: the confirmation stands regardless.
+    from . import wire_invoice
+    queued: list[int] = []
+    try:
+        line = enrollment.line_for(store.conn, principal.org_id)
+        ops = enrollment.recipients(store.conn)
+        invoice = None
+        if line is not None and line["what"] == "season":
+            invoice = wire_invoice.issue_season(store.conn, principal.org_id,
+                                                reply_to=ops[0]["email"] if ops else "")
+            queued += invoice.get("queued", [])
+        queued += enrollment.confirmed_now(store.conn, principal.org_id, line=line, invoice=invoice)
+    except Exception:  # noqa: BLE001
+        store.conn.rollback()
+        logger.exception("invoice or operator alert for program %s failed", principal.org_id)
+    _send_now(store, queued, background)
+    return st
+
+
+@app.delete("/api/org/enrollment/confirm")
+def reopen_enrollment(
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """More teams to add after all."""
+    from . import enrollment
+    if not principal.is_director:
+        raise HTTPException(status_code=403, detail="only a director can change this")
+    return enrollment.reopen(store.conn, principal.org_id)
+
+
 @app.get("/api/org/mail-hold")
 def get_mail_hold(
     principal: Principal = Depends(_staff),
@@ -5041,6 +5447,73 @@ class NewClip(BaseModel):
     min_age: int = Field(default=0, ge=0, le=99)
     max_age: int = Field(default=200, ge=0, le=200)
     question: ClipQuestion | None = None
+    #: Who it is for (offdays/clip_for.py). Neither: everyone in the program.
+    for_team_id: int | None = Field(default=None, ge=1)
+    for_athlete_id: int | None = Field(default=None, ge=1)
+
+
+def _clip_audience(store: Store, principal: Principal, team_id: int | None, athlete_id: int | None) -> None:
+    """A coach may aim a clip only at a team they coach or a player on one."""
+    if team_id is not None and athlete_id is not None:
+        raise HTTPException(status_code=400, detail="Pick one team or one player, not both.")
+    if team_id is not None:
+        _own_team(store, principal, team_id)
+    if athlete_id is not None and not _athlete_for_staff(store, principal, athlete_id):
+        raise HTTPException(status_code=404, detail="no such player")
+
+
+def _clip_added(store: Store, principal: Principal, clip: dict[str, Any]) -> dict[str, Any]:
+    """Tell the athletes a new clip is for, and tell the coach who it reached and who cannot be shown it."""
+    row = store.conn.execute("SELECT * FROM clips WHERE id = ?", (clip["id"],)).fetchone()
+    reach = clip_for.announce(store.conn, row, store._row_to_clip(row), principal.display_name)
+    # A clip sent to one team is passed to the other coaches, who can send it to theirs (offdays/clip_share.py).
+    # Never allowed to undo the clip: it is saved and its players are told whatever happens here.
+    try:
+        reach["coaches_told"] = clip_share.tell_coaches(
+            store.conn, row, store._row_to_clip(row),
+            lambda user_id, role: store._team_scope(user_id, principal.org_id, role))
+    except Exception:  # noqa: BLE001
+        logger.exception("passing clip %s to the other coaches failed", clip["id"])
+        reach["coaches_told"] = 0
+    return {**clip, "for": clip_for.label(store.conn, row), "for_kind": clip_for.picked(row), "reach": reach}
+
+
+def _clip_item(store: Store, principal: Principal, r: Any) -> dict[str, Any]:
+    item = store._row_to_clip(r).to_dict(include_answer=True)
+    if r["provider"] == "upload":
+        # So the coach can play back what was put up. The key is theirs alone and expires.
+        item["media_url"] = staff_film_mod.media_url(int(r["id"]), principal.id)
+    return item
+
+
+class SendClip(BaseModel):
+    team_id: int = Field(ge=1)
+
+
+@app.post("/api/coach/clips/{clip_id}/send", status_code=201)
+def send_clip_to_team(
+    clip_id: int,
+    body: SendClip,
+    principal: Principal = Depends(_staff),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    """One button: send a clip another team was sent to a team of your own (offdays/clip_share.py)."""
+    _own_team(store, principal, body.team_id)
+    try:
+        new_id = clip_share.send(store.conn, principal.org_id, clip_id, body.team_id, principal.id)
+    except clip_share.ShareError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    row = store.conn.execute("SELECT * FROM clips WHERE id = ?", (new_id,)).fetchone()
+    return _clip_added(store, principal, _clip_item(store, principal, row))
+
+
+def _may_see_clip(store: Store, principal: Principal, row: Any) -> bool:
+    """A coach sees the clips for everyone, for their own teams and for their own players."""
+    if row["for_athlete_id"] is not None:
+        return store.staff_can_see_athlete(principal, int(row["for_athlete_id"]))
+    if row["for_team_id"] is not None:
+        return principal.can_see_team(int(row["for_team_id"]))
+    return True
 
 
 class Beat(BaseModel):
@@ -5338,7 +5811,11 @@ def list_clips(
     ).fetchall()
     clips = []
     for r in rows:
+        if not _may_see_clip(store, principal, r):
+            continue
         item = store._row_to_clip(r).to_dict(include_answer=True)
+        item["for"] = clip_for.label(store.conn, r)
+        item["for_kind"] = clip_for.picked(r)
         if r["provider"] == "upload":
             # So the coach can play back what they put up. The key is theirs alone and expires.
             item["media_url"] = staff_film_mod.media_url(int(r["id"]), principal.id)
@@ -5346,6 +5823,21 @@ def list_clips(
         clips.append(item)
     return {
         "clips": clips,
+        # Clips other teams were sent that this person could send to a team of theirs, one button each.
+        "shared": [{**_clip_item(store, principal, r), **clip_share.describe(store.conn, r),
+                    "mine": r["created_by"] == principal.id,
+                    "teams": clip_share.sendable(store.conn, r, principal.can_see_team)}
+                   for r in clip_share.offers(store.conn, principal.org_id, principal.can_see_team)],
+        # Who this person may aim a clip at: their teams and the players on them.
+        "audiences": {
+            "teams": [{"id": int(t["id"]), "name": t["name"]} for t in store.conn.execute(
+                "SELECT id, name FROM teams WHERE org_id = ? ORDER BY name", (principal.org_id,))
+                if principal.can_see_team(int(t["id"]))],
+            "athletes": sorted(
+                ({"id": int(a["athlete_id"]), "name": a["display_name"]} for a in coach_roster(
+                    store.conn, principal.org_id, None, "week", scope=principal.scope_filter())),
+                key=lambda a: a["name"].lower()),
+        },
         "bands": [b.to_dict() for b in film_mod.BANDS],
         "own_video": {
             "used_mb": round(store.uploaded_video_bytes(principal.org_id) / (1024 * 1024), 1),
@@ -5392,15 +5884,17 @@ def create_clip(
             detail="Give the clip an end time (in seconds). Without one nobody can "
                    "finish it, so nobody can be counted as having watched it.",
         )
+    _clip_audience(store, principal, body.for_team_id, body.for_athlete_id)
     try:
-        return store.create_clip(
+        return _clip_added(store, principal, store.create_clip(
             principal.org_id, video, body.title,
             focus=body.focus, provider=provider,
             start_s=body.start_s, end_s=body.end_s, positions=body.positions,
             min_age=body.min_age, max_age=body.max_age,
             question=body.question.model_dump() if body.question else None,
             created_by=principal.id,
-        )
+            for_team_id=body.for_team_id, for_athlete_id=body.for_athlete_id,
+        ))
     except StoreError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -5422,6 +5916,8 @@ async def add_own_clip(
     length_s: float = Form(default=0, ge=0, le=86_400),
     rights: str = Form(default=""),
     question: str = Form(default="", max_length=2000),
+    for_team_id: int | None = Form(default=None, ge=1),
+    for_athlete_id: int | None = Form(default=None, ge=1),
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
@@ -5435,6 +5931,7 @@ async def add_own_clip(
             status_code=400,
             detail="Tick the box to confirm this is your video to share, and that the people in it are fine with "
                    "the team seeing it.")
+    _clip_audience(store, principal, for_team_id, for_athlete_id)
     marker = film_mod.looks_like_highlights(title)
     if marker is not None:
         raise HTTPException(status_code=400, detail=f"\u201c{marker}\u201d in the title -- this shelf is for clips "
@@ -5482,10 +5979,11 @@ async def add_own_clip(
                 status_code=400,
                 detail=f"That video is {int(round(seconds))} seconds. Clips are capped at {longest} seconds, so trim "
                        "it to the moment that teaches something.")
-        return store.create_clip(
+        return _clip_added(store, principal, store.create_clip(
             principal.org_id, name, title, focus=focus, provider="upload", start_s=0,
             end_s=max(1, min(longest, int(round(seconds)))), question=parsed_question,
-            created_by=principal.id, media_bytes=size)
+            created_by=principal.id, media_bytes=size,
+            for_team_id=for_team_id, for_athlete_id=for_athlete_id))
     except HTTPException:
         staff_film_mod.remove(name)
         raise
@@ -5540,6 +6038,11 @@ def retire_clip(
     principal: Principal = Depends(_staff),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
+    # A coach removes clips for everyone, their own teams and their own players: not another team's.
+    row = store.conn.execute(
+        "SELECT for_team_id, for_athlete_id FROM clips WHERE id = ? AND org_id = ?", (clip_id, principal.org_id)).fetchone()
+    if row is not None and not _may_see_clip(store, principal, row):
+        raise HTTPException(status_code=403, detail="That clip is for a team you do not coach.")
     return {"retired": store.retire_clip(principal.org_id, clip_id)}
 
 
@@ -5892,7 +6395,7 @@ def coach_athlete_training(
     row = store.conn.execute(
         "SELECT id FROM users WHERE id = ? AND org_id = ? AND role = 'athlete' AND active = 1",
         (athlete_id, principal.org_id)).fetchone()
-    if row is None or not store.staff_can_see_athlete(principal, athlete_id):
+    if row is None or not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=404, detail="no such player on your teams")
     profile = store.athlete_profile(athlete_id)
     log = store.drill_log(athlete_id, days)
@@ -5941,55 +6444,11 @@ def coach_shot_speed(
     Per athlete on purpose: there is no endpoint that lists speeds across a
     team, so nothing can be sorted into a ranking from here.
     """
-    if not store.staff_can_see_athlete(principal, athlete_id):
+    if not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=403, detail="that athlete is not on your teams")
     return _shot_payload(store, athlete_id)
 
 
-@app.get("/api/parent/athletes/{athlete_id}/clips")
-def parent_clips(
-    athlete_id: int,
-    principal: Principal = Depends(_principal),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """What their athlete has sent, who has watched it, and when it goes.
-
-    A parent could already turn this permission on and off and had no way to
-    see what it produced -- which made the consent a switch in the dark. The
-    point of asking someone to allow something is that they can then look at
-    what they allowed.
-    """
-    guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
-    return {
-        "clips": store.shared_clips_for_athlete(athlete_id),
-        "allowed": store._may_share_video(athlete_id),
-        "retention_days": store.CLIP_RETENTION_DAYS,
-    }
-
-
-@app.get("/api/parent/athletes/{athlete_id}/clips/{clip_id}/video")
-def parent_watch_clip(
-    athlete_id: int,
-    clip_id: int,
-    principal: Principal = Depends(_principal),
-    store: Store = Depends(get_store),
-) -> Response:
-    """Let a parent watch what was shared.
-
-    Logged like any other view, and shown to the athlete. A teenager who can
-    see that a coach watched should be able to see that a parent did too --
-    the audit trail is for them, not only about them.
-    """
-    guardians_mod.require_guardianship(store.conn, principal.id, athlete_id)
-    try:
-        clip = store.shared_clip(clip_id, with_bytes=True)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if clip["athlete_id"] != athlete_id:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-
-    store.record_clip_view(clip_id, principal.id, principal.display_name)
-    return Response(content=clip["bytes"], media_type=clip["mime"])
 
 
 @app.get("/api/parent/athletes/{athlete_id}/messages")
@@ -6170,124 +6629,6 @@ def set_recognition_template(
         )
     except StoreError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-class SharedClip(BaseModel):
-    #: Base64 of a short recording the athlete picked. Bounded well above a
-    #: sensible clip and well below anything that could fill a disk.
-    data: str = Field(max_length=20_000_000)
-    mime: Literal["video/webm", "video/mp4"] = "video/webm"
-    session_id: int | None = None
-    drill_key: str = Field(default="", max_length=64)
-    note: str = Field(default="", max_length=400)
-
-
-@app.post("/api/clips", status_code=201)
-def share_clip(
-    body: SharedClip,
-    principal: Principal = Depends(_athlete),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """Send one clip to the coaching staff.
-
-    The only route in this product that accepts an athlete's video, and it exists
-    because a parent turned it on and an athlete chose this clip. Nothing calls it
-    automatically. (A coach can put their own film on the shelf, which is a
-    different thing: see add_own_clip.)
-    """
-    try:
-        raw = base64.b64decode(body.data, validate=True)
-    except Exception as exc:  # noqa: BLE001 -- any decode failure is the same answer
-        raise HTTPException(status_code=400, detail="that clip did not decode") from exc
-    try:
-        return store.share_clip(
-            principal.id, raw, session_id=body.session_id,
-            drill_key=body.drill_key, mime=body.mime, note=body.note,
-        )
-    except StoreError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-
-
-@app.get("/api/clips")
-def my_clips(
-    principal: Principal = Depends(_athlete),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """What this athlete has sent, and who has watched each one."""
-    return {"clips": store.shared_clips_for_athlete(principal.id)}
-
-
-@app.delete("/api/clips/{clip_id}")
-def unshare_clip(
-    clip_id: int,
-    principal: Principal = Depends(_principal),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    """Take it back.
-
-    The athlete or their guardian, at any time, no reason needed.
-    """
-    clip = store.conn.execute(
-        "SELECT athlete_id FROM shared_clips WHERE id = ?", (clip_id,)
-    ).fetchone()
-    if clip is None:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-    athlete_id = int(clip["athlete_id"])
-    allowed = principal.id == athlete_id or guardians_mod.guards(
-        store.conn, principal.id, athlete_id
-    )
-    if not allowed:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-    return {"deleted": store.delete_shared_clip(clip_id)}
-
-
-@app.get("/api/coach/clips-shared")
-def staff_shared_clips(
-    team_id: int | None = None,
-    principal: Principal = Depends(_staff),
-    store: Store = Depends(get_store),
-) -> dict[str, Any]:
-    if team_id is not None and not principal.can_see_team(team_id):
-        raise HTTPException(status_code=403, detail="you are not assigned to that team")
-    athletes = coach_roster(
-        store.conn, principal.org_id, team_id, "week", scope=principal.scope_filter()
-    )
-    return {"clips": store.shared_clips_for_org(
-        principal.org_id, [a["athlete_id"] for a in athletes]
-    )}
-
-
-@app.get("/api/coach/clips-shared/{clip_id}/video")
-def watch_shared_clip(
-    clip_id: int,
-    principal: Principal = Depends(_staff),
-    store: Store = Depends(get_store),
-) -> Response:
-    """Play a clip an athlete sent.
-
-    Consent is re-checked here rather than trusted from the moment of upload:
-    a parent who withdrew permission this morning must not have last night's
-    clip served this afternoon. Deleting on revocation already makes that
-    true; checking again makes it true even if that ever fails.
-    """
-    try:
-        clip = store.shared_clip(clip_id, with_bytes=True)
-    except StoreError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    owner = store.conn.execute(
-        "SELECT org_id FROM users WHERE id = ?", (clip["athlete_id"],)
-    ).fetchone()
-    if owner is None or owner["org_id"] != principal.org_id:
-        raise HTTPException(status_code=404, detail="no clip with that id")
-    if not store._may_share_video(clip["athlete_id"]):
-        raise HTTPException(
-            status_code=403,
-            detail="a guardian has withdrawn permission for coach video",
-        )
-
-    store.record_clip_view(clip_id, principal.id, principal.display_name)
-    return Response(content=clip["bytes"], media_type=clip["mime"])
 
 
 @app.get("/api/coach/ball")
@@ -7328,7 +7669,7 @@ def coach_overview_player(
         "SELECT org_id FROM users WHERE id = ? AND role = 'athlete' AND active = 1", (athlete_id,)).fetchone()
     if owner is None or owner["org_id"] != principal.org_id:
         raise HTTPException(status_code=404, detail="unknown athlete")
-    if not store.staff_can_see_athlete(principal, athlete_id):
+    if not _staff_sees(store, principal, athlete_id):
         raise HTTPException(status_code=403, detail="you are not assigned to that athlete's team")
     return overview_mod.player_detail(store.conn, principal.org_id, athlete_id, window)
 

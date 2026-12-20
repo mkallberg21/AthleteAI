@@ -6,6 +6,9 @@ statement below must be re-checked against the store's current rules on the day
 you submit: they change, and this was written from memory of them, not from a
 live read.**
 
+**The answers to type into App Store Connect (privacy label, age rating, Kids Category, listing text) are in
+`APP_STORE_ANSWERS.md`, drafted from Apple's pages on 2026-12-07. Where that file and this one differ, that one wins.**
+
 ## What the app is
 
 0FFDAYS: a phone counts a young athlete's reps (wall ball, shooting) using the
@@ -58,14 +61,20 @@ Apple "App Privacy" and Google "Data safety". Based on `offdays/web/static/priva
 | Phone number | Yes (parents, coaches) | Yes | App functionality | No |
 | Birth year (not full date) | Yes | Yes | App functionality | No |
 | Fitness / exercise data (reps, drills) | Yes | Yes | App functionality | No |
-| Videos | **Only** if a parent turns on clip sharing, one clip at a time | Yes | App functionality | No |
+| Videos | **Only** film a coach chooses to upload for a team. An athlete's video is never collected | Yes | App functionality | No |
 | Audio | Not collected: processed on device | | | |
+| Device ID (push token) | Yes, only if notifications are allowed | Yes | App functionality (alerts) | Sent to Expo's push service, which delivers through Apple or Google |
 | Precise location | No | | | |
 | Contacts, photos, browsing history | No | | | |
 | Advertising or tracking data | No | | | |
 
 Tracking: **none.** Say "No" to tracking in Apple's App Tracking Transparency.
 Encryption: standard HTTPS only (`ITSAppUsesNonExemptEncryption` is already `false`).
+
+Notifications (added with the Expo app, `mobile-expo/`): the words of an alert pass through Expo's push service
+and Apple or Google on the way to the phone. That is a third party handling a child's first name, so it is in the
+privacy policy and must be in the privacy answers. It also bears on the Kids Category, which limits third parties:
+another reason to decide that category on purpose. Nothing is sent at night (8am to 9pm only).
 
 ## Known gaps that will block or delay review
 
@@ -97,7 +106,7 @@ Encryption: standard HTTPS only (`ITSAppUsesNonExemptEncryption` is already `fal
 |---|---|---|
 | Apple Developer Program | $99 per year | Needs an Apple ID. An organization account needs a D-U-N-S number (free, takes days to weeks). An individual account is faster but shows your personal name as the seller. |
 | Google Play Console | $25 once | A new personal account must run a closed test with 12 testers for 14 days before it can go to production. An organization account does not. Check the current rule. |
-| A Mac, or a cloud Mac | Varies | Required to build for iPhone. |
+| A Mac | None | Not needed: `mobile-expo/` builds for iPhone in Expo's cloud. |
 
 ## Order of work
 

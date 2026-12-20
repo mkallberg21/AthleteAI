@@ -248,6 +248,12 @@
       <div id="streak-warn" class="banner warn hidden" style="position:static;margin-top:12px"></div>
     </div>
 
+    <div class="card hidden" id="team-board-card">
+      <h2>Team leaderboard</h2>
+      <p class="small muted" style="margin:4px 0 6px">XP this week, from Monday. Only teammates who trained are listed.</p>
+      <div id="team-board"></div>
+    </div>
+
     <div class="card" id="badges-card">
       <h2>Badges <span class="small muted" id="badge-count"></span></h2>
       <div class="badge-grid" id="badge-grid"></div>
@@ -297,6 +303,7 @@
         </div>
         <div class="hud">
           <div class="repcount"><span id="reps">0</span><small id="rep-label">reps</small></div>
+          <div id="beat-line" class="hidden" aria-live="polite" style="font-weight:600;font-size:.95rem;margin-top:2px;text-shadow:0 1px 3px rgba(0,0,0,.8)"></div>
           <div class="repcount hidden" id="shot-live"><span id="shot-mph">&ndash;</span><small>mph, last shot</small></div>
           <div class="hands" id="hands"></div>
         </div>
@@ -409,10 +416,7 @@
       <button class="secondary" id="review-save" style="margin-top:10px">
         Save to my phone
       </button>
-      <button class="secondary hidden" id="review-send" style="margin-top:8px">
-        Send this one to my coach
-      </button>
-      <div class="small muted" id="review-send-note" style="margin-top:6px"></div>
+
     </div>
   </section>
 
@@ -474,6 +478,9 @@
   <section id="view-result" class="hidden">
     <div class="card">
       <h1 id="result-title">Session complete</h1>
+      <div id="r-beat" class="hidden" style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--go, #2ecc71);border-radius:10px">
+        <b id="r-beat-headline"></b><br><span class="small" id="r-beat-detail"></span>
+      </div>
       <div class="stat-row">
         <div class="stat"><b id="r-reps">0</b><span>Reps</span></div>
         <div class="stat"><b id="r-left">0</b><span>Left</span></div>
@@ -616,7 +623,23 @@ const BADGE_ICONS = {
 // "Off-hand". The numbers underneath are the same two either way.
 let SIDE = { noun: 'hand', label: 'Off-hand', weaker: 'weaker hand', both: 'Both Hands' };
 
+// The team leaderboard, only where the director turned it on for one of this player's teams.
+async function loadTeamBoard() {
+  let boards = [];
+  try { boards = (await api('/api/team-board')).boards || []; } catch { boards = []; }
+  $('team-board-card').classList.toggle('hidden', boards.length === 0);
+  $('team-board').innerHTML = boards.map((b) => `
+    ${boards.length > 1 ? `<h3 style="margin:12px 0 2px;font-size:.95rem">${esc(b.team)}</h3>` : ''}
+    ${b.rows.length ? b.rows.map((r) => `
+      <div class="rank-row"${r.you ? ' style="color:var(--accent)"' : ''}>
+        <span class="rank-n">${r.rank}</span>
+        <span class="rank-who"><b>${r.you ? 'You' : esc(r.name)}</b></span>
+        <span class="rank-xp">${r.xp.toLocaleString()} XP</span>
+      </div>`).join('') : '<p class="small muted">Nobody has trained yet this week. Be the first.</p>'}`).join('');
+}
+
 async function loadHome(prefetched) {
+  loadTeamBoard();
   profile = prefetched || await api('/api/me');
   awStartIfNew(profile).catch(() => {});
   if (profile.side) SIDE = profile.side;
@@ -870,9 +893,12 @@ async function loadFilm() {
   $('film-message').textContent = data.day.message;
   const note = (c) => c.days_since == null ? '' : ` &middot; <i>seen ${c.days_since} days ago, one more look</i>`;
   const credit = (c) => c.credit ? ` &middot; ${esc(c.credit)}` : '';
+  // A clip a coach put there for this player, or for their team, says so.
+  const picked = (c) => c.picked === 'you' ? ' <span class="pill" data-picked="you" style="align-self:flex-start;width:auto;display:inline-block">Picked for you</span>'
+    : c.picked === 'team' ? ' <span class="pill" data-picked="team" style="align-self:flex-start;width:auto;display:inline-block">For your team</span>' : '';
   $('film-list').innerHTML = data.clips.map((c, i) => `
     <button class="drill-btn" data-clip="${i}">
-      <b>${esc(c.title)}</b>
+      <b>${esc(c.title)}</b>${picked(c)}
       <span>${esc(c.focus)}</span>
       <span class="transfer-inline">${clipLength(c)}${credit(c)}${note(c)}</span>
     </button>`).join('');
@@ -1847,6 +1873,30 @@ function stopListening() {
   soundCounter = null;
 }
 
+// "7 more to beat yesterday", under the rep count. Only ever good news: it is shown when beating the athlete's own
+// last day on this drill is within today's limit, counts down as reps land, and says so when it is passed. With
+// no signal, or nothing to beat, it stays hidden.
+let beatLast = null;
+function beatWords(left, when) {
+  if (left > 0) return `${left} more to beat ${when}`;
+  return `You beat ${when}`;
+}
+function drawBeatLine(liveCount) {
+  const line = $('beat-line');
+  if (!beatLast || !beatLast.show) { line.classList.add('hidden'); return; }
+  const words = beatWords(beatLast.to_beat - (liveCount || 0), beatLast.when);
+  if (line.textContent !== words) line.textContent = words;
+  line.classList.remove('hidden');
+}
+async function loadBeatLine(drillKey) {
+  beatLast = null;
+  drawBeatLine(0);
+  try {
+    const got = await api(`/api/drills/${encodeURIComponent(drillKey)}/last-time`);
+    if (activeDrill && activeDrill.key === drillKey) { beatLast = got; drawBeatLine(Number($('reps').textContent) || 0); }
+  } catch { /* offline or not for this drill: nothing is shown */ }
+}
+
 async function openCapture(drill) {
   activeDrill = drill;
   counter = new RepCounter(drill);
@@ -1889,6 +1939,7 @@ async function openCapture(drill) {
   $('hint').textContent = drill.setup_hint;
   loadTechnique(drill.key);
   $('reps').textContent = '0';
+  loadBeatLine(drill.key);
   $('rep-label').textContent = drill.metric === 'hold' ? 'seconds'
     : drill.shot ? 'shots' : 'reps';
   // Clocked shooting: the distance picker, remembered per phone, and the
@@ -2088,6 +2139,7 @@ function renderLoop() {
 
     if (ballCounter && !ballConfirms && !soundCounter) {
       $('reps').textContent = ballCounter.count;
+      drawBeatLine(ballCounter.count);
       if (activeDrill.tracks_handedness) {
         const { left, right } = ballCounter.handCounts();
         const l = $('h-left'), r = $('h-right');
@@ -2099,6 +2151,7 @@ function renderLoop() {
     } else {
       const live = soundCounter || counter;
       $('reps').textContent = live.count;
+      drawBeatLine(live.count);
       if (soundCounter && soundCounter.lastMph !== undefined) {
         const mph = soundCounter.lastMph;
         $('shot-mph').textContent = mph === null ? '\u2013' : Math.round(mph);
@@ -3082,7 +3135,6 @@ function showResult(result) {
   // record, or a browser without MediaRecorder, simply does not show it.
   const reviewable = recorder && recorder.blob();
   $('r-review').classList.toggle('hidden', !reviewable);
-  offerToSend();
   const titles = {
     counted: 'Logged. Nice work.',
     review: 'Sent to your coach for review',
@@ -3090,6 +3142,10 @@ function showResult(result) {
     queued: 'Saved. It will send itself.',
   };
   $('result-title').textContent = titles[result.status] || 'Session complete';
+  // More than the last day on this drill (offdays/beat_last.py). Said once, and only when it is true.
+  const beat = result.status === 'counted' ? result.beat_last : null;
+  $('r-beat').classList.toggle('hidden', !beat);
+  if (beat) { $('r-beat-headline').textContent = beat.headline; $('r-beat-detail').textContent = beat.detail; }
   $('r-log').classList.toggle('hidden', result.status !== 'rejected');
 
   // The moment a kid is most likely to read it: they just finished the work,
@@ -3293,62 +3349,6 @@ $('review-save').addEventListener('click', () => {
   link.click();
   // Revoked on the next tick so the download has started but nothing lingers.
   setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
-});
-
-/**
- * Offer to send this clip, only where a parent has allowed it.
- *
- * The button is absent rather than present-and-failing when permission is off,
- * because a child tapping something that tells them their parent said no is a
- * conversation the app should not start.
- */
-async function offerToSend() {
-  const button = $('review-send');
-  const note = $('review-send-note');
-  button.classList.add('hidden');
-  note.textContent = '';
-  if (!recorder || !recorder.blob()) return;
-  try {
-    const me = await api('/api/me');
-    if (!me.consents || !me.consents.coach_video) return;
-  } catch { return; }
-  button.classList.remove('hidden');
-  note.textContent = 'One clip, chosen by you. Your coach will see you sent it, '
-    + 'and so will your parent.';
-}
-
-$('review-send').addEventListener('click', async () => {
-  const blob = recorder && recorder.blob();
-  if (!blob) return;
-  const button = $('review-send');
-  button.disabled = true;
-  button.textContent = 'Sending…';
-  try {
-    // Read as base64 rather than posted as a file: the API accepts JSON only,
-    // which is the guard that stops anything else becoming an upload route.
-    const data = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(',')[1]);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-    await api('/api/clips', {
-      method: 'POST',
-      body: {
-        data,
-        mime: (recorder.mimeType || '').includes('mp4') ? 'video/mp4' : 'video/webm',
-        drill_key: activeDrill ? activeDrill.key : '',
-        session_id: session ? session.session_id : null,
-      },
-    });
-    button.textContent = 'Sent';
-    $('review-send-note').textContent =
-      'Your coach has it. You or your parent can take it back any time.';
-  } catch (e) {
-    button.disabled = false;
-    button.textContent = 'Send this one to my coach';
-    showError(e.message);
-  }
 });
 
 $('review-close').addEventListener('click', async () => {

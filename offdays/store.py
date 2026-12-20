@@ -38,6 +38,9 @@ from .drills.catalog import ALL_DRILLS
 from . import family
 from . import film
 from . import staff_film
+from . import clip_for
+from . import beat_last
+from . import signin_life
 from . import iq_shelf
 from . import rtp
 from . import wellness
@@ -170,6 +173,15 @@ _COVERAGE_NOTE = (
 )
 
 
+
+
+#: No roster goes into a program until the director has chosen the season's start and end. The program is billed
+#: per rostered athlete per day between them, so a roster with no season is players the program cannot be billed for,
+#: and a season set later would silently decide what they cost. The tests switch this off in conftest (most fixtures
+#: import a roster on a program with no dates); tests/test_season_first.py switches it back on.
+REQUIRE_SEASON_FOR_ROSTER = True
+SEASON_FIRST = ("Set the season's start and end dates first (Settings, Season). The program is billed per player "
+                "per day between them, so no roster goes in until both are set.")
 
 
 class StoreError(Exception):
@@ -761,8 +773,14 @@ class Store:
         question: dict[str, Any] | None = None,
         created_by: int | None = None,
         media_bytes: int = 0,
+        for_team_id: int | None = None,
+        for_athlete_id: int | None = None,
     ) -> dict[str, Any]:
         """Curate a clip. Coaches paste a link; this works out what it is."""
+        try:
+            clip_for.check(self.conn, org_id, for_team_id, for_athlete_id)
+        except clip_for.AudienceError as exc:
+            raise StoreError(str(exc)) from exc
         if provider not in film.PROVIDERS:
             raise StoreError(f"unknown clip provider: {provider}")
         if provider == "youtube":
@@ -826,15 +844,27 @@ class Store:
         if parsed is not None and not (0 <= parsed.answer < len(parsed.options)):
             raise StoreError("the answer has to be one of the options")
 
+        if for_athlete_id is not None:
+            # A clip picked for one player who would never be shown it is refused, with the reason, rather than
+            # saved where nobody will see it.
+            probe = film.Clip(
+                id=0, org_id=org_id, provider=provider, video_id=video_id, title=title.strip(), focus=focus.strip(),
+                start_s=int(start_s), end_s=end_s, min_age=int(min_age), max_age=int(max_age))
+            reason = clip_for.why_not(self.conn, probe, for_athlete_id)
+            if reason:
+                raise StoreError(f"This player would not be shown that clip: {reason}.")
+
         with transaction(self.conn) as conn:
             cur = conn.execute(
                 "INSERT INTO clips(org_id, provider, video_id, title, focus, start_s, "
-                "end_s, positions, min_age, max_age, question, created_by, created_at, media_bytes, rights_ok_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "end_s, positions, min_age, max_age, question, created_by, created_at, media_bytes, rights_ok_at, "
+                "for_team_id, for_athlete_id) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (org_id, provider, video_id, title.strip(), focus.strip(), int(start_s),
                  end_s, ",".join(positions or []), int(min_age), int(max_age),
                  json.dumps(question) if question else None, created_by, _iso(_now()),
-                 int(media_bytes) if provider == "upload" else 0, _iso(_now()) if provider == "upload" else None),
+                 int(media_bytes) if provider == "upload" else 0, _iso(_now()) if provider == "upload" else None,
+                 for_team_id, for_athlete_id),
             )
         return self.clip(int(cur.lastrowid))
 
@@ -864,12 +894,22 @@ class Store:
         row = self.conn.execute(
             "SELECT provider, video_id FROM clips WHERE id = ? AND org_id = ?", (clip_id, org_id)).fetchone()
         with transaction(self.conn) as conn:
+            size = conn.execute(
+                "SELECT media_bytes FROM clips WHERE id = ? AND org_id = ?", (clip_id, org_id)).fetchone()
             done = bool(conn.execute(
                 "UPDATE clips SET active = 0, media_bytes = 0 WHERE id = ? AND org_id = ?",
                 (clip_id, org_id),
             ).rowcount)
-        # A coach's own file is deleted with the clip, not kept: removing it has to mean it is gone.
-        if done and row is not None and row["provider"] == "upload":
+            # Another team may have been sent the same uploaded video (offdays/clip_share.py): one file, several
+            # clips. The file stays while any of them is live, and its size moves to one that is.
+            other = conn.execute(
+                "SELECT id FROM clips WHERE org_id = ? AND provider = 'upload' AND video_id = ? AND active = 1 "
+                "ORDER BY id LIMIT 1", (org_id, row["video_id"])).fetchone() \
+                if done and row is not None and row["provider"] == "upload" else None
+            if other is not None and size is not None and int(size["media_bytes"] or 0):
+                conn.execute("UPDATE clips SET media_bytes = ? WHERE id = ?", (int(size["media_bytes"]), other["id"]))
+        # A coach's own file is deleted with the last clip that uses it, not kept: removing it has to mean it is gone.
+        if done and row is not None and row["provider"] == "upload" and other is None:
             staff_film.remove(row["video_id"])
         return done
 
@@ -889,9 +929,14 @@ class Store:
     def uploaded_clip_file(self, clip_id: int, user_id: int) -> tuple[pathlib.Path, str] | None:
         """(path, mime) of a coach's uploaded clip, if it is still on the shelf and this person may see it."""
         row = self.conn.execute(
-            "SELECT org_id, video_id FROM clips WHERE id = ? AND active = 1 AND provider = 'upload'",
+            "SELECT org_id, video_id, for_team_id, for_athlete_id FROM clips "
+            "WHERE id = ? AND active = 1 AND provider = 'upload'",
             (clip_id,)).fetchone()
         if row is None or not self.in_program(user_id, int(row["org_id"])):
+            return None
+        # A clip for one team or one player plays for staff and for the athletes it is for, nobody else.
+        who = self.conn.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()
+        if who is not None and who["role"] in ("athlete", "guardian") and not clip_for.can_watch(self.conn, row, user_id):
             return None
         path = staff_film.path_for(row["video_id"])
         return (path, staff_film.mime_for(row["video_id"])) if path is not None else None
@@ -1021,15 +1066,22 @@ class Store:
             clip = self._row_to_clip(row)
             if clip.id in dead or not clip.suits(age, state.band, estimated):
                 continue
+            # A clip for another team or another player is not this athlete's to see (offdays/clip_for.py).
+            if not clip_for.can_watch(self.conn, row, athlete_id):
+                continue
+            picked = clip_for.picked(row)
             if clip.id in seen:
                 again.append({
-                    **clip.to_dict(),
+                    **clip.to_dict(), "picked": picked,
                     "looks": rewatch.for_athlete(self.conn, athlete_id, clip.id),
                 })
                 continue
-            if state.spent or len(out) >= limit:
+            if state.spent:
                 continue
-            out.append(clip.to_dict())
+            out.append({**clip.to_dict(), "picked": picked})
+        # What a coach picked for this player comes first, then what was picked for their team, then the rest.
+        out.sort(key=lambda c: {"you": 0, "team": 1}.get(c["picked"], 2))
+        del out[limit:]
 
         if iq_shelf.is_on(self.conn, org_id):
             self._offer_shelf(athlete_id, org_id, day, age, state, dead, out, again, limit)
@@ -1115,6 +1167,9 @@ class Store:
             "SELECT * FROM clips WHERE id = ? AND active = 1", (clip_id,)
         ).fetchone()
         if clip is None:
+            raise StoreError("no clip with that id")
+        # Checked here as well as on the shortlist: a clip for another team or player cannot be opened by its number.
+        if not clip_for.can_watch(self.conn, clip, athlete_id):
             raise StoreError("no clip with that id")
         provider = clip["provider"]
         if provider in film.EMBEDDED:
@@ -1449,7 +1504,7 @@ class Store:
         marks = ",".join("?" for _ in athlete_ids)
 
         clips = self.conn.execute(
-            "SELECT id, title, focus, question, provider FROM clips "
+            "SELECT id, title, focus, question, provider, for_team_id, for_athlete_id FROM clips "
             "WHERE org_id = ? AND active = 1 AND shelf = '' ORDER BY id DESC",
             (org_id,),
         ).fetchall()
@@ -1487,7 +1542,14 @@ class Store:
             rows = watches.get(int(clip["id"]), {})
             watched, started, not_yet = [], [], []
             asked = correct = 0
+            # A clip for one team or one player is only "not yet" for the athletes it is for. One that is for
+            # nobody on this roster is left out.
+            only = clip_for.members(self.conn, clip)
+            if only is not None and not (only & set(names)):
+                continue
             for athlete_id, name in names.items():
+                if only is not None and athlete_id not in only:
+                    continue
                 row = rows.get(athlete_id)
                 if row is None:
                     not_yet.append({"athlete_id": athlete_id, "display_name": name})
@@ -1513,6 +1575,7 @@ class Store:
                 "has_question": bool(clip["question"]),
                 "provider": clip["provider"],
                 "tracked": clip["provider"] in film.TRACKED,
+                "for": clip_for.label(self.conn, clip),
                 "watched": sorted(watched, key=key),
                 "started": sorted(started, key=key),
                 "not_yet": sorted(not_yet, key=key),
@@ -1709,7 +1772,7 @@ class Store:
 
     # ------------------------------------------------ terms and the website wall
     TERMS_VERSION = "2026-11"
-    _NOT_PUBLIC = ("UI health",)
+    from .internal_programs import PREFIXES as _NOT_PUBLIC
 
     def showcase_status(self, org_id: int) -> dict[str, Any]:
         """What the director is told about their place on the website."""
@@ -1724,12 +1787,10 @@ class Store:
             status = "withdrawn"
         elif not logo:
             status = "no_logo"
-        elif row["showcase_approved_logo"] == logo:
-            status = "live"
         elif row["showcase_approved_logo"] == "!" + logo:
-            status = "declined"
+            status = "taken_down"
         else:
-            status = "waiting"
+            status = "live"
         return {"allowed": allowed, "status": status}
 
     def set_showcase_allowed(self, org_id: int, allowed: bool) -> dict[str, Any]:
@@ -1748,10 +1809,11 @@ class Store:
                 and (CONFIG.uploads_dir / r["logo_file"]).exists()]
 
     def public_showcase(self) -> list[dict[str, str]]:
-        """The wall on the website: only what has been looked at and approved."""
+        """The scrolling banner on the website: every program whose director agreed at sign-up (and has not taken it
+        back) and uploaded a badge. Nobody approves it first; the operator can take one down afterwards."""
         out = []
         for r in self._showcase_rows():
-            if r["showcase_approved_logo"] != r["logo_file"]:
+            if r["showcase_approved_logo"] == "!" + r["logo_file"]:
                 continue
             sport = sports.normalize(r["sport"])
             out.append({"name": r["name"], "sport": sport.label if sport else "",
@@ -1759,16 +1821,15 @@ class Store:
         return out
 
     def showcase_review(self) -> dict[str, list[dict[str, Any]]]:
-        """For the operator: images waiting for a look, and the ones live now."""
-        waiting, live = [], []
+        """For the operator: what is on the website banner now, and what was taken down."""
+        live, down = [], []
         for r in self._showcase_rows():
             item = {"org_id": r["id"], "name": r["name"], "logo": f"/uploads/{r['logo_file']}"}
-            if r["showcase_approved_logo"] == "!" + r["logo_file"]:
-                continue  # hidden by the operator: stays down until a different image is uploaded
-            (live if r["showcase_approved_logo"] == r["logo_file"] else waiting).append(item)
-        return {"waiting": waiting, "live": live}
+            (down if r["showcase_approved_logo"] == "!" + r["logo_file"] else live).append(item)
+        return {"live": live, "taken_down": down}
 
     def approve_showcase(self, org_id: int) -> None:
+        """Put back a badge the operator took down. Nothing else needs it: a badge is shown without approval."""
         row = self.conn.execute(
             "SELECT showcase_ok, logo_file FROM organizations WHERE id = ?", (org_id,)).fetchone()
         if row is None:
@@ -1783,8 +1844,8 @@ class Store:
         if self.conn.execute("SELECT 1 FROM organizations WHERE id = ?", (org_id,)).fetchone() is None:
             raise StoreError("unknown program")
         with transaction(self.conn) as conn:
-            # "!" + file marks this exact image as declined. A new upload resets the
-            # column, so it is looked at again; the same image is not queued again.
+            # "!" + file marks this exact image as taken down. A new upload resets the
+            # column, so a different image shows again; the same image stays down.
             conn.execute("UPDATE organizations SET showcase_approved_logo = '!' || COALESCE(logo_file, '') "
                          "WHERE id = ?", (org_id,))
 
@@ -2162,160 +2223,6 @@ class Store:
              f"recognition:{milestone_key}%"),
         ).fetchall()
         return {int(r["variant"]) for r in rows}
-
-    # ------------------------------------------------------------------
-    # Clips an athlete chooses to send a coach
-    # ------------------------------------------------------------------
-
-    #: Bounded hard. This is a child's video in a database, so it is a short
-    #: clip or it is nothing.
-    MAX_CLIP_BYTES = 12 * 1024 * 1024
-    CLIP_RETENTION_DAYS = 30
-
-    def _may_share_video(self, athlete_id: int) -> bool:
-        return bool(guardians_mod.current_consents(self.conn, athlete_id).get(
-            guardians_mod.Scope.COACH_VIDEO, False
-        ))
-
-    def share_clip(
-        self,
-        athlete_id: int,
-        blob: bytes,
-        *,
-        session_id: int | None = None,
-        drill_key: str = "",
-        mime: str = "video/webm",
-        note: str = "",
-    ) -> dict[str, Any]:
-        """Send one clip to the coaching staff.
-
-        Two gates, both required and both checked here rather than in the
-        client: a guardian has turned the consent on, and the athlete has
-        picked this clip. There is deliberately no path that uploads a
-        recording because a session happened.
-        """
-        if not self._may_share_video(athlete_id):
-            raise StoreError(
-                "A parent or guardian has to turn on coach video in their "
-                "portal before a clip can be sent."
-            )
-        if not blob:
-            raise StoreError("that clip is empty")
-        if len(blob) > self.MAX_CLIP_BYTES:
-            raise StoreError(
-                f"that clip is too big, so keep it under "
-                f"{self.MAX_CLIP_BYTES // (1024 * 1024)}MB"
-            )
-        if mime not in ("video/webm", "video/mp4"):
-            raise StoreError(f"unsupported clip format: {mime!r}")
-
-        now = _now()
-        expires = now + timedelta(days=self.CLIP_RETENTION_DAYS)
-        with transaction(self.conn) as conn:
-            cur = conn.execute(
-                "INSERT INTO shared_clips(athlete_id, session_id, drill_key, mime, "
-                "bytes, size_bytes, note, shared_at, expires_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?)",
-                (athlete_id, session_id, drill_key, mime, blob, len(blob),
-                 note.strip()[:400], _iso(now), _iso(expires)),
-            )
-        return self.shared_clip(int(cur.lastrowid), with_bytes=False)
-
-    def shared_clip(self, clip_id: int, with_bytes: bool = False) -> dict[str, Any]:
-        row = self.conn.execute(
-            "SELECT * FROM shared_clips WHERE id = ?", (clip_id,)
-        ).fetchone()
-        if row is None:
-            raise StoreError("no clip with that id")
-        out = {
-            "id": int(row["id"]),
-            "athlete_id": int(row["athlete_id"]),
-            "session_id": row["session_id"],
-            "drill_key": row["drill_key"],
-            "mime": row["mime"],
-            "size_bytes": int(row["size_bytes"]),
-            "note": row["note"],
-            "shared_at": row["shared_at"],
-            "expires_at": row["expires_at"],
-            "views": [
-                dict(v) for v in self.conn.execute(
-                    "SELECT viewer_name, viewed_at FROM shared_clip_views "
-                    "WHERE clip_id = ? ORDER BY id",
-                    (clip_id,),
-                )
-            ],
-        }
-        if with_bytes:
-            out["bytes"] = row["bytes"]
-        return out
-
-    def shared_clips_for_athlete(self, athlete_id: int) -> list[dict[str, Any]]:
-        """Video clips this athlete sent a coach.
-
-        Named `shared_` because `clips_for_athlete` is film study's, and the
-        first version of this shadowed it -- which broke the film shortlist
-        silently rather than loudly, since both take an athlete and return
-        clips.
-        """
-        return [
-            self.shared_clip(int(r["id"]))
-            for r in self.conn.execute(
-                "SELECT id FROM shared_clips WHERE athlete_id = ? ORDER BY id DESC",
-                (athlete_id,),
-            )
-        ]
-
-    def shared_clips_for_org(
-        self, org_id: int, athlete_ids: list[int]
-    ) -> list[dict[str, Any]]:
-        if not athlete_ids:
-            return []
-        marks = ",".join("?" for _ in athlete_ids)
-        return [
-            {**self.shared_clip(int(r["id"])), "display_name": r["display_name"]}
-            for r in self.conn.execute(
-                f"SELECT c.id, u.display_name FROM shared_clips c "
-                f"JOIN users u ON u.id = c.athlete_id "
-                f"WHERE c.athlete_id IN ({marks}) ORDER BY c.id DESC",
-                athlete_ids,
-            )
-        ]
-
-    def record_clip_view(self, clip_id: int, viewer_id: int, viewer_name: str) -> None:
-        """Log that a coach watched it.
-
-        Not optional and not sampled. A child's video being watched is exactly
-        the kind of thing a parent may want to ask about later, and an audit
-        trail that only sometimes records is not one.
-        """
-        with transaction(self.conn) as conn:
-            conn.execute(
-                "INSERT INTO shared_clip_views(clip_id, viewer_id, viewer_name, viewed_at) "
-                "VALUES (?,?,?,?)",
-                (clip_id, viewer_id, viewer_name, _iso(_now())),
-            )
-
-    def delete_shared_clip(self, clip_id: int, athlete_id: int | None = None) -> bool:
-        sql = "DELETE FROM shared_clips WHERE id = ?"
-        params: list[Any] = [clip_id]
-        if athlete_id is not None:
-            sql += " AND athlete_id = ?"
-            params.append(athlete_id)
-        with transaction(self.conn) as conn:
-            return bool(conn.execute(sql, params).rowcount)
-
-    def revoke_shared_clips(self, athlete_id: int) -> int:
-        """Delete everything shared for this athlete, now.
-
-        Called the moment a guardian turns the consent off. Withdrawing
-        permission has to mean the video is gone, not that it stops being
-        shown -- anything less makes the consent a preference rather than a
-        permission.
-        """
-        with transaction(self.conn) as conn:
-            return conn.execute(
-                "DELETE FROM shared_clips WHERE athlete_id = ?", (athlete_id,)
-            ).rowcount
 
     def drill_log(self, athlete_id: int, days: int = 30) -> dict[str, Any]:
         """Every drill this athlete has done, for a parent or a coach.
@@ -2953,6 +2860,11 @@ class Store:
             self._record_sync(team_id, provider, result)
             return result.to_dict()
 
+        if not dry_run and self.season_missing(org_id):
+            # The scheduled sync must not fail the sweep for every other program; it records why and writes nothing.
+            result.error = SEASON_FIRST
+            self._record_sync(team_id, provider, result)
+            return result.to_dict()
         if not dry_run:
             self.apply_import(org_id, team_id, plan, actor_id or 0)
 
@@ -3131,6 +3043,12 @@ class Store:
             "WHERE token_hash = ? AND active = 1",
             (hash_token(token),),
         ).fetchone()
+        if row is not None:
+            # A real code that has stopped being a way in: unused for ninety days, or the code of a coach or
+            # director who has since made a password (offdays/signin_life.py).
+            reason = signin_life.refusal(self.conn, int(row["id"]))
+            if reason:
+                raise StoreError(reason)
         if row is None:
             # Not a six-character code: it may be a session minted by an email and
             # password sign-in (any role, once they have made a login).
@@ -3155,8 +3073,9 @@ class Store:
                 "opens the next one. Nothing is lost."
             )
 
-        if row["role"] in ("athlete", "coach", "director"):
-            # The funnel reads this for athletes, and the director's home reads it for coaches; once a day is
+        if row["role"] in ("athlete", "coach", "director", "guardian"):
+            # The funnel reads this for athletes, and the director's home reads it for coaches; for everyone it is
+            # what keeps a sign-in that is being used from expiring (offdays/signin_life.py). Once a day is
             # enough and keeps the sign-in path from writing on every request.
             today = clock.today().isoformat()
             self.conn.execute(
@@ -3210,6 +3129,17 @@ class Store:
             (org_id,),
         ).fetchone()
         return (row["d"] if row else "") or ""
+
+    def season_missing(self, org_id: int) -> bool:
+        """True while a program may not take a roster: a start or end date is unset, unreadable or backwards.
+
+        A household (family plan) has no season and is never held back.
+        """
+        if not REQUIRE_SEASON_FOR_ROSTER or self.is_family(org_id):
+            return False
+        from . import billing as billing_mod
+        starts, ends = billing_mod.season_window(self.conn, org_id)
+        return starts is None or ends is None or ends < starts
 
     def season_day_count(self, org_id: int) -> int:
         """Inclusive days between the season's dates; zero if either is unset."""
@@ -3749,6 +3679,13 @@ class Store:
             except Exception:  # noqa: BLE001
                 logging.getLogger(__name__).exception("challenge settle failed for athlete %s", athlete_id)
 
+        beaten = None
+        if verdict.status == "counted":
+            try:
+                beaten = beat_last.after(self.conn, athlete_id, drill, today, scored.reps_total)
+            except Exception:  # noqa: BLE001 - praise must never cost the athlete the session
+                logging.getLogger(__name__).exception("beat-last failed for athlete %s", athlete_id)
+
         result = {
             "session_id": session_id,
             "status": verdict.status,
@@ -3777,6 +3714,8 @@ class Store:
                 for k in new_badges
             ],
             "counted_for_day": today,
+            # More reps than the last day on this drill: said once, in the session that passed it (beat_last.py).
+            **({"beat_last": beaten} if beaten else {}),
             "quality": report.to_dict(),
             # What "right" looks like for the thing that scored lowest. A
             # score without a fix is a mark out of ten, which is exactly what
@@ -4437,7 +4376,12 @@ class Store:
         Each new athlete gets a short claim code rather than a token: a bulk
         import mints hundreds of logins at once, and a token shown once on
         screen cannot be handed to two hundred kids. The coach prints the codes.
+
+        Every way a roster goes in (file, typed, Add a player, TeamSnap, SportsEngine, an export link, the scheduled
+        sync) comes through here, so this is where a program with no season dates is refused.
         """
+        if self.season_missing(org_id):
+            raise StoreError(SEASON_FIRST)
         team = self.conn.execute(
             "SELECT id, org_id FROM teams WHERE id = ?", (team_id,)
         ).fetchone()
@@ -4713,9 +4657,9 @@ class Store:
         token = fresh_token(self.conn)
         with transaction(self.conn) as c:
             c.execute(
-                "UPDATE users SET token_hash = ?, claim_code_hash = NULL, "
+                "UPDATE users SET token_hash = ?, token_at = ?, claim_code_hash = NULL, "
                 "claim_expires_at = NULL WHERE id = ?",
-                (hash_token(token), row["id"]),
+                (hash_token(token), _iso(_now()), row["id"]),
             )
         return {
             "athlete_id": row["id"],

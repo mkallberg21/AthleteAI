@@ -196,7 +196,7 @@ class TestTheFlowIsWhatWeSaidItIs:
 
     def test_the_order_is_one_question_at_a_time(self):
         assert self._director_steps() == [
-            "code", "contact", "badge", "season", "teams", "coaches", "roster", "release", "send"]
+            "code", "contact", "badge", "season", "teams", "coaches", "roster", "enroll", "release", "send"]
 
     def test_teams_and_coaches_use_the_wizard_only_cards_not_the_one_team_form(self):
         block = self.HTML.split("const WIZARD_STEPS = [", 1)[1].split("];", 1)[0]
@@ -215,7 +215,7 @@ class TestTheFlowIsWhatWeSaidItIs:
     def test_coaches_can_wait_and_rosters_cannot(self):
         block = self.HTML.split("const WIZARD_STEPS = [", 1)[1].split("];", 1)[0]
         coaches = block.split("key: 'coaches'", 1)[1].split("key: 'roster'", 1)[0]
-        roster = block.split("key: 'roster'", 1)[1].split("key: 'release'", 1)[0]
+        roster = block.split("key: 'roster'", 1)[1].split("key: 'enroll'", 1)[0]
         assert "optional: true" in coaches
         assert "optional: true" not in roster
 

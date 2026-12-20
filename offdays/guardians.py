@@ -67,7 +67,6 @@ class Scope:
     PARTICIPATION = "participation"        # the athlete may use the app at all
     LEADERBOARD_NAME = "leaderboard_name"  # full name on shared leaderboards
     DATA_RETENTION = "data_retention"      # keep granular per-rep timings
-    COACH_VIDEO = "coach_video"            # a coach may watch a clip the athlete shares
     MARKETING = "marketing"                # sponsors / program partners may contact the parent
 
 
@@ -83,15 +82,6 @@ SCOPES = (
         "Show their full name on team leaderboards",
         "Without this they still appear and still compete, under an initial and "
         "jersey number instead of their full name.",
-    ),
-    (
-        Scope.COACH_VIDEO,
-        "Let a coach watch a clip your athlete chooses to send",
-        "Off unless you turn it on. Everywhere else in this app video stays on "
-        "your athlete's phone and is never uploaded. With this on, they can "
-        "choose to send one specific clip to their coach for feedback, never "
-        "automatically, always one at a time. Clips are deleted after 30 days, "
-        "and turning this off deletes any that are still there straight away.",
     ),
     (
         Scope.DATA_RETENTION,
@@ -112,23 +102,9 @@ SCOPES = (
 
 SCOPE_LABELS = {key: label for key, label, _ in SCOPES}
 
-#: How the video permission reads in a household, where the person granting it
-#: and the person who would watch are the same. The decision is still a real
-#: one -- the clip still leaves the phone and lands in a database -- but
-#: describing it as "let a coach watch" would be describing someone else's
-#: situation, and a consent screen that does not match what is happening is
-#: not informed consent.
-FAMILY_SCOPE_COPY = {
-    Scope.COACH_VIDEO: (
-        "Let clips your athlete sends reach your dashboard",
-        "Off unless you turn it on. Everywhere else in this app video stays on "
-        "their phone. With this on, they can choose to send you one specific "
-        "clip for feedback: their choice, one at a time, never automatic. It "
-        "is uploaded to do that, so it is a real decision and not just a "
-        "screen. Clips are deleted after 30 days, and turning this off deletes "
-        "them straight away.",
-    ),
-}
+#: Wording that reads differently in a household, where the person granting a permission and the person it is
+#: about live in the same house. Empty now: the one entry was the permission to send a clip, which is gone.
+FAMILY_SCOPE_COPY: dict[str, tuple[str, str]] = {}
 
 
 def scopes_for(
@@ -564,9 +540,9 @@ def athlete_signin_link(
     token = fresh_token(conn)
     with transaction(conn) as c:
         c.execute(
-            "UPDATE users SET token_hash = ?, claim_code_hash = NULL, "
+            "UPDATE users SET token_hash = ?, token_at = ?, claim_code_hash = NULL, "
             "claim_expires_at = NULL, link_sent_at = ? WHERE id = ?",
-            (hash_token(token), _iso(_now()), athlete_id),
+            (hash_token(token), _iso(_now()), _iso(_now()), athlete_id),
         )
         # A new link is the parent's off switch for every phone, so it also signs out any phone a coach let in.
         from . import access_requests
@@ -636,13 +612,6 @@ def set_consent(
                 _iso(_now()), POLICY_VERSION, method,
             ),
         )
-        # Withdrawing video permission deletes the video, in the same
-        # transaction as the decision itself. Anything less would make this a
-        # preference rather than a permission: a parent who turns it off has
-        # to be able to believe the clips are gone, not merely hidden.
-        if scope == Scope.COACH_VIDEO and not granted:
-            c.execute("DELETE FROM shared_clips WHERE athlete_id = ?", (athlete_id,))
-
         # `users.guardian_consent_at` is a denormalized cache of the
         # leaderboard-name decision, read by the leaderboard query. Kept in step
         # here so the two can never disagree.
@@ -807,6 +776,8 @@ def erase_athlete(
             "DELETE FROM xp_ledger WHERE athlete_id = ?",
             "DELETE FROM badges WHERE athlete_id = ?",
             "DELETE FROM challenge_wins WHERE athlete_id = ?",
+            "DELETE FROM device_tokens WHERE user_id = ?",
+            "DELETE FROM access_log WHERE athlete_id = ?",
             "DELETE FROM recovery_days WHERE athlete_id = ?",
             "DELETE FROM wellness_checkins WHERE athlete_id = ?",
             "DELETE FROM discomfort_reports WHERE athlete_id = ?",
@@ -816,6 +787,10 @@ def erase_athlete(
             removed += c.execute(sql, (athlete_id,)).rowcount
 
         if scope == "all":
+            # Clips a coach picked for this one player go with them (offdays/clip_for.py), files included.
+            own_files = [r["video_id"] for r in c.execute(
+                "SELECT video_id FROM clips WHERE for_athlete_id = ? AND provider = 'upload'", (athlete_id,))]
+            removed += c.execute("DELETE FROM clips WHERE for_athlete_id = ?", (athlete_id,)).rowcount
             for sql in (
                 "DELETE FROM assignment_athletes WHERE athlete_id = ?",
                 "DELETE FROM team_members WHERE user_id = ?",
@@ -826,6 +801,13 @@ def erase_athlete(
                 "DELETE FROM users WHERE id = ?",
             ):
                 removed += c.execute(sql, (athlete_id,)).rowcount
+            # The files of videos a coach uploaded for this one player go too. Done last, so nothing is deleted
+            # from disk for an erasure that failed part way.
+            if own_files:
+                from . import staff_film
+
+                for name in own_files:
+                    staff_film.remove(name)
 
         c.execute(
             "INSERT INTO erasure_log(athlete_ref, requested_by, scope, rows_removed, created_at) "

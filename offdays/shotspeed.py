@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from statistics import median
 from typing import Any
 
+from .internal_programs import INTERNAL_ORG_IDS
+
 #: Physical constants, the same as the client's. Kept in step by
 #: tests/test_shotspeed.py, which runs both against the same cases.
 SPEED_OF_SOUND_MS = 343.0
@@ -329,6 +331,7 @@ def standing(conn: sqlite3.Connection, athlete_id: int, today: str) -> dict[str,
                 "SELECT MAX(s.median_mph) AS v FROM shot_speeds s "
                 "JOIN users u ON u.id = s.athlete_id AND u.active = 1 "
                 "WHERE s.day >= ? AND s.athlete_id != ? AND u.birth_year = ? "
+                "AND u.org_id NOT IN (" + INTERNAL_ORG_IDS + ") "
                 "GROUP BY s.athlete_id",
                 (since, athlete_id, int(birth["birth_year"])),
             )

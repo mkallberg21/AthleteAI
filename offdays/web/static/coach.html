@@ -380,6 +380,8 @@
       <p class="small muted" style="margin:6px 0 0">At least 10 characters. A few unrelated words works well.</p>
     </div>
     <div id="pw-change" class="hidden">
+      <p class="small" style="margin:8px 0 0"><button type="button" class="tiny" id="signout-all">Sign out everywhere</button>
+        <span class="muted">Ends your sign-in on every phone and browser, this one included. Use it if a phone is lost.</span></p>
       <p class="small" style="margin:8px 0 0">Signed in with <b id="pw-who"></b>.
         <span id="pw-verified" class="pill ok hidden">confirmed</span>
         <span id="pw-unverified" class="pill warn hidden">not confirmed yet</span></p>
@@ -504,6 +506,25 @@
     </div>
   </div>
 
+  <div class="card card--wide hidden" id="team-board-card">
+    <h2>Team leaderboard</h2>
+    <p class="small muted" style="margin:6px 0 10px">
+      Choose which teams' players see a leaderboard of their own teammates. It ranks XP earned this week, from
+      Monday, and lists only players who trained; anyone with nothing yet this week is left off. Players see their
+      own team only, never another team. A player shows by full name only where a parent agreed to it; otherwise
+      by initial and jersey number. You can also let a team's parents see it. Off for every team until you turn it on.
+    </p>
+    <div id="tb-teams"></div>
+    <div id="tb-status" class="small" role="status" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card card--wide hidden" id="access-card">
+    <h2>Who has opened player records</h2>
+    <p class="small muted">Every time a coach, a director or a 0FFDAYS admin opens one player's record, it is
+      written down: who, which player, which day. The last 30 days. A parent can see the same list for their own child.</p>
+    <div id="access-list" class="small"></div>
+  </div>
+
   <div class="card card--wide hidden" id="admins-card">
     <h2>Admins</h2>
     <p class="small muted" id="admins-blurb"></p>
@@ -557,6 +578,21 @@
     <div id="digest-note" class="small muted hidden" style="margin-top:8px"></div>
     <div id="delivery" class="hidden" style="margin-top:12px"></div>
     <div id="bounces" class="hidden" style="margin-top:12px"></div>
+  </div>
+
+  <div class="card card--wide hidden" id="enroll-card">
+    <h2>All your teams</h2>
+    <p class="small muted" style="margin:0 0 10px">Every team the program is enrolling in 0FFDAYS this season, with its players.
+      When the list is complete, confirm it. The season's invoice is made from these rosters.</p>
+    <div id="enroll-teams"></div>
+    <div id="enroll-blockers" class="small" style="margin:8px 0"></div>
+    <label class="small" id="enroll-tick-row" style="display:flex;gap:8px;align-items:flex-start;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:10px 0">
+      <input type="checkbox" id="enroll-tick" style="width:auto;margin-top:3px">
+      <span>These are all the teams we are enrolling this season, and each one has its full roster.</span></label>
+    <div class="actions"><button type="button" class="inline" id="enroll-confirm">Confirm our teams</button>
+      <button type="button" class="secondary inline hidden" id="enroll-reopen">We have more teams to add</button></div>
+    <p class="small" id="enroll-state" style="margin:8px 0 0"></p>
+    <div id="enroll-err" class="err hidden"></div>
   </div>
 
   <div class="card card--wide hidden" id="mailhold-card">
@@ -786,6 +822,28 @@
     </details>
   </div>
 
+  <div class="card card--wide" id="game-watch-card">
+    <h2>Game of the week</h2>
+    <p class="small muted" style="margin:6px 0 10px">
+      Once a week 0FFDAYS picks one lacrosse game on TV and sends it to the team the day before, from 3pm:
+      players get it in the app and parents get the same words by email. It is sent from the program, not in a
+      coach's name. It is picked automatically from ESPN's schedule, says which channel it is on and whether that
+      channel needs a paid service, and sends nothing in a week with no game at a time a family can watch. A live
+      game comes first; in a week with none, a repeat on a TV channel is sent and the message says it is a repeat.
+      Off until you turn it on.
+    </p>
+    <div id="gw-program" class="hidden" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
+      <label for="gw-program-value" style="margin:0">For the whole program</label>
+      <select id="gw-program-value" style="width:auto">
+        <option value="off">Off</option>
+        <option value="m">On: men's games</option>
+        <option value="w">On: women's games</option>
+      </select>
+    </div>
+    <div id="gw-teams"></div>
+    <div id="gw-status" class="small" role="status" style="margin-top:8px"></div>
+  </div>
+
   <div class="card card--wide" id="recognition-card">
     <h2>Automatic recognition</h2>
     <p class="small muted" id="recognition-intro"></p>
@@ -810,12 +868,6 @@
     </details>
   </div>
 
-  <div class="card card--wide hidden" id="shared-clips-card">
-    <h2>Clips sent to you</h2>
-    <p class="small muted" id="shared-clips-note"></p>
-    <div id="shared-clips"></div>
-  </div>
-
   <div class="card hidden" id="ball-card">
     <h2>Skill work</h2>
     <p class="small muted">
@@ -837,6 +889,13 @@
       by age, and an athlete's whole day of film is single digits of minutes on purpose.
     </p>
     <div id="film-watchers"></div>
+    <div id="clip-shared-wrap" class="hidden" style="margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:10px">
+      <b>From other coaches</b>
+      <p class="small muted" style="margin:4px 0 8px">Clips sent to one team in the last 30 days. One press sends
+        a clip to your team too. Your players see nothing until you press it.</p>
+      <div id="clip-shared"></div>
+    </div>
+    <div class="small" id="clip-shared-status" style="margin:6px 0"></div>
     <details style="margin-top:12px">
       <summary class="small muted" style="cursor:pointer">Add a clip</summary>
       <label for="clip-url">YouTube, Instagram or Facebook link</label>
@@ -870,6 +929,9 @@
         <div style="flex:1"><label for="clip-end">End (s) <span class="small muted">needed</span></label>
           <input id="clip-end" type="number" min="1" placeholder="e.g. 60" required></div>
       </div>
+      <label for="clip-for">Who is this for?</label>
+      <select id="clip-for"><option value="">Everyone in the program</option></select>
+      <div class="small muted" id="clip-for-note" style="margin:4px 0 8px"></div>
       <label for="clip-question">Question after the clip (optional)</label>
       <input id="clip-question" placeholder="When did the slide start?">
       <input id="clip-opts" placeholder="Options, comma separated">
@@ -1211,6 +1273,10 @@
 
   <div class="card card--wide" id="add-player-card">
     <h2>Add a player</h2>
+    <div class="hidden" data-season-first style="margin:8px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:rgba(255,92,92,.08)">
+      <b>Set the season dates first.</b> <span data-season-why></span>
+      <button type="button" class="tiny" data-go-season style="margin-left:6px">Set the dates</button>
+    </div>
     <p class="small muted">
       A kid moves to town, or a parent forgot to send the form: add one
       player any time. Their parent gets the same invite as everyone else,
@@ -1232,6 +1298,10 @@
 
   <div class="card card--wide" id="import-card">
     <h2>Import a roster</h2>
+    <div class="hidden" data-season-first style="margin:8px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:rgba(255,92,92,.08)">
+      <b>Set the season dates first.</b> <span data-season-why></span>
+      <button type="button" class="tiny" data-go-season style="margin-left:6px">Set the dates</button>
+    </div>
     <p class="small muted">
       Pull the roster straight from the program your club uses, add a
       file, or type it in. Either way you see a preview before anything is saved. Files
@@ -1586,7 +1656,50 @@ function syncCoachFields() {
 }
 
 // Admins: other people with a director's access. Only the owner adds, removes or hands the program over.
+async function loadAccessLog(isDirector) {
+  $('access-card').classList.toggle('hidden', !isDirector);
+  if (!isDirector) return;
+  let d;
+  try { d = await api('/api/org/access-log'); } catch { $('access-card').classList.add('hidden'); return; }
+  $('access-list').innerHTML = d.looks.length ? `<table class="table"><thead><tr><th>Day</th><th>Who</th><th>Player</th><th>Times</th></tr></thead><tbody>${
+    d.looks.map((r) => `<tr><td data-label="Day">${esc(fmtDate(r.day))}</td><td data-label="Who">${esc(r.who)} <span class="muted">(${esc(r.role)})</span></td>
+      <td data-label="Player">${esc(r.athlete)}</td><td data-label="Times">${r.looks}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="muted">Nobody has opened a player\u2019s record since this started being kept.</p>';
+}
+
+async function loadTeamBoards(isDirector) {
+  $('team-board-card').classList.toggle('hidden', !isDirector);
+  if (!isDirector) return;
+  try { renderTeamBoards(await api('/api/coach/team-boards')); } catch (e) { $('tb-status').textContent = e.message; }
+}
+function renderTeamBoards(data) {
+  const teams = data.teams || [];
+  $('tb-teams').innerHTML = teams.length ? teams.map((t) => `
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--border)">
+      <b>${esc(t.team)}</b>
+      <span style="display:flex;gap:16px;flex-wrap:wrap">
+        <label class="terms-check" style="margin:0"><input type="checkbox" data-tb-players="${t.team_id}" ${t.players ? 'checked' : ''}> Players see it</label>
+        <label class="terms-check" style="margin:0"><input type="checkbox" data-tb-parents="${t.team_id}" ${t.parents ? 'checked' : ''} ${t.players ? '' : 'disabled'}> Parents see it too</label>
+      </span>
+    </div>`).join('') : '<p class="small muted">No teams yet.</p>';
+}
+$('tb-teams').addEventListener('change', async (e) => {
+  const box = e.target;
+  const id = Number(box.dataset.tbPlayers || box.dataset.tbParents);
+  if (!id) return;
+  const players = document.querySelector(`[data-tb-players="${id}"]`).checked;
+  const parents = players && document.querySelector(`[data-tb-parents="${id}"]`).checked;
+  box.disabled = true;
+  try {
+    renderTeamBoards(await api(`/api/coach/team-boards/${id}`, { method: 'PUT', body: { players, parents } }));
+    $('tb-status').textContent = players
+      ? `Saved. On for players${parents ? ' and parents' : ''}.` : 'Saved. Off for that team.';
+  } catch (err) { $('tb-status').textContent = err.message; await loadTeamBoards(true); }
+});
+
 async function loadAdmins(isDirector) {
+  loadAccessLog(isDirector);
+  loadTeamBoards(isDirector);
   $('admins-card').classList.toggle('hidden', !isDirector);
   if (!isDirector) return;
   let d;
@@ -2066,6 +2179,67 @@ async function loadAssignments() {
   });
 }
 
+// Game of the week (offdays/game_watch.py): the switch for the program and each team, the game coming up, and Skip.
+function gwSideWord(v) { return v === 'm' ? "men's games" : v === 'w' ? "women's games" : 'off'; }
+function renderGameWatch(d) {
+  $('gw-program').classList.toggle('hidden', !d.can_set_program);
+  $('gw-program').style.display = d.can_set_program ? 'flex' : 'none';
+  $('gw-program-value').value = d.program;
+  const follow = `Same as the program (${gwSideWord(d.program)})`;
+  $('gw-teams').innerHTML = d.teams.map((t) => {
+    let line = '';
+    if (t.effective === 'm' || t.effective === 'w') {
+      if (!t.pick) line = 'No game picked yet. A pick is made two days before the game.';
+      else if (t.status === 'sent') line = `Sent: <b>${esc(t.pick.title)}</b>. ${esc(t.pick.body)}`;
+      else if (t.status === 'skipped') line = `Skipped: ${esc(t.pick.title)}.`;
+      else if (t.status === 'off') line = `${esc(t.pick.title)} is no longer on the schedule, so nothing will be sent.`;
+      else line = `Going out the day before the game: <b>${esc(t.pick.title)}</b>. ${esc(t.pick.body)}
+        <button type="button" class="secondary inline" data-gw-skip="${t.pick.pick_id}" data-team="${t.team_id}" style="margin-left:6px">Skip this one</button>`;
+    }
+    return `<div style="border-top:1px solid var(--border);padding:10px 0">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <b style="min-width:9rem">${esc(t.team)}</b>
+        <select data-gw-team="${t.team_id}" aria-label="Game of the week for ${esc(t.team)}" style="width:auto">
+          <option value=""${t.setting === '' ? ' selected' : ''}>${esc(follow)}</option>
+          <option value="off"${t.setting === 'off' ? ' selected' : ''}>Off for this team</option>
+          <option value="m"${t.setting === 'm' ? ' selected' : ''}>On: men's games</option>
+          <option value="w"${t.setting === 'w' ? ' selected' : ''}>On: women's games</option>
+        </select>
+      </div>
+      ${line ? `<p class="small muted" style="margin:6px 0 0">${line}</p>` : ''}
+    </div>`;
+  }).join('') || '<p class="small muted">No teams yet.</p>';
+}
+async function loadGameWatch() {
+  try { renderGameWatch(await api('/api/coach/game-watch')); } catch (e) { $('gw-status').textContent = e.message; }
+}
+async function saveGameWatch(body, said) {
+  try {
+    renderGameWatch(await api('/api/coach/game-watch', { method: 'PUT', body }));
+    $('gw-status').textContent = said;
+  } catch (e) { $('gw-status').textContent = e.message; await loadGameWatch(); }
+}
+$('gw-program-value').addEventListener('change', (e) => saveGameWatch({ team_id: null, value: e.target.value },
+  e.target.value === 'off' ? 'Saved. Off for the program.' : `Saved. On for the program: ${gwSideWord(e.target.value)}.`));
+$('gw-teams').addEventListener('change', (e) => {
+  const sel = e.target.closest('[data-gw-team]');
+  if (sel) saveGameWatch({ team_id: Number(sel.dataset.gwTeam), value: sel.value }, 'Saved.');
+});
+$('gw-teams').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-gw-skip]');
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    renderGameWatch(await api('/api/coach/game-watch/skip', { method: 'POST', body: { team_id: Number(btn.dataset.team), pick_id: Number(btn.dataset.gwSkip) } }));
+    $('gw-status').textContent = 'Skipped. Nothing goes to that team this week.';
+  } catch (err) { $('gw-status').textContent = err.message; btn.disabled = false; }
+});
+// The email to a director links here: open Settings so the card is on screen.
+if (location.hash === '#game-watch-card') {
+  const settingsTab = document.querySelector('[data-tab="settings"]');
+  if (settingsTab) setTimeout(() => { settingsTab.click(); const c = $('game-watch-card'); if (c._foldOpen) c._foldOpen(); c.scrollIntoView(); }, 600);
+}
+
 async function loadAll() {
   $('err').classList.add('hidden');
   const teamId = $('team').value ? Number($('team').value) : null;
@@ -2090,15 +2264,10 @@ async function loadAll() {
   loadRanking(teamId, window_);
   renderReview(reviewData.sessions);
   renderLoadWatch(rosterData.athletes);
+  loadGameWatch();
   await loadFilm(teamId);
   await loadRecognition();
   await loadFamilyBoard();
-  try {
-    renderSharedClips(
-      await api(`/api/coach/clips-shared${teamId ? `?team_id=${teamId}` : ''}`),
-      !$('family-card').classList.contains('hidden'),
-    );
-  } catch { /* none shared */ }
   try {
     renderBallDrills(await api(`/api/coach/ball${teamId ? `?team_id=${teamId}` : ''}`));
   } catch { /* no skill work logged yet */ }
@@ -2340,6 +2509,9 @@ const WIZARD_STEPS = [
     lede: 'One team at a time: choose where its roster lives, then which team it goes into. TeamSnap and SportsEngine pull it in, a file or typing works too. Every parent gets an invite; from here the system takes over.',
     done: (st) => st.athletes > 0,
     hint: (st) => rosterProgress(st.teamList) },
+  { key: 'enroll', card: 'enroll-card', title: 'Are these all your teams?',
+    lede: 'Check every team you are enrolling is here with its players, then confirm. That tells 0FFDAYS your program is ready for its season invoice. Still waiting on a roster? Skip this and come back from the Teams tab.',
+    done: (st) => st.teamsConfirmed, optional: true },
   { key: 'release', card: 'mailhold-card', title: 'Email to parents',
     lede: 'Nothing has been emailed to anyone yet. Start sending when you are ready and the program emails each parent on its own. Or leave it on hold and send each invite yourself on the next step.',
     done: () => true, optional: true },
@@ -2381,13 +2553,14 @@ let wizardStep = 0;
 let wizardOn = false;
 
 async function wizardStatus() {
-  const [ob, brand, season, teams, contact, invoice] = await Promise.all([
+  const [ob, brand, season, teams, contact, invoice, enroll] = await Promise.all([
     api('/api/coach/onboarding').catch(() => null),
     api('/api/branding').catch(() => ({ logo: '' })),
     api('/api/org/season').catch(() => ({})),
     api('/api/coach/teams').catch(() => ({ teams: [] })),
     api('/api/me/contact').catch(() => ({ complete: false })),
     api('/api/org/invoice').catch(() => null),      // the director's; a coach is refused and sees no dollars
+    api('/api/org/enrollment').catch(() => ({ confirmed: false })),
   ]);
   const step = (k) => (ob && ob.steps.find((s) => s.key === k)) || {};
   return {
@@ -2401,6 +2574,7 @@ async function wizardStatus() {
     total: programTotal(teams.teams, invoice),
     complete: !!(ob && ob.complete),
     firstSession: !!step('first_session').done,
+    teamsConfirmed: !!enroll.confirmed,
   };
 }
 
@@ -2468,6 +2642,7 @@ async function wizardShow(i) {
   if (s.card === 'bulk-teams-card') { $('bulk-teams-card').classList.remove('hidden'); btPreview(); }
   if (s.card === 'bulk-coaches-card') { $('bulk-coaches-card').classList.remove('hidden'); bcDraw(); }
   if (s.card === 'mailhold-card') { loadMailHold(); }
+  if (s.card === 'enroll-card') { loadEnroll(); }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -2479,6 +2654,7 @@ async function wizardRefresh() {
   // both were stale until the next page load, and Import the roster stayed
   // unticked right after a roster had been imported.
   loadSetup();
+  loadEnroll();
   if (!wizardOn) return;
   const s = WIZARD[wizardStep];
   const st = await wizardStatus();
@@ -2854,15 +3030,33 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
   if (b && b.dataset.tab === 'home') homeLoad();
 });
 
+// No roster goes in before the season's dates are set (the server refuses it too). Say so on every card that adds
+// players, before anyone picks a file, and point the director at the Season card; a coach cannot set the dates.
+function seasonFirst(isSet) {
+  document.querySelectorAll('[data-season-first]').forEach((box) => {
+    box.classList.toggle('hidden', !!isSet);
+    box.querySelector('[data-season-why]').textContent = IS_DIRECTOR
+      ? 'The program is billed per player per day between the start and the end, so no roster goes in until both are set.'
+      : 'Your director sets them on the Season card. No roster goes in until both are set.';
+    box.querySelector('[data-go-season]').classList.toggle('hidden', !IS_DIRECTOR);
+  });
+}
+document.querySelectorAll('[data-go-season]').forEach((b) => b.addEventListener('click', () => {
+  homeGo('settings', 'season-card');
+  setTimeout(() => $('season-starts').focus(), 500);
+}));
+
 // A red star on every card that still needs the director or coach to choose
 // something. Read from the same sources the walkthrough uses, so the two agree.
 async function markTodo() {
   let st;
   try { st = await wizardStatus(); } catch { return; }
   const need = [];
+  seasonFirst(st.season);
   if (!st.contact) need.push('contact-card');
   if (IS_DIRECTOR) {
     if (!st.season) need.push('season-card');
+    if (st.athletes && !st.teamsConfirmed) need.push('enroll-card');
     if (!st.teams) need.push('teams-card');
     else if (!st.athletes) need.push('import-card');
   }
@@ -3204,38 +3398,6 @@ async function loadRecognitionSent() {
   } catch (e) { target.textContent = e.message; }
 }
 
-function renderSharedClips(data, isFamily) {
-  const clips = data.clips || [];
-  $('shared-clips-card').classList.toggle('hidden', clips.length === 0);
-
-  // A family parent is reading this about themselves, so it should not
-  // describe a coach at a club they do not have.
-  $('shared-clips-note').textContent = isFamily
-    ? 'Sent by your athlete, one at a time, because they chose to. They expire '
-      + 'after 30 days, you can delete one at any moment from their permissions '
-      + 'screen, and they can see each time you open one.'
-    : 'Sent by an athlete, one at a time, and only where a parent has turned on '
-      + 'coach video. They expire after 30 days, a parent can withdraw them at '
-      + 'any moment, and every time you open one the athlete and their parent '
-      + 'can see that you did.';
-  $('shared-clips').innerHTML = clips.map((c) => `
-    <div class="shared-clip">
-      <div class="budget-head">
-        <b>${esc(c.display_name)}</b>
-        <span class="small muted">${esc(c.shared_at.slice(0, 10))}</span>
-      </div>
-      ${c.note ? `<p class="small">${esc(c.note)}</p>` : ''}
-      <video controls playsinline preload="none"
-             src="/api/coach/clips-shared/${c.id}/video"></video>
-      <p class="small muted">
-        ${c.views.length
-          ? `Watched ${c.views.length} time${c.views.length === 1 ? '' : 's'}.`
-          : 'Not watched yet.'}
-        Expires ${esc(c.expires_at.slice(0, 10))}.
-      </p>
-    </div>`).join('');
-}
-
 function renderBallDrills(data) {
   const rows = data.athletes || [];
   $('ball-card').classList.toggle('hidden', rows.length === 0);
@@ -3493,9 +3655,12 @@ function renderClipList(clips, catalog) {
     $('clip-own-usage').textContent = own.used_mb ? `Your own videos use ${own.used_mb} of ${own.room_mb} MB.` : '';
   }
   clipMinAges = (catalog && catalog.embed_min_age) || clipMinAges;
+  fillClipFor(catalog && catalog.audiences);
+  renderSharedClipOffers((catalog && catalog.shared) || []);
   $('clip-list').innerHTML = (clips || []).map((c) => `
     <div class="budget-row" data-clip-row="${c.id}" data-provider="${esc(c.provider)}">
       <span class="budget-label">${esc(c.title)}
+        ${c.for_kind ? `<span class="pill" data-clip-for="${esc(c.for_kind)}">For ${esc(c.for)}</span>` : ''}
         <span class="small muted">&middot; ${CLIP_EMBEDDED.has(c.provider) ? `ages ${c.min_age}+` : `${c.length_s || '?'}s`}
           &middot; ${esc(CLIP_FROM[c.provider] || c.provider)}${c.media_mb ? ` &middot; ${c.media_mb} MB` : ''}</span>
         ${c.media_url ? ` <a class="small" href="${esc(c.media_url)}" target="_blank" rel="noopener">Play</a>` : ''}
@@ -3503,6 +3668,43 @@ function renderClipList(clips, catalog) {
       <button class="secondary inline" data-retire="${c.id}">Remove</button>
     </div>`).join('');
 }
+
+// Clips another team was sent, each with a button per team of this coach's that does not have it yet.
+function renderSharedClipOffers(shared) {
+  $('clip-shared-wrap').classList.toggle('hidden', !shared.length);
+  const watch = (c) => c.media_url ? c.media_url
+    : c.provider === 'youtube' ? `https://www.youtube.com/watch?v=${encodeURIComponent(c.video_id)}${c.start_s ? `&t=${c.start_s}s` : ''}`
+      : /^https:\/\/www\.(instagram|facebook)\.com\//.test(c.page_url || '') ? c.page_url : '';
+  $('clip-shared').innerHTML = shared.map((c) => `
+    <div class="budget-row" data-shared-row="${c.id}" style="flex-wrap:wrap;gap:8px">
+      <span class="budget-label" style="flex:1 1 100%">${esc(c.title)}
+        <span class="small muted">&middot; ${c.mine ? 'You' : esc(c.from)} sent this to ${esc(c.from_team)}
+          &middot; ${esc(CLIP_FROM[c.provider] || c.provider)}</span>
+        ${watch(c) ? ` <a class="small" href="${esc(watch(c))}" target="_blank" rel="noopener noreferrer">Watch it</a>` : ''}
+        ${c.focus ? `<br><span class="small muted">What to watch for: ${esc(c.focus)}</span>` : ''}
+      </span>
+      <span>${c.teams.map((t) => `<button class="secondary inline" data-send-clip="${c.id}" data-team="${t.id}" data-team-name="${esc(t.name)}">Send to ${esc(t.name)}</button>`).join(' ')}</span>
+    </div>`).join('');
+}
+$('clip-shared').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-send-clip]');
+  if (!button) return;
+  const status = $('clip-shared-status');
+  status.style.color = ''; status.textContent = '';
+  button.disabled = true;
+  try {
+    const saved = await api(`/api/coach/clips/${button.dataset.sendClip}/send`, { method: 'POST', body: { team_id: Number(button.dataset.team) } });
+    await loadAll();
+    const cannot = saved.reach.cannot_see.length
+      ? ` Not shown to ${saved.reach.cannot_see.join(', ')}: too young for this kind of clip, or no birth year on file.` : '';
+    $('clip-shared-status').textContent = `Sent to ${button.dataset.teamName}. `
+      + (saved.reach.told === 1 ? '1 player was told.' : `${saved.reach.told} players were told.`) + cannot;
+  } catch (e) {
+    button.disabled = false;
+    status.style.color = 'var(--danger)';
+    status.textContent = e.message || 'Could not send that clip.';
+  }
+});
 
 $('clip-list').addEventListener('click', async (event) => {
   const button = event.target.closest('[data-retire]');
@@ -3561,6 +3763,43 @@ function videoSeconds(file) {
   });
 }
 
+// "Who is this for?": everyone, one of this person's teams, or one of their players. The choice is kept while the
+// list is redrawn, so adding two clips for the same player does not mean picking the player twice.
+function fillClipFor(aud) {
+  if (!aud) return;
+  const sel = $('clip-for');
+  const was = sel.value;
+  const opt = (v, name) => `<option value="${v}">${esc(name)}</option>`;
+  sel.innerHTML = '<option value="">Everyone in the program</option>'
+    + (aud.teams.length ? `<optgroup label="One team">${aud.teams.map((t) => opt(`team:${t.id}`, t.name)).join('')}</optgroup>` : '')
+    + (aud.athletes.length ? `<optgroup label="One player">${aud.athletes.map((a) => opt(`athlete:${a.id}`, a.name)).join('')}</optgroup>` : '');
+  if ([...sel.options].some((o) => o.value === was)) sel.value = was;
+  clipForNote();
+}
+function clipForNote() {
+  const v = $('clip-for').value;
+  $('clip-for-note').textContent = v.startsWith('athlete:')
+    ? 'Only this player sees it. They get a message that you picked it, and their parents get the same words.'
+    : v.startsWith('team:') ? 'Only players on this team see it. They get a note in the app. The other coaches are shown it too, so they can send it to their teams.'
+      : '';
+}
+$('clip-for').addEventListener('change', clipForNote);
+function clipForChoice() {
+  const [kind, id] = $('clip-for').value.split(':');
+  return kind === 'team' ? { for_team_id: Number(id) } : kind === 'athlete' ? { for_athlete_id: Number(id) } : {};
+}
+// What the coach is told once a clip for a team or a player is saved: who was told, and who cannot be shown it.
+function clipReachWords(saved) {
+  const reach = saved && saved.reach;
+  if (!reach || !saved.for_kind) return '';
+  const told = (reach.told === 1 ? '1 player was told.' : `${reach.told} players were told.`)
+    + (reach.coaches_told ? (reach.coaches_told === 1 ? ' 1 other coach was emailed so they can send it to their team.'
+      : ` ${reach.coaches_told} other coaches were emailed so they can send it to their teams.`) : '');
+  const cannot = reach.cannot_see.length
+    ? ` Not shown to ${reach.cannot_see.join(', ')}: too young for this kind of clip, or no birth year on file.` : '';
+  return ` For ${saved.for}. ${told}${cannot}`;
+}
+
 $('clip-save').addEventListener('click', async () => {
   const mode = clipFormMode();
   const status = $('clip-status');
@@ -3583,6 +3822,8 @@ $('clip-save').addEventListener('click', async () => {
     clipFormMode();
   };
   $('clip-save').disabled = true;
+  const whoFor = clipForChoice();
+  let saved = null;
   try {
     if (mode === 'upload') {
       const file = $('clip-file').files[0];
@@ -3597,8 +3838,9 @@ $('clip-save').addEventListener('click', async () => {
       form.append('length_s', String(seconds));
       form.append('rights', 'yes');
       if (question) form.append('question', JSON.stringify(question));
+      Object.entries(whoFor).forEach(([k, v]) => form.append(k, String(v)));
       status.textContent = `Uploading ${(file.size / 1048576).toFixed(1)} MB. Keep this page open\u2026`;
-      await api('/api/coach/clips/file', { method: 'POST', body: form });
+      saved = await api('/api/coach/clips/file', { method: 'POST', body: form });
     } else {
       const body = {
         video: $('clip-url').value.trim(),
@@ -3609,11 +3851,12 @@ $('clip-save').addEventListener('click', async () => {
         end_s: CLIP_EMBEDDED.has(mode) ? null : (Number($('clip-end').value) || null),
       };
       if (question) body.question = question;
-      await api('/api/coach/clips', { method: 'POST', body });
+      Object.assign(body, whoFor);
+      saved = await api('/api/coach/clips', { method: 'POST', body });
     }
     clear();
     await loadAll();
-    status.textContent = mode === 'upload' ? 'Uploaded. It is on the shelf.' : 'Added.';
+    status.textContent = (mode === 'upload' ? 'Uploaded. It is on the shelf.' : 'Added.') + clipReachWords(saved);
   } catch (e) {
     status.style.color = 'var(--danger)';
     status.textContent = e.message || 'Could not add that clip.';
@@ -4530,6 +4773,14 @@ function pwNote(msg, bad) {
   const n = $('pw-note'); n.textContent = msg; n.classList.remove('hidden');
   n.style.color = bad ? 'var(--danger)' : '';
 }
+$('signout-all').addEventListener('click', async () => {
+  if (!window.confirm('Sign out on every phone and browser, including this one?')) return;
+  try {
+    await api('/api/me/sign-out-everywhere', { method: 'POST' });
+    logout();
+  } catch (e) { pwNote(e.message || 'Could not sign out.', true); }
+});
+
 $('pw-save').addEventListener('click', async () => {
   const btn = $('pw-save'); btn.disabled = true; $('pw-note').classList.add('hidden');
   try {
@@ -4623,10 +4874,9 @@ async function loadBadge(isDirector) {
 }
 
 const SHOW_WORDS = {
-  no_logo: 'Upload a badge and we will look at it before it goes on the list.',
-  waiting: 'We are looking at your badge. It goes on the list once we approve it.',
-  live: 'Your program is on the list on the website.',
-  declined: 'We could not use that image on the website. Upload a different one to try again.',
+  no_logo: 'Upload a badge and it joins the banner of programs on the 0FFDAYS website.',
+  live: 'Your badge is in the banner of programs on the 0FFDAYS website.',
+  taken_down: 'Your badge was taken off the website. Upload a different one to show it again.',
   withdrawn: 'Off. Your program is not shown on the website.',
 };
 
@@ -4780,6 +5030,46 @@ async function loadFamilies() {
 // Whether the program's email to parents and coaches is on hold. On by
 // default: connecting the server to a mail provider never starts emailing
 // families by itself. Only a director can release it.
+// "These are all our teams" (offdays/enrollment.py). Director only; a coach never sees the card.
+async function loadEnroll() {
+  if (!IS_DIRECTOR) return;
+  let st;
+  try { st = await api('/api/org/enrollment'); } catch { return; }
+  $('enroll-card').classList.remove('hidden');
+  $('enroll-teams').innerHTML = st.teams.length
+    ? '<table class="small" style="width:100%;border-collapse:collapse">' + st.teams.map((t) => `<tr>
+        <td style="padding:6px 0;border-bottom:1px solid var(--border)">${esc(t.name)}</td>
+        <td style="padding:6px 0;border-bottom:1px solid var(--border);text-align:right">${t.players
+          ? `${t.players} player${t.players === 1 ? '' : 's'}` : '<span style="color:var(--danger)">No players yet</span>'}</td></tr>`).join('')
+      + `<tr><td style="padding:6px 0"><b>Total</b></td><td style="padding:6px 0;text-align:right"><b>${st.players} players</b></td></tr></table>`
+    : '<p class="small muted">No teams yet.</p>';
+  $('enroll-blockers').innerHTML = st.confirmed ? '' : st.blockers.map((b) => `<div style="color:var(--danger)">${esc(b)}</div>`).join('');
+  const tick = $('enroll-tick');
+  $('enroll-tick-row').classList.toggle('hidden', st.confirmed);
+  $('enroll-confirm').classList.toggle('hidden', st.confirmed);
+  $('enroll-reopen').classList.toggle('hidden', !st.confirmed);
+  tick.disabled = !st.can_confirm;
+  if (!st.can_confirm) tick.checked = false;
+  $('enroll-confirm').disabled = !(st.can_confirm && tick.checked);
+  $('enroll-state').innerHTML = st.confirmed
+    ? `<span class="pill ok">Confirmed</span> ${new Date(st.confirmed_at).toLocaleDateString()}. Adding a team later asks you to confirm again.`
+    : (st.added_since.length ? `<span class="pill warn">Confirm again</span> You added ${esc(st.added_since.join(', '))} after confirming.` : '');
+}
+$('enroll-tick').addEventListener('change', () => { $('enroll-confirm').disabled = !$('enroll-tick').checked; });
+$('enroll-confirm').addEventListener('click', async () => {
+  $('enroll-err').classList.add('hidden');
+  try {
+    await api('/api/org/enrollment/confirm', { method: 'POST' });
+    $('enroll-tick').checked = false;
+    await loadEnroll();
+    await wizardRefresh();
+  } catch (e) { $('enroll-err').textContent = e.message; $('enroll-err').classList.remove('hidden'); }
+});
+$('enroll-reopen').addEventListener('click', async () => {
+  try { await api('/api/org/enrollment/confirm', { method: 'DELETE' }); await loadEnroll(); await wizardRefresh(); }
+  catch (e) { $('enroll-err').textContent = e.message; $('enroll-err').classList.remove('hidden'); }
+});
+
 async function loadMailHold() {
   if (!IS_DIRECTOR) return;
   let st;
@@ -6432,6 +6722,7 @@ $('signout').addEventListener('click', logout);
     // on a server where it was.
     await loadTeamSnap();
     await loadMailHold();
+    loadEnroll();
     // Before loadAll, because the skill-work table names drills from it.
     await loadDrillOptions();
     defaultAssignmentDates();
@@ -6760,19 +7051,19 @@ async function initTeamDrills() {
     'home-card': 'home',
     'practice-card': 'today', 'needs-card': 'today', 'attention-card': 'today',
     'review-card': 'today', 'load-card': 'today', 'wellness-card': 'today',
-    'shared-clips-card': 'today', 'blockers-card': 'today', 'setup-card': 'today',
+    'blockers-card': 'today', 'setup-card': 'today',
     'scope-card': 'today', 'budget-card': 'today',
     'mailhold-card': 'families', 'families-card': 'families', 'parents-card': 'families',
     'slips-card': 'families', 'add-player-card': 'families', 'import-card': 'families',
     'family-card': 'families',
-    'teams-home': 'teams', 'team-detail-card': 'teams',
+    'teams-home': 'teams', 'team-detail-card': 'teams', 'enroll-card': 'teams',
     'roster-card': 'today', 'team-drills-card': 'today', 'goals-card': 'today', 'film-card': 'today', 'shelf-card': 'today',
     'suggest-card': 'today',
-    'teams-card': 'settings', 'staff-card': 'settings', 'admins-card': 'settings', 'iq-card': 'settings', 'ball-card': 'settings',
+    'teams-card': 'settings', 'staff-card': 'settings', 'admins-card': 'settings', 'access-card': 'settings', 'team-board-card': 'settings', 'iq-card': 'settings', 'ball-card': 'settings',
     'evaluation-card': 'settings', 'bulk-teams-card': 'settings', 'bulk-coaches-card': 'settings',
     'contact-card': 'settings', 'password-card': 'settings', 'badge-card': 'settings', 'season-card': 'settings',
     'billing-card': 'settings', 'specialisation-card': 'settings', 'recognition-card': 'settings',
-    'library-card': 'settings', 'digest-card': 'settings', 'code-card': 'settings'
+    'library-card': 'settings', 'digest-card': 'settings', 'code-card': 'settings', 'game-watch-card': 'settings'
   };
   // Boxes with no id are found by their heading.
   var TAB_OF_HEADING = { 'assignments': 'today', 'message the team': 'today',

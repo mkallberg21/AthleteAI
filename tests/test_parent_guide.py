@@ -229,7 +229,7 @@ class TestSmtp:
             def __init__(self, *a, **k): pass
             def __enter__(self): return self
             def __exit__(self, *a): return False
-            def starttls(self): pass
+            def starttls(self, context=None): pass
             def login(self, *a): pass
             def send_message(self, message): captured["m"] = message
 
@@ -250,7 +250,7 @@ class TestSmtp:
             def __init__(self, *a, **k): pass
             def __enter__(self): return self
             def __exit__(self, *a): return False
-            def starttls(self): pass
+            def starttls(self, context=None): pass
             def login(self, *a): pass
             def send_message(self, message): captured["m"] = message
 

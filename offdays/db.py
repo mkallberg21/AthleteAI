@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 43
+SCHEMA_VERSION = 59
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS organizations (
     -- players. On unless the director turns it off; the program's own clips
     -- always come first either way.
     default_shelf INTEGER NOT NULL DEFAULT 1,
+    -- Game of the week (offdays/game_watch.py): '' off, 'm' men's games, 'w' women's games.
+    game_watch  TEXT NOT NULL DEFAULT '',
     -- Age at which position-specific training guidance switches on. Below it,
     -- every athlete gets the general-athlete drill mix regardless of the
     -- position on their jersey.
@@ -96,6 +98,10 @@ CREATE TABLE IF NOT EXISTS organizations (
     -- must not start a February season. The season is [starts_on, ends_on]
     -- inclusive, and that day count is what the club is billed on.
     season_starts_on TEXT NOT NULL DEFAULT '',
+    -- The director's "these are all the teams we are enrolling" (offdays/enrollment.py): when, and the team ids
+    -- it covered (JSON). A team made afterwards undoes it. The operator is emailed to invoice while it stands.
+    teams_confirmed_at TEXT NOT NULL DEFAULT '',
+    teams_confirmed_ids TEXT NOT NULL DEFAULT '',
     -- Sponsorship rebate for this club, as a fraction of what it pays. Zero
     -- by default: there is no automatic rebate. It is granted one club at a
     -- time by the operator (scripts/set_rebate.py), never by a director, so
@@ -136,6 +142,12 @@ CREATE TABLE IF NOT EXISTS teams (
     daily_shots     INTEGER NOT NULL DEFAULT 0,
     -- What the coach has promised the team for reaching the weekly team goal (offdays/challenges.py). Empty = none.
     goal_reward     TEXT NOT NULL DEFAULT '',
+    -- Game of the week for this team: '' follows the program, 'off', 'm' or 'w' is the team's own choice.
+    game_watch      TEXT NOT NULL DEFAULT '',
+    -- Team leaderboard (offdays/team_board.py): the director lets this team's players, and separately their
+    -- parents, see XP rankings among teammates. Both off by default.
+    board_players   INTEGER NOT NULL DEFAULT 0,
+    board_parents   INTEGER NOT NULL DEFAULT 0,
     -- Athletes self-serve onboarding with this code; no email needed, which
     -- matters when the athletes are 12 and do not have school email.
     join_code   TEXT NOT NULL UNIQUE,
@@ -186,7 +198,9 @@ CREATE TABLE IF NOT EXISTS users (
     -- signed in with it. Together with the invite and consent tables these
     -- say which family is stuck where, and who the director should nudge.
     link_sent_at     TEXT,
-    last_seen_at     TEXT
+    last_seen_at     TEXT,
+    -- When the sign-in code was last replaced (offdays/signin_life.py). Empty: it is the one made with the account.
+    token_at         TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_users_external ON users(org_id, external_id);
 CREATE INDEX IF NOT EXISTS idx_users_org_role ON users(org_id, role);
@@ -330,7 +344,13 @@ CREATE TABLE IF NOT EXISTS clips (
     -- provider 'upload' only (offdays/staff_film.py): the size of the coach's file, for the program's allowance,
     -- and when the coach confirmed it is theirs to share.
     media_bytes INTEGER NOT NULL DEFAULT 0,
-    rights_ok_at TEXT
+    rights_ok_at TEXT,
+    -- Who it is for (offdays/clip_for.py). Both empty: everyone in the program. A team: only athletes on it.
+    -- An athlete: only that athlete.
+    for_team_id INTEGER,
+    for_athlete_id INTEGER,
+    -- Set on a copy another coach sent to their own team (offdays/clip_share.py): the clip first sent.
+    shared_from INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_clips_org ON clips(org_id, active);
 
@@ -405,39 +425,8 @@ CREATE TABLE IF NOT EXISTS video_suggestion_decisions (
 
 -- A coach's own words for a milestone. Absent means the shipped default is
 -- used, so a program that never opens this screen still sends something.
--- A clip an athlete chose to send their coach for feedback.
---
--- This is the one place in the product where video leaves a phone, and it only
--- does so when a guardian has turned on the `coach_video` consent AND the
--- athlete has picked one specific clip. Nothing here is automatic: there is no
--- path that uploads a recording because a session happened.
---
--- Stored with an expiry, purged by the same cron that sends notifications, and
--- deleted outright the moment consent is withdrawn.
-CREATE TABLE IF NOT EXISTS shared_clips (
-    id          INTEGER PRIMARY KEY,
-    athlete_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    session_id  INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
-    drill_key   TEXT NOT NULL DEFAULT '',
-    mime        TEXT NOT NULL DEFAULT 'video/webm',
-    bytes       BLOB NOT NULL,
-    size_bytes  INTEGER NOT NULL,
-    note        TEXT NOT NULL DEFAULT '',
-    shared_at   TEXT NOT NULL,
-    expires_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_shared_clips_athlete ON shared_clips(athlete_id);
-
--- Who watched a shared clip and when. A child's video being viewed is exactly
--- the kind of thing a parent may want to ask about later.
-CREATE TABLE IF NOT EXISTS shared_clip_views (
-    id         INTEGER PRIMARY KEY,
-    clip_id    INTEGER NOT NULL REFERENCES shared_clips(id) ON DELETE CASCADE,
-    viewer_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    viewer_name TEXT NOT NULL DEFAULT '',
-    viewed_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_shared_clip_views ON shared_clip_views(clip_id);
+-- No video from a player is stored anywhere. There was once a table of clips a player chose to send a coach
+-- (`shared_clips`); the feature was taken out and migrate() drops the table.
 
 -- A team wired up to wherever its roster actually lives.
 --
@@ -521,6 +510,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- What the camera counted; reps_total is what counted toward the day
     -- after the rep cap. NULL means the same as reps_total.
     reps_seen        INTEGER,
+    -- Stamped by the clean-up on a session started and never finished. The session stays 'open'.
+    abandoned_at     TEXT,
     -- Set on a copy made for a linked program: the session it was copied from. A copy is never
     -- copied again, and the same source is copied into a program once.
     mirrored_from    INTEGER REFERENCES sessions(id) ON DELETE SET NULL
@@ -669,6 +660,7 @@ CREATE TABLE IF NOT EXISTS program_signups (
     org_name      TEXT NOT NULL,
     sport         TEXT NOT NULL,
     director_name TEXT NOT NULL,
+    phone         TEXT NOT NULL DEFAULT '',
     token_hash    TEXT NOT NULL UNIQUE,
     created_at    TEXT NOT NULL,
     expires_at    TEXT NOT NULL,
@@ -812,6 +804,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     created_at  TEXT NOT NULL,
     read_at     TEXT,
     pushed_at   TEXT,
+    -- When this alert was handed to the push service for the phone app (offdays/app_push.py).
+    app_pushed_at TEXT,
     -- Collapses repeat nudges: one "streak at risk" per athlete per day, not
     -- one per cron tick.
     dedupe_key  TEXT NOT NULL,
@@ -845,6 +839,53 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     failed_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
+
+-- A phone with the 0FFDAYS app on it, and who is signed in there (offdays/app_push.py). The token is the push
+-- service's name for that phone. A phone belongs to whoever signed in on it last.
+CREATE TABLE IF NOT EXISTS device_tokens (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token       TEXT NOT NULL UNIQUE,
+    platform    TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    seen_at     TEXT NOT NULL,
+    failed_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id);
+
+-- Game of the week (offdays/game_watch.py). The TV schedule as last read; nothing about any person.
+CREATE TABLE IF NOT EXISTS tv_games (
+    game_id       TEXT PRIMARY KEY,
+    league        TEXT NOT NULL,
+    side          TEXT NOT NULL,          -- 'm' | 'w'
+    title         TEXT NOT NULL,
+    starts_at     TEXT NOT NULL,
+    channels      TEXT NOT NULL DEFAULT '[]',
+    note          TEXT NOT NULL DEFAULT '',
+    link          TEXT NOT NULL DEFAULT '',
+    international INTEGER NOT NULL DEFAULT 0,
+    best_rank     INTEGER NOT NULL DEFAULT 99,
+    off           INTEGER NOT NULL DEFAULT 0,   -- postponed, canceled or already played
+    repeat        INTEGER NOT NULL DEFAULT 0,   -- a repeat of a game already played, from ESPN's TV guide
+    seen_at       TEXT NOT NULL
+);
+-- One pick a week for each side, and what became of it for each team: 'sent' or 'skipped'.
+CREATE TABLE IF NOT EXISTS game_picks (
+    id        INTEGER PRIMARY KEY,
+    week      TEXT NOT NULL,              -- the Monday
+    side      TEXT NOT NULL,
+    game_id   TEXT NOT NULL,
+    picked_at TEXT NOT NULL,
+    UNIQUE (week, side)
+);
+CREATE TABLE IF NOT EXISTS game_pick_teams (
+    pick_id  INTEGER NOT NULL REFERENCES game_picks(id) ON DELETE CASCADE,
+    team_id  INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    status   TEXT NOT NULL,
+    at       TEXT NOT NULL,
+    by_user  INTEGER,
+    UNIQUE (pick_id, team_id)
+);
 
 -- A day the athlete deliberately rested while carrying enough load to warrant
 -- it. These count toward a streak.
@@ -1121,10 +1162,38 @@ CREATE TABLE IF NOT EXISTS org_invoices (
     created_at        TEXT NOT NULL,
     sent_at           TEXT,
     paid_at           TEXT,
-    updated_at        TEXT
+    updated_at        TEXT,
+    -- Wire invoices (offdays/wire_invoice.py) carry their own number and due day; Stripe's carry neither here.
+    number            TEXT NOT NULL DEFAULT '',
+    due_on            TEXT NOT NULL DEFAULT '',
+    method            TEXT NOT NULL DEFAULT 'stripe'
 );
 CREATE INDEX IF NOT EXISTS idx_org_invoices_org ON org_invoices(org_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_org_invoices_stripe ON org_invoices(stripe_invoice_id);
+-- The operator's wire instructions, printed on every wire invoice (offdays/wire_invoice.py). One row. Read only by
+-- that module and the master admin page; the full account number is never sent back to the page.
+CREATE TABLE IF NOT EXISTS wire_settings (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    beneficiary_name    TEXT NOT NULL DEFAULT '',
+    beneficiary_address TEXT NOT NULL DEFAULT '',
+    bank_name           TEXT NOT NULL DEFAULT '',
+    bank_address        TEXT NOT NULL DEFAULT '',
+    routing_number      TEXT NOT NULL DEFAULT '',
+    account_number      TEXT NOT NULL DEFAULT '',
+    swift               TEXT NOT NULL DEFAULT '',
+    verify_phone        TEXT NOT NULL DEFAULT '',
+    due_days            INTEGER NOT NULL DEFAULT 30,
+    updated_at          TEXT NOT NULL
+);
+-- The invoice exactly as it was emailed, kept under the program. Base64 text, not BLOB: no table may have a
+-- binary column (tests/test_api.py, test_submissions_store_no_imagery), and an invoice is a few kilobytes.
+CREATE TABLE IF NOT EXISTS invoice_documents (
+    invoice_id  INTEGER PRIMARY KEY REFERENCES org_invoices(id) ON DELETE CASCADE,
+    filename    TEXT NOT NULL,
+    pdf_b64     TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS invoiced_athletes (
     invoice_id INTEGER NOT NULL REFERENCES org_invoices(id) ON DELETE CASCADE,
     athlete_id INTEGER NOT NULL,
@@ -1132,6 +1201,50 @@ CREATE TABLE IF NOT EXISTS invoiced_athletes (
     PRIMARY KEY (invoice_id, athlete_id)
 );
 -- Stripe events already applied, so a retried delivery changes nothing.
+-- The operator's customer list (offdays/crm.py): notes from calls and a day to follow up. Operator only; no
+-- director, coach, parent or athlete route reads these.
+CREATE TABLE IF NOT EXISTS crm_notes (
+    id          INTEGER PRIMARY KEY,
+    org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    author      TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_crm_notes_org ON crm_notes(org_id);
+
+CREATE TABLE IF NOT EXISTS crm_accounts (
+    org_id          INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    follow_up_on    TEXT NOT NULL DEFAULT '',
+    follow_up_what  TEXT NOT NULL DEFAULT '',
+    updated_at      TEXT NOT NULL
+);
+
+-- The operator's prospect list (offdays/prospects.py): clubs that have not signed up yet. Operator only. No link to
+-- organizations is stored: a prospect that signed up is found by name on every read, so the launch wipe, which
+-- restarts program ids, can never attach a prospect to the wrong club. Kept by the launch wipe.
+CREATE TABLE IF NOT EXISTS prospects (
+    id                INTEGER PRIMARY KEY,
+    name              TEXT NOT NULL,
+    name_key          TEXT NOT NULL UNIQUE,
+    sport             TEXT NOT NULL DEFAULT 'lacrosse',
+    tier              INTEGER,
+    ranked_teams      INTEGER NOT NULL DEFAULT 0,
+    size_note         TEXT NOT NULL DEFAULT '',
+    gender            TEXT NOT NULL DEFAULT '',
+    states            TEXT NOT NULL DEFAULT '',
+    contact_name      TEXT NOT NULL DEFAULT '',
+    contact_email     TEXT NOT NULL DEFAULT '',
+    contact_phone     TEXT NOT NULL DEFAULT '',
+    website           TEXT NOT NULL DEFAULT '',
+    source            TEXT NOT NULL DEFAULT '',
+    status            TEXT NOT NULL DEFAULT 'new',
+    notes             TEXT NOT NULL DEFAULT '',
+    last_contacted_on TEXT NOT NULL DEFAULT '',
+    follow_up_on      TEXT NOT NULL DEFAULT '',
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS stripe_events (
     id          TEXT PRIMARY KEY,
     received_at TEXT NOT NULL
@@ -1353,7 +1466,9 @@ CREATE TABLE IF NOT EXISTS master_admins (
     key_hash     TEXT NOT NULL UNIQUE,
     created_at   TEXT NOT NULL,
     revoked_at   TEXT,
-    last_used_at TEXT
+    last_used_at TEXT,
+    -- Where this admin's daily "ready to invoice" email goes (offdays/enrollment.py). Blank: no email.
+    alert_email  TEXT NOT NULL DEFAULT ''
 );
 -- A short-lived pass to look at one program. admin_id is NULL for the operator key from the environment.
 CREATE TABLE IF NOT EXISTS master_passes (
@@ -1393,6 +1508,45 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
     expires_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_staff_sessions_user ON staff_sessions(user_id);
+
+-- A device a coach or director has finished signing in on with the emailed code (offdays/second_step.py).
+-- Only a hash of the device's own random name is kept.
+CREATE TABLE IF NOT EXISTS trusted_devices (
+    id           INTEGER PRIMARY KEY,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    device_hash  TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    last_used_at TEXT NOT NULL,
+    UNIQUE (user_id, device_hash)
+);
+
+-- A sign-in waiting for its emailed code. Short lived; hashes only.
+CREATE TABLE IF NOT EXISTS login_challenges (
+    token_hash  TEXT PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash   TEXT NOT NULL,
+    device_hash TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    tries       INTEGER NOT NULL DEFAULT 0
+);
+
+-- Who opened one player's record, one line per viewer, player and day (offdays/access_log.py). The viewer's name
+-- is kept as it was, so the line still reads true after a coach leaves.
+CREATE TABLE IF NOT EXISTS access_log (
+    id         INTEGER PRIMARY KEY,
+    org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    staff_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    viewer     TEXT NOT NULL,
+    role       TEXT NOT NULL,
+    athlete_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day        TEXT NOT NULL,
+    looks      INTEGER NOT NULL DEFAULT 1,
+    last_at    TEXT NOT NULL,
+    UNIQUE (viewer, role, athlete_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_access_log_athlete ON access_log(athlete_id, day);
+CREATE INDEX IF NOT EXISTS idx_access_log_org ON access_log(org_id, day);
 
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
@@ -1479,11 +1633,35 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     return conn
 
 
+def path_of(conn: sqlite3.Connection) -> str:
+    """The file this connection has open, so a background job can open its own connection to the same database
+    instead of sharing a transaction with a request. Empty for a database that is not a file."""
+    for row in conn.execute("PRAGMA database_list"):
+        if row["name"] == "main":
+            return row["file"] or ""
+    return ""
+
+
 # Columns added to existing tables after their initial release. `CREATE TABLE
 # IF NOT EXISTS` silently skips these on a database that already exists, so
 # they have to be applied explicitly or an upgraded deployment reads a schema it
 # does not have.
 ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "program_signups": [
+        ("phone", "TEXT NOT NULL DEFAULT ''"),
+    ],
+    "prospects": [
+        ("size_note", "TEXT NOT NULL DEFAULT ''"),
+        ("gender", "TEXT NOT NULL DEFAULT ''"),
+    ],
+    "org_invoices": [
+        ("number", "TEXT NOT NULL DEFAULT ''"),
+        ("due_on", "TEXT NOT NULL DEFAULT ''"),
+        ("method", "TEXT NOT NULL DEFAULT 'stripe'"),
+    ],
+    "master_admins": [
+        ("alert_email", "TEXT NOT NULL DEFAULT ''"),
+    ],
     "email_outbox": [
         ("from_name", "TEXT NOT NULL DEFAULT ''"),
         ("reply_to", "TEXT NOT NULL DEFAULT ''"),
@@ -1496,6 +1674,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("daily_wall_ball", "INTEGER NOT NULL DEFAULT 0"),
         ("daily_shots", "INTEGER NOT NULL DEFAULT 0"),
         ("goal_reward", "TEXT NOT NULL DEFAULT ''"),
+        ("game_watch", "TEXT NOT NULL DEFAULT ''"),
+        ("board_players", "INTEGER NOT NULL DEFAULT 0"),
+        ("board_parents", "INTEGER NOT NULL DEFAULT 0"),
     ],
     "team_goals": [
         ("auto", "INTEGER NOT NULL DEFAULT 0"),
@@ -1517,6 +1698,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("reps_seen", "INTEGER"),
         # A copy made for a linked program: the session it came from (offdays/linked.py).
         ("mirrored_from", "INTEGER REFERENCES sessions(id) ON DELETE SET NULL"),
+        # Set by the clean-up on a session started and never finished (offdays/health.py). The session stays
+        # 'open', so a phone that was offline can still hand it in days later and have it count.
+        ("abandoned_at", "TEXT"),
     ],
     "rep_events": [
         ("peak", "REAL"),
@@ -1538,6 +1722,7 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("camera_focal", "REAL"),
         ("link_sent_at", "TEXT"),
         ("last_seen_at", "TEXT"),
+        ("token_at", "TEXT"),
     ],
     # One entry per table. A dict literal keeps only the LAST duplicate key,
     # so a second "organizations" block here would silently drop the first
@@ -1552,6 +1737,7 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("via", "TEXT NOT NULL DEFAULT ''"),
     ],
     "organizations": [
+        ("game_watch", "TEXT NOT NULL DEFAULT ''"),
         ("owner_user_id", "INTEGER"),
         ("team_link_code", "TEXT"),
         ("team_link_made_at", "TEXT"),
@@ -1567,6 +1753,8 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("season_phase", "TEXT NOT NULL DEFAULT 'preseason'"),
         ("season_ends_on", "TEXT NOT NULL DEFAULT ''"),
         ("season_starts_on", "TEXT NOT NULL DEFAULT ''"),
+        ("teams_confirmed_at", "TEXT NOT NULL DEFAULT ''"),
+        ("teams_confirmed_ids", "TEXT NOT NULL DEFAULT ''"),
         ("daily_shots", "INTEGER NOT NULL DEFAULT 0"),
         ("sponsorship_rebate_rate", "REAL NOT NULL DEFAULT 0"),
         # A club's own badge. The file lives under web/static/teams/ and this
@@ -1590,6 +1778,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("about_athlete_id", "INTEGER"),
         ("is_copy", "INTEGER NOT NULL DEFAULT 0"),
         ("from_name", "TEXT NOT NULL DEFAULT ''"),
+        # When this alert was handed to the push service for the phone app. Separate from pushed_at, which the
+        # browser push and the log channel use.
+        ("app_pushed_at", "TEXT"),
     ],
     "recognition_templates": [
         ("from_voice", "TEXT NOT NULL DEFAULT 'coach'"),
@@ -1607,6 +1798,12 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("unavailable_n", "INTEGER NOT NULL DEFAULT 0"),
         ("media_bytes", "INTEGER NOT NULL DEFAULT 0"),
         ("rights_ok_at", "TEXT"),
+        ("for_team_id", "INTEGER"),
+        ("for_athlete_id", "INTEGER"),
+        ("shared_from", "INTEGER"),
+    ],
+    "tv_games": [
+        ("repeat", "INTEGER NOT NULL DEFAULT 0"),
     ],
 }
 
@@ -1674,6 +1871,12 @@ def _backfill_memberships(conn: sqlite3.Connection) -> None:
     )
 
 
+def _utc_stamp() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat()
+
+
 def migrate(conn: sqlite3.Connection) -> int:
     """Bring an existing database up to the current schema.
 
@@ -1686,10 +1889,17 @@ def migrate(conn: sqlite3.Connection) -> int:
     ).fetchone()
     _widen_user_roles(conn)
     _add_missing_columns(conn)
+    # A player's video is not accepted or kept: the clip-sending feature is gone, and so is anything it stored.
+    conn.execute("DROP TABLE IF EXISTS shared_clip_views")
+    conn.execute("DROP TABLE IF EXISTS shared_clips")
     # One copy of a session per linked program. After the column exists (see ADDED_COLUMNS).
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_mirror ON sessions(athlete_id, mirrored_from) "
                  "WHERE mirrored_from IS NOT NULL")
     _backfill_memberships(conn)
+    # The day unused sign-ins started to expire here (offdays/signin_life.py). Set once: codes older than the rule
+    # get their ninety days from this day, so the upgrade itself signs nobody out.
+    conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('signin_expiry_from', ?)",
+                 (_utc_stamp(),))
     conn.commit()
 
     # Existing programs get a plan matching what they already run, rather than

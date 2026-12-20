@@ -139,6 +139,18 @@ class TestOpeningTheLink:
         contact = client.get("/api/me/contact", headers={"Authorization": f"Bearer {body['token']}"}).json()
         assert contact["email"] == EMAIL and contact["complete"] is False       # only the mobile is left
 
+    def test_the_phone_from_the_start_form_is_the_directors_phone(self, client, rec):
+        start(client, phone=" (615) 555-0142 ")
+        # a resend keeps it, and the link from the resend is the one that works
+        client.post("/api/orgs/resend-verification", json={"email": EMAIL})
+        body = client.post("/api/orgs/verify", json={"token": token_in(rec.sent[-1]), "password": GOOD}).json()
+        contact = client.get("/api/me/contact", headers={"Authorization": f"Bearer {body['token']}"}).json()
+        assert contact == {**contact, "email": EMAIL, "phone": "(615) 555-0142", "complete": True}
+
+    def test_a_phone_number_that_is_too_short_is_refused(self, client, rec):
+        res = start(client, phone="555")
+        assert res.status_code == 400 and "phone" in res.json()["detail"].lower() and not rec.sent
+
     def test_the_link_works_once(self, client, rec):
         start(client)
         tok = token_in(rec.sent[0])
@@ -264,6 +276,15 @@ class TestThePage:
     def test_the_program_form_asks_for_the_email_and_starts_by_email(self):
         assert 'id="org-email"' in self.HTML and "/api/orgs/start" in self.HTML
         assert "api('/api/orgs', {" not in self.HTML
+
+    def test_start_a_program_on_the_website_opens_only_the_start_form(self):
+        """0ffdays.com links to index.html#start: the director start form with program name, sport, name, email and
+        phone, and no athlete, parent or coach choice."""
+        assert "if (hash === 'start') showStart();" in self.HTML
+        form = self.HTML.split('id="org-form"', 1)[1].split("</form>", 1)[0]
+        for field in ('id="org-name"', 'id="org-sport"', 'id="org-director"', 'id="org-email"', 'id="org-phone"'):
+            assert field in form, field
+        assert "main.landing.start-only .landing-left" in self.HTML and "#director-signin-card" in self.HTML
 
     def test_the_verify_link_shows_a_password_step_then_signs_in(self):
         for needle in ("verifyLink", "/api/orgs/verify-peek", "/api/orgs/verify'", 'id="verify-card"', "Verify email"):

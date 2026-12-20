@@ -326,6 +326,7 @@ class SmtpTransport:
         attachments: list[tuple[str, str, bytes]] | None = None,
     ) -> SendResult:
         import smtplib
+        import ssl
         from email.message import EmailMessage
 
         message = EmailMessage()
@@ -343,7 +344,9 @@ class SmtpTransport:
 
         try:
             with smtplib.SMTP(CONFIG.smtp_host, CONFIG.smtp_port, timeout=20) as server:
-                server.starttls()
+                # A context of our own, so the mail server's certificate and name are checked. Called bare,
+                # starttls() encrypts without checking either, and anyone in the path could stand in for it.
+                server.starttls(context=ssl.create_default_context())
                 if CONFIG.smtp_user:
                     server.login(CONFIG.smtp_user, CONFIG.smtp_password)
                 server.send_message(message)
@@ -415,6 +418,9 @@ def _attachments(conn: sqlite3.Connection, row: sqlite3.Row) -> list[tuple[str, 
     if "attachment" not in row.keys() or not row["attachment"]:
         return []
     try:
+        if row["attachment"].startswith("invoice:"):
+            from . import wire_invoice
+            return wire_invoice.attachments_for(conn, row["attachment"])
         from . import parent_guide
         return parent_guide.attachments_for(conn, row["attachment"])
     except Exception:  # noqa: BLE001

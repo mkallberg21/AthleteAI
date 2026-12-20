@@ -33,12 +33,9 @@
 
   <h2>The short version</h2>
   <ul>
-    <li><b>Video is not uploaded.</b> The camera is used on the phone to count
-    reps. The video is analysed on the phone and is not sent to us or stored.</li>
-    <li><b>One exception, and only if a parent turns it on.</b> A parent can
-    allow their child to choose a single short clip to send to their coach for
-    feedback. It is off by default, never automatic, deleted after 30 days, and
-    deleted at once if the parent turns it off.</li>
+    <li><b>An athlete&rsquo;s video is not uploaded.</b> The camera is used on the phone to count
+    reps. The video is analysed on the phone and is not sent to us, to a coach or to anyone else, and we do not
+    store it. There is no way in the app for an athlete to send video to a coach.</li>
     <li><b>A parent is in charge.</b> For athletes, a parent or guardian signs
     up first, decides whether the child may train, and sends the child their
     link. Nothing starts until they say yes.</li>
@@ -68,9 +65,6 @@
         and is not recorded or sent</td><td>The athlete&rsquo;s phone</td></tr>
     <tr><td>Motion sensor readings</td>
         <td>To check the phone is propped up steady. Not sent</td><td>The athlete&rsquo;s phone</td></tr>
-    <tr><td>A short video clip</td>
-        <td>Only if a parent has allowed it and the athlete chooses to send it to their coach</td>
-        <td>The athlete, one clip at a time</td></tr>
     <tr><td>A program&rsquo;s logo</td>
         <td>To show the club&rsquo;s badge on its screens</td><td>The director</td></tr>
   </table>
@@ -83,8 +77,11 @@
     <li><b>Their parent or guardian</b> sees their child&rsquo;s results and
     everything sent to the child.</li>
     <li><b>Their coach and the program&rsquo;s director</b> see the results of
-    athletes on their teams. They never see video unless a clip was sent as described above.</li>
-    <li><b>Rankings</b> are seen only by the coaches and directors of the program. Athletes and parents are never shown a ranking of other children; athletes earn badges for their own progress instead.</li>
+    athletes on their teams. They never see an athlete&rsquo;s video.</li>
+    <li><b>Rankings</b> of the whole program are seen only by its coaches and directors. The director can turn on
+    a <b>team leaderboard</b> for a team: its players then see an XP ranking of the teammates who trained that week,
+    and, if the director chooses, so do the team&rsquo;s parents. It shows a child&rsquo;s full name only if a parent
+    has agreed to that; otherwise their initial and jersey number. Nobody outside the team sees it.</li>
     <li><b>Other programs</b> cannot see anything about your program.</li>
     <li><b>The people who run 0FFDAYS</b> can look at a program to support it and keep the service working. They see what the program&rsquo;s director sees, they cannot change anything from that view, and each time one of them opens a program it is recorded.</li>
   </ul>
@@ -94,6 +91,12 @@
     <li><b>Our hosting provider,</b> where the service runs and the data is stored.</li>
     <li><b>An email provider,</b> only once a program turns on sending. Until
     then the program sends invitations from its own email.</li>
+    <li><b>Expo, and through it Apple or Google,</b> only for someone who has the
+    0FFDAYS phone app and has allowed notifications on that phone. To show an alert
+    on the phone we send them the alert&rsquo;s own words (for example a note from
+    a coach, which can include a first name) and a code that stands for that phone.
+    Turning notifications off in the phone&rsquo;s settings, or signing out of the
+    app, stops it. Someone who uses 0FFDAYS in a browser is never sent to them.</li>
     <li><b>YouTube (Google),</b> only when an athlete opens a film-study clip.
     The clip plays in YouTube&rsquo;s own player, in its privacy-enhanced mode, so
     that athlete&rsquo;s browser talks to YouTube while it plays. We do not
@@ -121,7 +124,6 @@
   <p>From the parent&rsquo;s page, at any time, without contacting us:</p>
   <ul>
     <li>Say no, or take back a yes, to the child training.</li>
-    <li>Turn clip sharing on or off. Turning it off deletes clips already sent.</li>
     <li><b>Download</b> everything held about their child.</li>
     <li><b>Delete</b> their child&rsquo;s data.</li>
   </ul>
@@ -130,10 +132,10 @@
   <ul>
     <li>Session results: kept while the athlete is in a program, and until deleted.</li>
     <li>Rep-by-rep timing: pruned after 45 days.</li>
-    <li>Shared clips: deleted after 30 days.</li>
     <li>Deleted data is removed from the live service; it may remain in
-    encrypted backups until they are replaced.</li>
+    nightly backups until they are replaced, at most 14 days.</li>
   </ul>
+  <p>How to delete an account, and what is kept: <a href="delete-account.html">Delete your account</a>.</p>
 
   <h2>Children</h2>
   <p>0FFDAYS is used by children, including children under 13. A child cannot
@@ -141,6 +143,36 @@
   collected, and said yes. A coach or director cannot give that permission for
   a parent. If you believe a child is using 0FFDAYS without a parent&rsquo;s
   agreement, contact us and we will remove the account.</p>
+
+  <h2>App store rules for children&rsquo;s privacy</h2>
+  <p><b>Google Play.</b> Our Android app follows Google Play&rsquo;s Families
+  Policy. In particular:</p>
+  <ul>
+    <li>There is no advertising and no advertising code in the app. It does not
+    collect the Android advertising ID, and the app is built so it cannot ask for
+    it.</li>
+    <li>It does not collect hardware identifiers (such as IMEI, SIM serial, build
+    serial or MAC address), the name of a Wi-Fi network, or the phone&rsquo;s own
+    number.</li>
+    <li>It does not ask for or collect location.</li>
+    <li>The camera and microphone are used on the phone to count reps. The video
+    and sound are not recorded, uploaded or kept.</li>
+    <li>The only outside services an athlete can reach are the ones listed under
+    &ldquo;Who else handles the data&rdquo; above. Instagram and Facebook clips are never
+    shown to athletes under 13, or to athletes whose age we do not know.</li>
+    <li>Athletes cannot send messages, photos or video to anyone in the app.</li>
+    <li>What we collect from children is listed in full on this page, and our
+    answers in Google Play&rsquo;s data safety section match it.</li>
+  </ul>
+  <p><b>Apple App Store.</b> Our iPhone app follows Apple&rsquo;s App Store
+  Review Guidelines for apps that collect personal information from children
+  (guideline 5.1.4), and the Children&rsquo;s Online Privacy Protection Act
+  (COPPA). A parent or guardian agrees before a child can use the app; there is
+  no third party advertising or analytics; and we do not track anyone across
+  other companies&rsquo; apps or websites. The app is listed under Sports rather
+  than Apple&rsquo;s Kids Category, because parents, coaches and directors use it
+  too. The rules for children&rsquo;s privacy apply to it in full all the
+  same.</p>
 
   <h2>Security</h2>
   <p>Sign-in codes are stored only as one-way hashes. Connections are

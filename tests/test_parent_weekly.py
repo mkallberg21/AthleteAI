@@ -208,6 +208,32 @@ class TestWhatItSaysAboutTheWeek:
         assert "Quick Stick (Wristers): 1 session, " in out
 
 
+class TestMoreRepsThanTheTimeBefore:
+    def reps(self, w, day, n):
+        w["conn"].execute("UPDATE sessions SET reps_total = ? WHERE athlete_id = ? AND substr(submitted_at, 1, 10) = ?",
+                          (n, w["ryder"]["id"], day.isoformat()))
+        w["conn"].commit()
+
+    def test_a_day_with_more_is_said_under_what_went_well(self, w):
+        for day in (BEFORE[3], WEEK[1], WEEK[3]):
+            train(w["store"], w["ryder"], day)
+        self.reps(w, WEEK[1], 26)
+        self.reps(w, WEEK[3], 31)
+        r = week(w)
+        assert r.beat_days == 2
+        assert "On 2 days Ryder did more reps of a drill than the time before." in r.went_well
+        assert "more reps of a drill than the time before" in W.render_html(r) and "more reps of a drill" in W.render_text(r)
+
+    def test_a_day_with_fewer_is_never_said(self, w):
+        for day in (BEFORE[3], WEEK[1]):
+            train(w["store"], w["ryder"], day)
+        self.reps(w, WEEK[1], 12)
+        r = week(w)
+        assert r.beat_days == 0
+        said = " ".join(r.went_well + r.room).lower()
+        assert "time before" not in said and "fewer reps" not in said and "less" not in said
+
+
 class TestSending:
     def send(self, w, **more):
         stats = W.send(w["conn"], MONDAY, **more)

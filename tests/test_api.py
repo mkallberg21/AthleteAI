@@ -545,18 +545,18 @@ class TestPrivacy:
                         assert 0 < limit <= 2_000, \
                             f"{field} has no length cap, so it could carry a payload"
 
-        # A large string field can carry a video whatever it is called, and
-        # `SharedClip.data` proved it: named neither video nor clip, it sailed
-        # through the name checks above with a 20MB cap. So every oversized
-        # field has to be named here with a reason.
+        # A large string field can carry a video whatever it is called: a
+        # 20MB field named `data` once sailed through the name checks above
+        # (it carried a clip a player sent a coach, a feature since removed).
+        # So every oversized field has to be named here with a reason.
         big_fields_allowed = {
-            # A short recording an athlete chose to send, gated on a
-            # guardian's consent. See TestCoachVideoNeedsAParent.
-            "SharedClip.data",
             # A pasted roster CSV, on preview and on apply. Text, and the
             # parser never treats a cell as anything but a string.
             "RosterFile.content",
             "RosterImport.content",
+            # The operator's prospect sheet (offdays/prospects.py): CSV text of club names and contacts, read
+            # cell by cell as strings; operator only.
+            "ProspectImportRequest.content",
         }
         for name, model in schema.get("components", {}).get("schemas", {}).items():
             for prop, spec in (model.get("properties") or {}).items():
@@ -672,31 +672,17 @@ class TestPrivacy:
         )
         assert sends, "found no API calls to inspect — has the call shape changed?"
 
-        # `/api/clips` is the one route that may carry a recording, and it
-        # exists because a guardian turned on coach video and the athlete
-        # picked this clip. Every *other* call stays under the absolute rule.
-        clip_calls = [c for c in sends if "/api/clips" in c]
-        assert len(clip_calls) == 1, (
-            f"expected exactly one route to carry a clip, found {len(clip_calls)}"
-        )
-
+        # No call may carry a recording. There is no exception: the one route
+        # that once took a clip a player chose to send is gone.
+        assert not [c for c in sends if "/api/clips" in c], "a clip route is back"
         for call in sends:
-            if "/api/clips" in call:
-                continue
             lowered = call.lower()
             for forbidden in ("recorder", "blob", "objecturl", ".poses", "chunks"):
                 assert forbidden not in lowered, (
                     f"footage reaches the network in: {call.strip()[:120]!r}"
                 )
-
-        # And that one route has to be behind the consent check, not merely
-        # near it. A send button offered to a child whose parent said no is
-        # the failure this whole gate exists to prevent.
-        gate = re.search(r"async function offerToSend\(\)[\s\S]*?\n}", code)
-        assert gate, "the send button is offered with no gate function at all"
-        assert "coach_video" in gate.group(0), (
-            "the send button is not gated on the guardian consent"
-        )
+        assert "offerToSend" not in code and "review-send" not in source, \
+            "the capture screen offers to send a recording"
 
     def test_the_calibration_bench_never_sends_the_video_anywhere(self, client):
         """The bench exists so real footage can be measured without filming
@@ -751,18 +737,15 @@ class TestPrivacy:
         what a guarantee should not have. This checks type affinity instead:
         SQLite cannot store a video without a BLOB column, so there are none.
         """
-        # Binary is allowed in exactly two places, both named rather than
-        # pattern matched, so a third fails this test loudly.
+        # Binary is allowed in exactly one place, named rather than pattern
+        # matched, so a second fails this test loudly.
         #
         #   ocsp_staples  -- DER-encoded OCSP responses for certificate checks.
         #                    Nothing to do with athletes.
-        #   shared_clips  -- the one place a child's video is stored, and the
-        #                    reason the headline claim is now "video never
-        #                    leaves the phone unless a guardian turns coach
-        #                    video on and the athlete picks a clip". Guarded by
-        #                    TestCoachVideoNeedsAParent below, which is the
-        #                    test that actually matters here.
-        binary_allowed = {"ocsp_staples", "shared_clips"}
+        #
+        # There was a second, `shared_clips`, for a clip a player sent a coach.
+        # The feature and the table are gone: see tests/test_no_player_video.py.
+        binary_allowed = {"ocsp_staples"}
 
         do_session(client, program["athletes"][0]["headers"])
         conn = api_module._store.conn
@@ -3072,162 +3055,6 @@ class TestCoachBallDrillView:
             assert not body.get("athletes"), path
 
 
-class TestCoachVideoNeedsAParent:
-    """The one place a child's video leaves their phone. Every assertion here
-    is about the gate, not the feature."""
-
-    CLIP = base64.b64encode(b"\x1aE\xdf\xa3" + b"x" * 4096).decode()
-
-    def _guardian(self, store, athlete_id, name="A Parent"):
-        from offdays import guardians
-        invite = guardians.create_invite(store.conn, athlete_id, created_by=athlete_id)
-        person = guardians.redeem_invite(store.conn, invite["code"], name)
-        store.conn.commit()
-        return person
-
-    def _allow(self, store, athlete_id, guardian_id, granted=True):
-        from offdays import guardians
-        guardians.set_consent(
-            store.conn, athlete_id, guardian_id, guardians.Scope.COACH_VIDEO, granted,
-        )
-        store.conn.commit()
-
-    def test_without_a_parents_permission_nothing_uploads(self, client, program):
-        athlete = program["athletes"][0]
-        res = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        )
-        assert res.status_code == 403
-        assert "parent or guardian" in res.json()["detail"]
-
-    def test_with_permission_the_athlete_can_send_one(self, client, program):
-        athlete = program["athletes"][0]
-        store = api_module._store
-        guardian = self._guardian(store, athlete["id"])
-        self._allow(store, athlete["id"], guardian["guardian_id"])
-
-        res = client.post(
-            "/api/clips",
-            json={"data": self.CLIP, "drill_key": "lax_wall_ball",
-                  "note": "Is my top hand right?"},
-            headers=athlete["headers"],
-        )
-        assert res.status_code == 201
-        assert res.json()["size_bytes"] == 4100
-        assert "bytes" not in res.json(), "the payload never comes back"
-
-    def test_the_coach_can_watch_it_and_the_view_is_logged(self, client, program):
-        athlete = program["athletes"][0]
-        store = api_module._store
-        guardian = self._guardian(store, athlete["id"])
-        self._allow(store, athlete["id"], guardian["guardian_id"])
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        ).json()["id"]
-
-        watched = client.get(
-            f"/api/coach/clips-shared/{clip_id}/video", headers=program["director"],
-        )
-        assert watched.status_code == 200
-        assert watched.headers["content-type"].startswith("video/")
-
-        views = client.get("/api/clips", headers=athlete["headers"]).json()["clips"][0]["views"]
-        assert len(views) == 1 and views[0]["viewer_name"]
-
-    def test_withdrawing_permission_deletes_the_video(self, client, program):
-        """Not hides. A parent who turns this off has to be able to believe
-        the clip is gone."""
-        athlete = program["athletes"][0]
-        store = api_module._store
-        guardian = self._guardian(store, athlete["id"])
-        self._allow(store, athlete["id"], guardian["guardian_id"])
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        ).json()["id"]
-
-        self._allow(store, athlete["id"], guardian["guardian_id"], granted=False)
-        assert store.conn.execute(
-            "SELECT COUNT(*) AS n FROM shared_clips"
-        ).fetchone()["n"] == 0
-        assert client.get(
-            f"/api/coach/clips-shared/{clip_id}/video", headers=program["director"],
-        ).status_code == 404
-
-    def test_a_coach_from_another_program_cannot_watch(self, client, program):
-        athlete = program["athletes"][0]
-        store = api_module._store
-        guardian = self._guardian(store, athlete["id"])
-        self._allow(store, athlete["id"], guardian["guardian_id"])
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        ).json()["id"]
-
-        rival = client.post(
-            "/api/orgs", json={"name": "Rival", "accept_terms": True, "director_name": "Other"},
-        ).json()
-        assert client.get(
-            f"/api/coach/clips-shared/{clip_id}/video",
-            headers={"Authorization": f"Bearer {rival['director']['token']}"},
-        ).status_code == 404
-
-    def test_the_athlete_can_take_it_back(self, client, program):
-        athlete = program["athletes"][0]
-        store = api_module._store
-        guardian = self._guardian(store, athlete["id"])
-        self._allow(store, athlete["id"], guardian["guardian_id"])
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        ).json()["id"]
-        assert client.delete(
-            f"/api/clips/{clip_id}", headers=athlete["headers"],
-        ).json()["deleted"] is True
-
-    def test_another_athlete_cannot_delete_or_see_it(self, client, program):
-        one, two = program["athletes"]
-        store = api_module._store
-        guardian = self._guardian(store, one["id"])
-        self._allow(store, one["id"], guardian["guardian_id"])
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=one["headers"],
-        ).json()["id"]
-        assert client.delete(
-            f"/api/clips/{clip_id}", headers=two["headers"],
-        ).status_code == 404
-        assert client.get("/api/clips", headers=two["headers"]).json()["clips"] == []
-
-    def test_nothing_uploads_a_clip_automatically(self, client, program):
-        """A session is not a video. There is exactly one route that accepts
-        one and it needs an explicit call."""
-        athlete = program["athletes"][0]
-        store = api_module._store
-        from offdays import guardians
-
-        guardian = self._guardian(store, athlete["id"])
-        self._allow(store, athlete["id"], guardian["guardian_id"])
-        guardians.set_consent(
-            store.conn, athlete["id"], guardian["guardian_id"],
-            guardians.Scope.PARTICIPATION, True,
-        )
-        store.conn.commit()
-        do_session(client, athlete["headers"])
-        assert store.conn.execute(
-            "SELECT COUNT(*) AS n FROM shared_clips"
-        ).fetchone()["n"] == 0
-
-    def test_expired_clips_are_purged(self, client, program):
-        from offdays.notifications import purge_expired_clips
-        from datetime import datetime, timedelta, timezone
-
-        athlete = program["athletes"][0]
-        store = api_module._store
-        guardian = self._guardian(store, athlete["id"])
-        self._allow(store, athlete["id"], guardian["guardian_id"])
-        client.post("/api/clips", json={"data": self.CLIP}, headers=athlete["headers"])
-
-        later = datetime.now(timezone.utc) + timedelta(days=31)
-        assert purge_expired_clips(store.conn, later) == 1
-
-
 class TestMessagesGoOneWay:
 
     def test_a_parent_sees_everything_their_athlete_was_sent(self, client, program):
@@ -3480,168 +3307,6 @@ class TestFamilyBoardEndpoint:
             headers={"Authorization": f"Bearer {theirs['parent']['token']}"},
         ).json()
         assert body["children"] == []
-
-
-class TestParentCanSeeWhatTheyAllowed:
-    """A parent could turn video sharing on and off and had no way to see what
-    it produced, which made the consent a switch in the dark."""
-
-    CLIP = base64.b64encode(b"\x1aE\xdf\xa3" + b"y" * 2048).decode()
-
-    def _linked(self, client, program, allow=True):
-        from offdays import guardians
-
-        athlete = program["athletes"][0]
-        store = api_module._store
-        invite = guardians.create_invite(store.conn, athlete["id"], created_by=athlete["id"])
-        guardian = guardians.redeem_invite(store.conn, invite["code"], "A Parent")
-        guardians.set_consent(
-            store.conn, athlete["id"], guardian["guardian_id"],
-            guardians.Scope.PARTICIPATION, True,
-        )
-        if allow:
-            guardians.set_consent(
-                store.conn, athlete["id"], guardian["guardian_id"],
-                guardians.Scope.COACH_VIDEO, True,
-            )
-        store.conn.commit()
-        return athlete, {"Authorization": f"Bearer {guardian['token']}"}
-
-    def test_a_parent_sees_the_clips_their_athlete_sent(self, client, program):
-        athlete, parent = self._linked(client, program)
-        client.post("/api/clips", json={"data": self.CLIP, "note": "top hand?"},
-                    headers=athlete["headers"])
-        body = client.get(
-            f"/api/parent/athletes/{athlete['id']}/clips", headers=parent,
-        ).json()
-        assert body["allowed"] is True
-        assert body["clips"][0]["note"] == "top hand?"
-        assert body["retention_days"] == 30
-
-    def test_a_parent_can_watch_it(self, client, program):
-        athlete, parent = self._linked(client, program)
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        ).json()["id"]
-        res = client.get(
-            f"/api/parent/athletes/{athlete['id']}/clips/{clip_id}/video",
-            headers=parent,
-        )
-        assert res.status_code == 200
-        assert res.headers["content-type"].startswith("video/")
-
-    def test_the_athlete_can_see_their_parent_watched(self, client, program):
-        """The audit trail is for them, not only about them."""
-        athlete, parent = self._linked(client, program)
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        ).json()["id"]
-        client.get(
-            f"/api/parent/athletes/{athlete['id']}/clips/{clip_id}/video", headers=parent,
-        )
-        views = client.get(
-            "/api/clips", headers=athlete["headers"],
-        ).json()["clips"][0]["views"]
-        assert views and views[0]["viewer_name"] == "A Parent"
-
-    def test_with_sharing_off_it_says_so_rather_than_looking_broken(self, client, program):
-        athlete, parent = self._linked(client, program, allow=False)
-        body = client.get(
-            f"/api/parent/athletes/{athlete['id']}/clips", headers=parent,
-        ).json()
-        assert body["allowed"] is False and body["clips"] == []
-
-    def test_a_parent_cannot_see_another_familys_clips(self, client, program):
-        one, parent = self._linked(client, program)
-        two = program["athletes"][1]
-        res = client.get(f"/api/parent/athletes/{two['id']}/clips", headers=parent)
-        assert res.status_code >= 400
-
-    def test_a_parent_cannot_watch_a_clip_belonging_to_another_child(self, client, program):
-        """The clip id is checked against the athlete in the path, so guessing
-        an id from a child you do guard does not reach one you do not."""
-        athlete, parent = self._linked(client, program)
-        other = program["athletes"][1]
-        clip_id = client.post(
-            "/api/clips", json={"data": self.CLIP}, headers=athlete["headers"],
-        ).json()["id"]
-        assert client.get(
-            f"/api/parent/athletes/{other['id']}/clips/{clip_id}/video", headers=parent,
-        ).status_code >= 400
-
-
-class TestFamilyClipWording:
-
-    def test_a_household_reads_the_permission_about_itself(self, client):
-        """In a family the person granting it and the person who would watch
-        are the same, and a consent screen describing a coach at a club they
-        do not have is not informed consent."""
-        made = client.post("/api/family", json={"parent_name": "Dana Pierce"}).json()
-        headers = {"Authorization": f"Bearer {made['parent']['token']}"}
-        child = client.post(
-            "/api/family/athletes", json={"display_name": "Jordan Pierce"},
-            headers=headers,
-        ).json()
-
-        from offdays import guardians
-        detail = guardians.consent_detail(api_module._store.conn, child["id"])
-        video = next(d for d in detail if d["scope"] == "coach_video")
-        assert "your dashboard" in video["label"]
-        assert "coach" not in video["label"].lower()
-
-    def test_a_club_still_reads_the_club_wording(self, client, program):
-        from offdays import guardians
-        detail = guardians.consent_detail(
-            api_module._store.conn, program["athletes"][0]["id"],
-        )
-        video = next(d for d in detail if d["scope"] == "coach_video")
-        assert "coach" in video["label"].lower()
-
-    def test_the_family_parent_is_the_one_who_watches(self, client):
-        """No third party involved: the clip goes from the child's phone to
-        their own parent's dashboard."""
-        made = client.post("/api/family", json={"parent_name": "Dana Pierce"}).json()
-        headers = {"Authorization": f"Bearer {made['parent']['token']}"}
-        child = client.post(
-            "/api/family/athletes", json={"display_name": "Jordan Pierce"},
-            headers=headers,
-        ).json()
-        athlete = {"Authorization": f"Bearer {child['token']}"}
-
-        from offdays import guardians
-        store = api_module._store
-        guardians.set_consent(
-            store.conn, child["id"], made["parent"]["id"],
-            guardians.Scope.COACH_VIDEO, True,
-        )
-        store.conn.commit()
-
-        clip = base64.b64encode(b"\x1aE\xdf\xa3" + b"z" * 1024).decode()
-        client.post("/api/clips", json={"data": clip}, headers=athlete)
-        seen = client.get("/api/coach/clips-shared", headers=headers).json()["clips"]
-        assert len(seen) == 1 and seen[0]["display_name"] == "Jordan Pierce"
-
-    def test_the_child_still_has_to_choose_each_clip(self, client):
-        """Being their parent does not remove the child's say in it."""
-        made = client.post("/api/family", json={"parent_name": "Dana Pierce"}).json()
-        headers = {"Authorization": f"Bearer {made['parent']['token']}"}
-        child = client.post(
-            "/api/family/athletes", json={"display_name": "Jordan Pierce"},
-            headers=headers,
-        ).json()
-        athlete = {"Authorization": f"Bearer {child['token']}"}
-
-        from offdays import guardians
-        store = api_module._store
-        guardians.set_consent(
-            store.conn, child["id"], made["parent"]["id"],
-            guardians.Scope.COACH_VIDEO, True,
-        )
-        store.conn.commit()
-        do_session(client, athlete)
-        assert client.get(
-            "/api/coach/clips-shared", headers=headers,
-        ).json()["clips"] == []
 
 
 class TestFamilyRecognitionView:

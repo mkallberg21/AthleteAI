@@ -159,6 +159,7 @@ def spend(conn: sqlite3.Connection, token: str) -> dict[str, Any] | None:
     new_code = fresh_token(conn)
     with transaction(conn) as c:
         c.execute("UPDATE parent_links SET used_at = ? WHERE id = ?", (_iso(_now()), row["id"]))
-        c.execute("UPDATE users SET token_hash = ? WHERE id = ?", (hash_token(new_code), row["guardian_id"]))
+        c.execute("UPDATE users SET token_hash = ?, token_at = ? WHERE id = ?",
+                  (hash_token(new_code), _iso(_now()), row["guardian_id"]))
     return {"token": new_code, "role": "guardian", "athlete_id": int(row["guardian_id"]),
             "display_name": row["display_name"], "org_id": int(row["org_id"])}

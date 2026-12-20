@@ -39,6 +39,8 @@ from pydantic import BaseModel, Field
 
 from . import clock
 from . import billing as billing_mod
+from . import crm as crm_mod
+from . import prospects as prospects_mod
 from . import funnel as funnel_mod
 from . import master as master_mod
 
@@ -47,8 +49,8 @@ _FAILS: dict[str, list[float]] = {}
 _MAX_FAILS = 8
 _WINDOW_SECONDS = 15 * 60
 
-#: Programs made by the UI health workflow are not customers.
-_NOT_CUSTOMERS = ("UI health",)
+#: Programs we make ourselves (the UI health check, the app store review program) are not customers.
+from .internal_programs import PREFIXES as _NOT_CUSTOMERS  # noqa: E402
 
 #: How the invoice tells the club to pay. Bank transfer and a check come first;
 #: the card is the backup. Which methods Stripe actually offers is set in the
@@ -291,6 +293,58 @@ class CatchUpRequest(BaseModel):
     days_until_due: int = Field(default=30, ge=1, le=120)
 
 
+class WireRequest(BaseModel):
+    beneficiary_name: str = Field(default="", max_length=120)
+    beneficiary_address: str = Field(default="", max_length=300)
+    bank_name: str = Field(default="", max_length=120)
+    bank_address: str = Field(default="", max_length=300)
+    routing_number: str = Field(default="", max_length=20)
+    account_number: str = Field(default="", max_length=40)
+    swift: str = Field(default="", max_length=11)
+    verify_phone: str = Field(default="", max_length=30)
+    due_days: int = Field(default=30, ge=1, le=120)
+
+
+class AlertEmailRequest(BaseModel):
+    email: str = Field(default="", max_length=200)
+
+
+class NoteRequest(BaseModel):
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class ProspectImportRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=2_000_000)
+    sport: str = Field(default="lacrosse", max_length=40)
+    source: str = Field(default="", max_length=200)
+    segment: str = Field(default="", max_length=20)
+    size_note: str = Field(default="", max_length=300)
+
+
+class ProspectEditRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=40)
+    notes: str | None = Field(default=None, max_length=4000)
+    last_contacted_on: str | None = Field(default=None, max_length=10)
+    follow_up_on: str | None = Field(default=None, max_length=10)
+    contact_name: str | None = Field(default=None, max_length=120)
+    contact_email: str | None = Field(default=None, max_length=200)
+    contact_phone: str | None = Field(default=None, max_length=40)
+    website: str | None = Field(default=None, max_length=300)
+    name: str | None = Field(default=None, max_length=120)
+    states: str | None = Field(default=None, max_length=300)
+    tier: str | None = Field(default=None, max_length=2)
+
+
+class FollowUpRequest(BaseModel):
+    on: str = Field(default="", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
+    what: str = Field(default="", max_length=300)
+
+
+def _billing_map(conn: sqlite3.Connection) -> dict[int, dict[str, Any]]:
+    keep = ("status", "amount_cents", "invoiced_cents", "paid_cents", "overdue_cents")
+    return {int(o["id"]): {k: v for k, v in _program_row(conn, o).items() if k in keep} for o in _real_programs(conn)}
+
+
 class PaidRequest(BaseModel):
     note: str = Field(default="", max_length=200)
 
@@ -406,6 +460,11 @@ def _set_status(conn: sqlite3.Connection, invoice_id: int, status: str, *, note:
     conn.commit()
 
 
+def _is_wire(inv: sqlite3.Row) -> bool:
+    """A wire invoice (offdays/wire_invoice.py) lives only here; Stripe has never heard of it."""
+    return str(inv["stripe_invoice_id"] or "").startswith("wire:")
+
+
 def _invoice(conn: sqlite3.Connection, invoice_id: int) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM org_invoices WHERE id = ?", (invoice_id,)).fetchone()
     if row is None:
@@ -456,8 +515,55 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         return enter(request, store.conn)
 
     @router.get("/api/admin/me")
-    def admin_me(who: dict = Depends(operator)) -> dict[str, Any]:
-        return {"name": who["name"]}
+    def admin_me(who: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        from . import enrollment
+        return {"name": who["name"], "id": who["id"],
+                "alert_email": enrollment.alert_email(conn, who["id"]) if who["id"] else ""}
+
+    @router.put("/api/admin/me/alert-email")
+    def admin_alert_email(body: AlertEmailRequest, who: dict = Depends(operator),
+                          conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """Where this admin's daily "ready to invoice" email goes. Blank turns it off."""
+        from . import enrollment
+        if not who["id"]:
+            raise HTTPException(status_code=400, detail="the server's own key has no inbox; sign in with your own key")
+        try:
+            return {"alert_email": enrollment.set_alert_email(conn, who["id"], body.email)}
+        except enrollment.EnrollmentError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/admin/wire")
+    def admin_wire(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """The wire instructions printed on invoices. The full account number never comes back."""
+        from . import wire_invoice
+        return wire_invoice.public(conn)
+
+    @router.put("/api/admin/wire")
+    def admin_wire_save(body: WireRequest, _: dict = Depends(operator),
+                        conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        from . import wire_invoice
+        try:
+            return wire_invoice.save(conn, body.model_dump())
+        except wire_invoice.WireError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/admin/invoices/{invoice_id}/pdf")
+    def admin_invoice_pdf(invoice_id: int, _: dict = Depends(operator),
+                          conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        from fastapi.responses import Response
+        from . import wire_invoice
+        doc = wire_invoice.document(conn, invoice_id)
+        if doc is None:
+            raise HTTPException(status_code=404, detail="no PDF kept for that invoice")
+        return Response(doc["pdf"], media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="{doc["filename"]}"',
+                                 "Cache-Control": "no-store"})
+
+    @router.get("/api/admin/ready-to-invoice")
+    def admin_ready(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """What the daily email would list right now."""
+        from . import enrollment
+        return {"programs": enrollment.due(conn), "recipients": len(enrollment.recipients(conn))}
 
     @router.post("/api/admin/programs/{org_id}/open", status_code=201)
     def admin_open_program(org_id: int, who: dict = Depends(operator),
@@ -476,6 +582,101 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
     @router.get("/api/admin/overview")
     def admin_overview(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         return overview(conn)
+
+    # ------------------------------------------------ the customer list (offdays/crm.py)
+    @router.get("/api/admin/crm")
+    def admin_crm(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """Every program, what it has set up, its stage, and what might need a call. Reads only."""
+        return crm_mod.overview(conn, _billing_map(conn))
+
+    @router.get("/api/admin/crm/contacts.csv")
+    def admin_crm_csv(sport: str = "", role: str = "", _: dict = Depends(operator),
+                      conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        from fastapi.responses import Response
+        if role not in ("", "director", "coach", "parent"):
+            raise HTTPException(status_code=400, detail="role is director, coach or parent")
+        return Response(crm_mod.contacts_csv(conn, sport=sport, role=role), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="0ffdays-contacts.csv"',
+                                 "Cache-Control": "no-store"})
+
+    @router.get("/api/admin/crm/programs/{org_id}")
+    def admin_crm_program(org_id: int, _: dict = Depends(operator),
+                          conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        got = crm_mod.detail(conn, org_id, _billing_map(conn).get(org_id))
+        if got is None:
+            raise HTTPException(status_code=404, detail="unknown program")
+        return got
+
+    @router.post("/api/admin/crm/programs/{org_id}/notes", status_code=201)
+    def admin_crm_note(org_id: int, body: NoteRequest, who: dict = Depends(operator),
+                       conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if crm_mod.add_note(conn, org_id, who["name"], body.body) is None:
+            raise HTTPException(status_code=404, detail="unknown program")
+        return {"notes": crm_mod.notes(conn, org_id)}
+
+    @router.delete("/api/admin/crm/programs/{org_id}/notes/{note_id}")
+    def admin_crm_note_delete(org_id: int, note_id: int, _: dict = Depends(operator),
+                              conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if not crm_mod.delete_note(conn, org_id, note_id):
+            raise HTTPException(status_code=404, detail="no such note")
+        return {"notes": crm_mod.notes(conn, org_id)}
+
+    @router.put("/api/admin/crm/programs/{org_id}/follow-up")
+    def admin_crm_follow_up(org_id: int, body: FollowUpRequest, _: dict = Depends(operator),
+                            conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if not crm_mod.set_follow_up(conn, org_id, body.on, body.what):
+            raise HTTPException(status_code=404, detail="unknown program")
+        return {"follow_up": {"on": body.on, "what": body.what.strip() if body.on else ""}}
+
+    # ------------------------------------------------ the prospect list (offdays/prospects.py)
+    @router.get("/api/admin/prospects")
+    def admin_prospects(request: Request, _: dict = Depends(operator),
+                        conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        """Thousands of clubs: compressed when the browser accepts it (it always does), about a tenth the size."""
+        import gzip
+        import json
+        from fastapi.responses import Response
+        body = json.dumps(prospects_mod.listing(conn), separators=(",", ":")).encode("utf-8")
+        headers = {"Cache-Control": "no-store", "Vary": "Accept-Encoding"}
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            body = gzip.compress(body, compresslevel=6)
+            headers["Content-Encoding"] = "gzip"
+        return Response(body, media_type="application/json", headers=headers)
+
+    @router.post("/api/admin/prospects/import")
+    def admin_prospects_import(body: ProspectImportRequest, _: dict = Depends(operator),
+                               conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        try:
+            return prospects_mod.import_csv(conn, body.content, sport=body.sport.strip() or "lacrosse",
+                                            source=body.source.strip(), segment=body.segment,
+                                            size_note=body.size_note.strip())
+        except prospects_mod.ProspectError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/admin/prospects.csv")
+    def admin_prospects_csv(_: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> Any:
+        from fastapi.responses import Response
+        return Response(prospects_mod.to_csv(conn), media_type="text/csv",
+                        headers={"Content-Disposition": 'attachment; filename="0ffdays-prospects.csv"',
+                                 "Cache-Control": "no-store"})
+
+    @router.put("/api/admin/prospects/{prospect_id}")
+    def admin_prospect_edit(prospect_id: int, body: ProspectEditRequest, _: dict = Depends(operator),
+                            conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        try:
+            got = prospects_mod.update(conn, prospect_id, body.model_dump(exclude_none=True))
+        except prospects_mod.ProspectError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if got is None:
+            raise HTTPException(status_code=404, detail="unknown prospect")
+        return got
+
+    @router.delete("/api/admin/prospects/{prospect_id}")
+    def admin_prospect_delete(prospect_id: int, _: dict = Depends(operator),
+                              conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        if not prospects_mod.remove(conn, prospect_id):
+            raise HTTPException(status_code=404, detail="unknown prospect")
+        return {"removed": prospect_id}
 
     @router.get("/api/admin/showcase")
     def admin_showcase(_: dict = Depends(operator), store=Depends(get_store)) -> dict[str, Any]:
@@ -527,6 +728,10 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         inv = _invoice(conn, invoice_id)
         if inv["status"] not in ("draft", "sent", "overdue"):
             raise HTTPException(status_code=400, detail=f"a {inv['status']} invoice cannot be sent")
+        if _is_wire(inv):
+            from . import wire_invoice
+            return {"invoice_id": invoice_id, "status": inv["status"],
+                    "resent_to": wire_invoice.resend(conn, invoice_id)}
         sent = gateway().send_invoice(inv["stripe_invoice_id"])
         conn.execute("UPDATE org_invoices SET status = CASE WHEN status = 'draft' THEN 'sent' ELSE status END, "
                      "hosted_url = COALESCE(NULLIF(?, ''), hosted_url), sent_at = ?, updated_at = ? WHERE id = ?",
@@ -541,7 +746,8 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         inv = _invoice(conn, invoice_id)
         if inv["status"] in ("void", "paid"):
             raise HTTPException(status_code=400, detail=f"already {inv['status']}")
-        gateway().mark_paid(inv["stripe_invoice_id"])
+        if not _is_wire(inv):
+            gateway().mark_paid(inv["stripe_invoice_id"])
         _set_status(conn, invoice_id, "paid", note=body.note.strip())
         return {"invoice_id": invoice_id, "status": "paid"}
 
@@ -552,7 +758,8 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         if inv["status"] == "paid":
             raise HTTPException(status_code=400, detail="a paid invoice cannot be voided; refund it in Stripe")
         if inv["status"] != "void":
-            gateway().void_invoice(inv["stripe_invoice_id"])
+            if not _is_wire(inv):
+                gateway().void_invoice(inv["stripe_invoice_id"])
             _set_status(conn, invoice_id, "void")
             # the athletes on it are free to be invoiced again
         return {"invoice_id": invoice_id, "status": "void"}

@@ -1,0 +1,342 @@
+"""The operator's prospect list: clubs that have not signed up yet, to work through one call at a time.
+
+Built for the operator only, on the master admin page beside the customer list. A list comes in as a CSV (a sheet
+exported from Google Sheets or Excel) and lands as one row per club. The operator then keeps a status, a note, the
+day they last reached out and a day to follow up. Nothing here contacts anyone: there is no send button, and no
+director, coach, parent or athlete route reads this table.
+
+Rules:
+
+* **Operator only.** Every route sits behind the master admin door.
+* **Importing again never loses work.** A club already on the list is matched by the name it was imported under
+  (renaming it by hand does not break the match) and gets its size number refreshed. Status, notes, dates, tier,
+  states and every contact already on the row are kept; the sheet only fills what is blank.
+* **One row per club, per sport.** A club on the soccer list and the hockey list is two prospects, because each sport
+  is its own sale. A sheet tab can also carry a segment (Lacrosse Boys and Lacrosse Girls are separate programs at
+  most clubs), and the same name in two segments stays two rows.
+* **The same club spelled twice in a file ("Cityside" and "CitySide") is merged: the ranked
+  teams added up, the better tier kept, the states joined.
+* **A prospect that signs up is spotted by itself.** When a program on the customer list has the same name, the
+  prospect shows as signed up and names the program. The link is worked out on every read, never stored, so the
+  launch wipe (which empties programs and restarts their numbers) can never point a prospect at the wrong club.
+* **The list survives the launch wipe** (`pilot_wipe.KEEP`).
+* **Every CSV cell going out passes through `csv_safe.cell`.**
+"""
+from __future__ import annotations
+
+import csv
+import io
+from collections import Counter
+import re
+import sqlite3
+from typing import Any
+
+from . import clock
+from . import crm as crm_mod
+from . import csv_safe
+from . import sports as sports_mod
+
+STATUSES = (
+    ("new", "Not contacted"),
+    ("contacted", "Reached out"),
+    ("talking", "In conversation"),
+    ("signed_up", "Signed up"),
+    ("not_interested", "Not interested"),
+)
+STATUS_LABEL = dict(STATUSES)
+
+#: Words that say what a club is rather than which club it is, left out when matching names.
+_FILLER = {"the", "lacrosse", "lax", "club", "lc", "lcc", "inc", "llc", "and"}
+
+#: Header aliases, normalised (lowercase, letters and digits only).
+_HEADERS = {
+    "name": ("program", "club", "organization", "organisation", "name", "programname", "clubname", "team"),
+    "tier": ("tier", "priority"),
+    "ranked_teams": ("rankedteams", "sizesignal", "size", "teams", "teamcount", "numberofteams"),
+    "size_note": ("whatthesizesignalmeans", "sizesignalmeans", "sizenote", "sizesource"),
+    "gender": ("boysgirls", "boysorgirls", "gender"),
+    "states": ("states", "state", "location", "region"),
+    "contact_name": ("director", "contact", "contactname", "directorname", "owner"),
+    "contact_email": ("directoremailpublished", "directoremail", "email", "contactemail", "emailpublished"),
+    "contact_phone": ("phone", "directorphone", "contactphone"),
+    "website": ("website", "url", "site", "web"),
+    "sport": ("sport",),
+}
+MAX_ROWS = 5000
+MAX_BYTES = 2_000_000
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})?$")
+
+
+class ProspectError(ValueError):
+    """A file or an edit the list cannot take, said in words."""
+
+
+def name_key(name: str) -> str:
+    words = re.sub(r"[^a-z0-9]+", " ", (name or "").lower().replace("&", " and ")).split()
+    kept = [w for w in words if w not in _FILLER]
+    return " ".join(kept or words)
+
+
+def _norm(h: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (h or "").lower())
+
+
+def _columns(header: list[str]) -> dict[str, int]:
+    seen = [_norm(h) for h in header]
+    out: dict[str, int] = {}
+    for field, aliases in _HEADERS.items():
+        for a in aliases:
+            if a in seen and seen.index(a) not in out.values():
+                out[field] = seen.index(a)
+                break
+    return out
+
+
+def _gender(v: str) -> str:
+    v = (v or "").lower()
+    boys, girls = "boy" in v or "men" in v, "girl" in v or "women" in v
+    return "both" if "both" in v or (boys and girls) else "boys" if boys else "girls" if girls else ""
+
+
+def sport_key(raw: str) -> str:
+    s = sports_mod.normalize(raw)
+    return s.key if s else re.sub(r"[^a-z0-9]+", "_", (raw or "").lower()).strip("_")[:40] or "lacrosse"
+
+
+def _key(sport: str, segment: str, name: str) -> str:
+    return f"{sport}::{segment}::{name_key(name)}"
+
+
+def _int(v: str) -> int:
+    m = re.search(r"\d+", v or "")
+    return int(m.group()) if m else 0
+
+
+def _states(v: str) -> list[str]:
+    return [s for s in (p.strip().upper() for p in re.split(r"[,/;]+", v or "")) if s]
+
+
+def _website(v: str) -> str:
+    v = (v or "").strip()
+    if not v:
+        return ""
+    if re.match(r"^[a-z][a-z0-9+.-]*:", v, re.I) and not re.match(r"^https?://", v, re.I):
+        return ""  # mailto:, javascript: and the like are not a website
+    if not re.match(r"^https?://", v, re.I):
+        v = "https://" + v
+    return v if re.match(r"^https?://[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#][^\s<>\"']*)?$", v, re.I) else ""
+
+
+def parse(text: str, sport: str = "lacrosse", segment: str = "", size_note: str = "") -> dict[str, Any]:
+    """Read a prospect CSV into one entry per club. Returns {rows, merged, skipped, columns}."""
+    if len(text.encode("utf-8")) > MAX_BYTES:
+        raise ProspectError("That file is over 2 MB. Split it and import each part.")
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff")))
+    try:
+        header = next(reader)
+    except StopIteration:
+        raise ProspectError("That file is empty.") from None
+    cols = _columns(header)
+    if "name" not in cols:
+        raise ProspectError("No column for the club's name. Call it Program, Club or Name.")
+    groups: dict[str, list[dict[str, Any]]] = {}
+    merged = skipped = 0
+    for n, raw in enumerate(reader):
+        if n >= MAX_ROWS:
+            raise ProspectError(f"More than {MAX_ROWS} rows. Split the file and import each part.")
+
+        def get(f: str) -> str:
+            i = cols.get(f)
+            return raw[i].strip() if i is not None and i < len(raw) else ""
+
+        name = re.sub(r"\s+", " ", get("name"))[:120]
+        if not name_key(name):
+            skipped += 1
+            continue
+        row_sport = sport_key(get("sport")) if get("sport") else sport
+        key = _key(row_sport, segment, name)
+        email = get("contact_email").lower()
+        row = {
+            "name": name, "key": key, "sport": row_sport, "gender": _gender(get("gender")) or segment,
+            "size_note": (get("size_note") or size_note)[:300],
+            "tier": _int(get("tier")) or None, "ranked_teams": _int(get("ranked_teams")),
+            "states": _states(get("states")), "contact_name": get("contact_name")[:120],
+            "contact_email": email if _EMAIL.match(email) else "", "contact_phone": get("contact_phone")[:40],
+            "website": _website(get("website"))[:300],
+        }
+        # The same name in states that do not overlap is two clubs ("Lax Dawgs" in CA, "Dawgs" in PA).
+        same = groups.setdefault(key, [])
+        have = next((h for h in same if not h["states"] or not row["states"]
+                     or set(h["states"]) & set(row["states"])), None)
+        if have is None:
+            same.append(row)
+            continue
+        merged += 1
+        have["ranked_teams"] += row["ranked_teams"]
+        tiers = [t for t in (have["tier"], row["tier"]) if t]
+        have["tier"] = min(tiers) if tiers else None
+        have["states"] += [s for s in row["states"] if s not in have["states"]]
+        if have["gender"] != row["gender"] and row["gender"]:
+            have["gender"] = "both" if have["gender"] else row["gender"]
+        for f in ("contact_name", "contact_email", "contact_phone", "website"):
+            have[f] = have[f] or row[f]
+    out = [r for same in groups.values() for r in same]
+    return {"rows": out, "merged": merged, "skipped": skipped, "columns": sorted(cols)}
+
+
+def _listed(conn: sqlite3.Connection, key: str, states: list[str]) -> sqlite3.Row | None:
+    """The club already on the list under this name: the one whose states overlap, or either has none."""
+    for old in conn.execute("SELECT id, states FROM prospects WHERE name_key = ? OR name_key LIKE ? ORDER BY id",
+                            (key, key.replace("%", "").replace("_", "") + " | %")):
+        have = _states(old["states"])
+        if not have or not states or set(have) & set(states):
+            return old
+    return None
+
+
+def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", source: str = "", segment: str = "",
+               size_note: str = "") -> dict[str, Any]:
+    """Add new clubs and refresh the ones already listed. Status, notes and dates are never touched."""
+    got = parse(text, sport_key(sport), _gender(segment), size_note)
+    now = clock.now_utc().isoformat()
+    added = updated = 0
+    with conn:
+        for r in got["rows"]:
+            states = ", ".join(sorted(r["states"]))
+            old = _listed(conn, r["key"], r["states"])
+            if old is None:
+                taken = conn.execute("SELECT 1 FROM prospects WHERE name_key = ?", (r["key"],)).fetchone()
+                if taken:  # same name, somewhere else: a second club, told apart by where it plays
+                    r["key"] = f"{r['key']} | {min(r['states']) if r['states'] else '-'}"
+                conn.execute(
+                    "INSERT INTO prospects (name, name_key, sport, gender, size_note, tier, ranked_teams, states, "
+                    "contact_name, contact_email, contact_phone, website, source, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (r["name"], r["key"], r["sport"], r["gender"], r["size_note"], r["tier"], r["ranked_teams"],
+                     states, r["contact_name"],
+                     r["contact_email"], r["contact_phone"], r["website"], source[:200], now, now))
+                added += 1
+            else:
+                conn.execute(
+                    "UPDATE prospects SET gender = ?, size_note = ?, tier = COALESCE(tier, ?), ranked_teams = ?, "
+                    "states = CASE WHEN states <> '' THEN states ELSE ? END, "
+                    "contact_name = CASE WHEN contact_name = '' THEN ? ELSE contact_name END, "
+                    "contact_email = CASE WHEN contact_email = '' THEN ? ELSE contact_email END, "
+                    "contact_phone = CASE WHEN contact_phone = '' THEN ? ELSE contact_phone END, "
+                    "website = CASE WHEN website = '' THEN ? ELSE website END, updated_at = ? WHERE id = ?",
+                    (r["gender"], r["size_note"], r["tier"], r["ranked_teams"], states, r["contact_name"],
+                     r["contact_email"], r["contact_phone"], r["website"], now, old["id"]))
+                updated += 1
+    return {"added": added, "updated": updated, "merged": got["merged"], "skipped": got["skipped"],
+            "columns": got["columns"]}
+
+
+def _signed_up(conn: sqlite3.Connection) -> dict[tuple[str, str], dict[str, Any]]:
+    """Programs on the customer list, by (sport, name): a soccer club that signs up is not the hockey prospect."""
+    return {(o["sport"] or "", name_key(o["name"])): {"org_id": int(o["id"]), "name": o["name"]}
+            for o in crm_mod._customers(conn)}
+
+
+def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]]) -> dict[str, Any]:
+    prog = programs.get((r["sport"], name_key(r["name"])))
+    status = "signed_up" if prog else r["status"]
+    return {"id": r["id"], "name": r["name"], "sport": r["sport"], "sport_label": crm_mod.sport_label(r["sport"]),
+            "tier": r["tier"], "ranked_teams": r["ranked_teams"], "size_note": r["size_note"],
+            "gender": r["gender"], "states": r["states"],
+            "contact_name": r["contact_name"], "contact_email": r["contact_email"],
+            "contact_phone": r["contact_phone"], "website": r["website"], "status": status,
+            "status_label": STATUS_LABEL.get(status, status), "notes": r["notes"],
+            "last_contacted_on": r["last_contacted_on"], "follow_up_on": r["follow_up_on"],
+            "program": prog, "source": r["source"]}
+
+
+def listing(conn: sqlite3.Connection) -> dict[str, Any]:
+    programs = _signed_up(conn)
+    rows = [_row(r, programs) for r in conn.execute(
+        "SELECT * FROM prospects ORDER BY COALESCE(tier, 99), ranked_teams DESC, name COLLATE NOCASE, sport")]
+    today = clock.now_utc().date().isoformat()
+    counts = {k: 0 for k, _ in STATUSES}
+    for p in rows:
+        counts[p["status"]] = counts.get(p["status"], 0) + 1
+    return {
+        "prospects": rows,
+        "statuses": [{"key": k, "label": v, "count": counts.get(k, 0)} for k, v in STATUSES],
+        "tiers": sorted({p["tier"] for p in rows if p["tier"]}),
+        "sports": [{"sport": k, "label": crm_mod.sport_label(k), "count": n}
+                   for k, n in sorted(Counter(p["sport"] for p in rows).items(), key=lambda kv: -kv[1])],
+        "states": sorted({s for p in rows for s in _states(p["states"])}),
+        "totals": {"all": len(rows), "with_contact": sum(1 for p in rows if p["contact_email"]),
+                   "follow_up_due": sum(1 for p in rows if p["follow_up_on"] and p["follow_up_on"] <= today
+                                        and p["status"] not in ("signed_up", "not_interested"))},
+    }
+
+
+EDITABLE = ("status", "notes", "last_contacted_on", "follow_up_on", "contact_name", "contact_email",
+            "contact_phone", "website", "name", "states", "tier")
+
+
+def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any]) -> dict[str, Any] | None:
+    if conn.execute("SELECT 1 FROM prospects WHERE id = ?", (prospect_id,)).fetchone() is None:
+        return None
+    sets: dict[str, Any] = {}
+    for k, v in changes.items():
+        if k not in EDITABLE or v is None:
+            continue
+        v = str(v).strip()
+        if k == "status" and v not in STATUS_LABEL:
+            raise ProspectError("Pick a status from the list.")
+        if k in ("last_contacted_on", "follow_up_on") and not _DATE.match(v):
+            raise ProspectError("Dates are written 2027-01-15.")
+        if k == "contact_email":
+            v = v.lower()
+            if v and not _EMAIL.match(v):
+                raise ProspectError("That email address does not look complete.")
+        if k == "name":
+            v = re.sub(r"\s+", " ", v)
+            if not name_key(v):
+                raise ProspectError("The club needs a name.")
+            v = v[:120]
+        if k == "states":
+            v = ", ".join(sorted(set(_states(v))))
+        if k == "tier":
+            if v and not (v.isdigit() and 1 <= int(v) <= 9):
+                raise ProspectError("Tier is a number from 1 to 9, or blank.")
+            sets[k] = int(v) if v else None
+            continue
+        if k == "contact_phone" and v and not re.fullmatch(r"[0-9+().\- x]{7,40}", v, re.I):
+            raise ProspectError("That phone number does not look right.")
+        if k == "website" and v:
+            v = _website(v)
+            if not v:
+                raise ProspectError("That website address does not look right.")
+        sets[k] = v[:4000] if k == "notes" else v[:300]
+    if sets:
+        sets["updated_at"] = clock.now_utc().isoformat()
+        with conn:
+            conn.execute(f"UPDATE prospects SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?",  # noqa: S608 - keys from EDITABLE
+                         (*sets.values(), prospect_id))
+    r = conn.execute("SELECT * FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
+    return _row(r, _signed_up(conn))
+
+
+def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
+    with conn:
+        return conn.execute("DELETE FROM prospects WHERE id = ?", (prospect_id,)).rowcount > 0
+
+
+CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email", "phone", "website", "status",
+               "last_contacted", "follow_up", "signed_up_as", "notes")
+
+
+def to_csv(conn: sqlite3.Connection) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(CSV_COLUMNS)
+    for p in listing(conn)["prospects"]:
+        w.writerow([csv_safe.cell(v) for v in (
+            p["name"], p["sport_label"], p["gender"], p["tier"] or "", p["ranked_teams"], p["size_note"], p["states"],
+            p["contact_name"],
+            p["contact_email"], p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
+            p["follow_up_on"], (p["program"] or {}).get("name", ""), p["notes"])])
+    return buf.getvalue()

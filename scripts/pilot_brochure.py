@@ -228,14 +228,9 @@ def build(shots: pathlib.Path, webp: dict[str, str] | None) -> str:
       how consistent the tempo, how the range of motion held up as they tired.
       The footage stays in the camera buffer and is gone when the screen closes.</p>
       <p>This is enforced by the shape of the system rather than by a policy
-      page: no endpoint in the product accepts a video file, and no column in
-      the database stores one. A coach cannot request footage, because there is
-      no mechanism by which they could receive it.</p>
-      <p><b style="color:#fff">The one exception, stated plainly.</b> An athlete
-      can choose to send a coach one specific clip for feedback, and only when
-      a guardian has switched that permission on for that child. It is never
-      automatic, it is one clip at a time, it expires, and withdrawing consent
-      deletes it immediately. That is the whole of it.</p>
+      page: no endpoint in the product accepts an athlete's video, and no column
+      in the database stores one. A coach cannot request footage, because there
+      is no mechanism by which they could receive it. There are no exceptions.</p>
       <div class="grow"></div>
       <p style="font-size:9.6pt;color:#8FA8C0;max-width:38em">Every screenshot in
       this document is the running application with demonstration data, not a
@@ -370,7 +365,8 @@ def build(shots: pathlib.Path, webp: dict[str, str] | None) -> str:
       <div class="rule"></div>
       <h2>What a parent is shown, and what they are not.</h2>
       <p>Participation and wellbeing. No footage, and no ranking of their child
-      against other people's children. Consent is a switch a guardian holds,
+      against other people's children unless the director turns on their
+      team's leaderboard for parents. Consent is a switch a guardian holds,
       it is off until they turn it on, and an athlete whose guardian has not
       consented appears on the leaderboard without their name.</p>
       <figure class="tall">

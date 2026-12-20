@@ -15,6 +15,8 @@ services:
       OFFDAYS_DB_PATH: /data/offdays.db
       # What "today" is: which day a workout is dated and when a streak day ends. Nashville. See offdays/clock.py.
       OFFDAYS_TIMEZONE: America/Chicago
+      # No public list of every route (/docs, /openapi.json) on the server. See API_DOCS in offdays/api.py.
+      OFFDAYS_API_DOCS: "0"
     volumes:
       - offdays_data:/data
     ports:

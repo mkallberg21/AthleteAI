@@ -27,7 +27,7 @@ So the line is drawn by **who consumes a feature**, not by how valuable it is:
 * **A child can always train.** That rule predates this file and outranks it.
 
 What is left — the monthly report, the history beyond a month, peer context,
-film study, shared clips, other-sport tracking — is the parent product. A
+film study, other-sport tracking — is the parent product. A
 family that does not buy it loses nothing their child needs and nothing their
 coach relies on.
 
@@ -181,9 +181,6 @@ FEATURES: tuple[Feature, ...] = (
             "named teammates."),
     Feature("film", "Film study", Tier.HOUSEHOLD, Audience.ATHLETE,
             "Short clips with audio feedback, capped by age."),
-    Feature("shared_clips", "Coach video review", Tier.HOUSEHOLD,
-            Audience.ATHLETE,
-            "Send a coach one clip for feedback. Requires consent too."),
     Feature("multi_sport", "Other sports and transfer", Tier.HOUSEHOLD,
             Audience.ATHLETE,
             "What every drill is worth in their other sports."),

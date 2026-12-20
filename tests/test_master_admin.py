@@ -62,7 +62,7 @@ class TestTheDoor:
     def test_a_master_admin_gets_in_with_their_own_key_and_sees_every_program(self, w):
         made = key_of(w)
         assert made["key"].startswith(M.KEY_PREFIX) and len(made["key"]) > 40
-        assert w["client"].get("/api/admin/me", headers=h(made["key"])).json() == {"name": "Matt Kallberg"}
+        assert w["client"].get("/api/admin/me", headers=h(made["key"])).json()["name"] == "Matt Kallberg"
         seen = w["client"].get("/api/admin/overview", headers=h(made["key"])).json()
         assert sorted(p["name"] for p in seen["programs"]) == ["Nashville Dogs", "Other Club"]
 
@@ -95,7 +95,7 @@ class TestTheDoor:
 
     def test_the_operator_key_from_the_environment_still_works(self, w, monkeypatch):
         monkeypatch.setenv("OFFDAYS_ADMIN_KEY_SHA256", hashlib.sha256(b"the-operator-key").hexdigest())
-        assert w["client"].get("/api/admin/me", headers=h("the-operator-key")).json() == {"name": "Operator"}
+        assert w["client"].get("/api/admin/me", headers=h("the-operator-key")).json()["name"] == "Operator"
         opened = open_program(w, "the-operator-key")
         assert w["client"].get("/api/me", headers=h(opened["token"])).json()["master_admin"]["name"] == "Operator"
 

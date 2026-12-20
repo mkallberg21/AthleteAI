@@ -21,8 +21,12 @@ from __future__ import annotations
 import pytest
 
 from offdays import api as api_module
+from offdays import app_push
+from offdays import game_watch
+from offdays import second_step
 from offdays import health as health_module
 from offdays.db import connect
+from offdays import store as store_module
 from offdays.store import Store
 
 
@@ -37,10 +41,27 @@ def _isolated_api_store(tmp_path):
     api_module.REQUIRE_VERIFIED_SIGNUP = False
     health_module._probe_conn = api_module._store.conn
     health_module._db_ok = True
+    # No test may reach the real push service. The tests of it pass their own sender in.
+    previous_push = app_push.LIVE
+    app_push.LIVE = False
+    # Nor the real TV schedule. The tests of game of the week pass their own reader in.
+    previous_watch = game_watch.LIVE
+    game_watch.LIVE = False
+    # Signing in with a password is one step in every test but the tests of the second step.
+    previous_second = second_step.ENABLED
+    second_step.ENABLED = False
+    # Most fixtures import a roster on a program with no season dates. The rule that a roster waits for the dates
+    # is switched on by its own tests (tests/test_season_first.py).
+    previous_season = store_module.REQUIRE_SEASON_FOR_ROSTER
+    store_module.REQUIRE_SEASON_FOR_ROSTER = False
     try:
         yield
     finally:
         api_module.REQUIRE_VERIFIED_SIGNUP = previous_gate
+        app_push.LIVE = previous_push
+        game_watch.LIVE = previous_watch
+        second_step.ENABLED = previous_second
+        store_module.REQUIRE_SEASON_FOR_ROSTER = previous_season
         health_module._probe_conn, health_module._db_ok = previous_probe
         current = api_module._store
         api_module._store = previous

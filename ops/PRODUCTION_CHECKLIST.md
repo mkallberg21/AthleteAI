@@ -170,7 +170,7 @@ behind Cloudflare's proxy without the real-IP change in the nginx config (§1).
       (2026-09-28).
 - [ ] Guardian verification decision recorded: see
       `ops/GUARDIAN_VERIFICATION.md`. Decision: ______ (date ____)
-- [ ] Coach video consent **left off** for the pilot unless a guardian asks.
+- [x] No video from a player: the clip-sending feature is removed, so there is no consent to leave off.
       Clips live unencrypted in SQLite (README "Known limitations" #1).
 - [ ] Film study (third-party embeds) reviewed or disabled for this club.
 - [ ] Nothing seeded: the production DB must not contain `seed_demo.py` users.

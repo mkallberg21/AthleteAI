@@ -1,4 +1,4 @@
-// Terms at sign-up, the director's website switch, the operator's review, and the public list. As a person would.
+// Terms at sign-up, the director website switch, the operator take down, and the public banner list. As a person would.
 import { chromium, devices } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,6 +6,7 @@ import path from 'node:path';
 const base = process.argv[2] || 'http://127.0.0.1:8017';
 const out = process.argv[3] || '.';
 const OPKEY = 'k'.repeat(32);
+const TOKEN_KEY = 'offdays.token', ORG_KEY = 'offdays.org';
 fs.mkdirSync(out, { recursive: true });
 let bad = 0;
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
@@ -52,67 +53,63 @@ for (const [tag, ctx] of [['laptop', { ...devices['Desktop Chrome'], viewport: {
   check(await page.locator('#org-terms').isVisible(), `${tag}: the terms box is on the sign-up form`);
   check(!(await page.locator('#org-terms').isChecked()), `${tag}: it starts unticked`);
   check(await page.locator('.terms-check a[href="terms.html"]').count() === 1, `${tag}: it links to the terms`);
+  await page.fill('#org-email', 'dana@example.com');
   await page.locator('#create-org').click();
   check(/terms/i.test(await page.locator('#oerr').innerText()), `${tag}: leaving it empty is refused with a plain message`);
-  await page.screenshot({ path: path.join(out, `${tag}-signup.png`), fullPage: false });
 
-  // 2. Tick it and go.
-  await page.locator('#org-terms').check();
-  await page.locator('#create-org').click();
-  await page.waitForURL(/coach\.html/, { timeout: 15000 }).catch(() => {});
-  check(/coach\.html/.test(page.url()), `${tag}: with the box ticked the program is created and the director is in`);
+  // 2. Sign-up itself now verifies the email first, so the program is made through the API (terms accepted) and the
+  // director is signed in with its token.
+  const made = await (await fetch(base + '/api/orgs', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, sport: 'lacrosse', director_name: 'Dana Pierce', accept_terms: true }) })).json();
+  check(!!made.director?.token, `${tag}: the program is created with the terms accepted`);
+  await page.evaluate(([k, t, ok, o]) => { localStorage.setItem(k, t); localStorage.setItem(ok, String(o)); },
+    [TOKEN_KEY, made.director.token, ORG_KEY, made.org_id]);
+  await page.goto(`${base}/app/coach.html`);
 
-  // 3. Upload a badge through the dashboard, then the switch says "waiting".
+  // 3. Upload a badge through the dashboard: it goes on the website banner at once, nobody approves it.
   const dashboardHasBadgeCard = await page.locator('#badge-card').count();
   check(dashboardHasBadgeCard === 1, `${tag}: the badge card exists`);
+  await page.locator('#wizard-skip').click({ timeout: 1500 }).catch(() => {});
   await page.locator('button[data-tab="settings"]').click();
   await page.locator('#badge-card').waitFor({ state: 'visible' });
   await page.setInputFiles('#badge-file', png);
-  await page.waitForFunction(() => /waiting|looking/i.test(document.getElementById('show-note')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => /is in the banner/i.test(document.getElementById('show-note')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
   check(await page.locator('#show-site').isChecked(), `${tag}: "Show my program on the website" is on, from the terms`);
-  check(/looking at your badge/i.test(await page.locator('#show-note').innerText()), `${tag}: it says we are looking at it, not that it is live`);
-  check(!(await pub()).some((p) => p.name === name), `${tag}: it is not public yet`);
-  await page.locator('#badge-card').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: path.join(out, `${tag}-director-waiting.png`) });
-
-  // 4. The operator opens the page, sees the image and approves it.
-  const op = await (await browser.newContext(ctx)).newPage();
-  await op.goto(`${base}/admin`);
-  await op.fill('#key', OPKEY);
-  await op.locator('#enter').click();
-  await op.locator('#wall-card').waitFor({ state: 'visible' });
-  await op.waitForFunction((n) => document.getElementById('wall').innerText.includes(n), name, { timeout: 15000 });
-  const row = op.locator('#wall .prog', { hasText: name });
-  check(await row.locator('img').count() === 1, `${tag}: the operator sees the image to judge`);
-  check(/Waiting for you/.test(await row.innerText()), `${tag}: it is listed as waiting`);
-  await op.screenshot({ path: path.join(out, `${tag}-operator.png`) });
-  await row.getByRole('button', { name: 'Approve' }).click();
-  await op.waitForFunction((n) => /Live on the website/.test(document.querySelector('#wall').innerText) && document.getElementById('wall').innerText.includes(n), name, { timeout: 15000 });
-  check((await pub()).some((p) => p.name === name), `${tag}: after approval it is on the public list`);
+  check(/is in the banner/i.test(await page.locator('#show-note').innerText()), `${tag}: it says the badge is in the banner`);
+  check((await pub()).some((p) => p.name === name), `${tag}: it is public straight away, with no approval`);
   const mine = (await pub()).find((p) => p.name === name);
   check(mine && Object.keys(mine).sort().join() === 'logo,name,sport', `${tag}: the public list shows only name, sport and logo`);
+  await page.locator('#badge-card').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(out, `${tag}-director-live.png`) });
 
-  // 5. The director turns it off; it is gone at once. Turning it on again brings the approved image back.
-  await page.reload();
-  await page.locator('button[data-tab="settings"]').click();
-  await page.locator('#badge-card').waitFor({ state: 'visible' });
-  await page.waitForFunction(() => /on the list/i.test(document.getElementById('show-note')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
-  check(/on the list/i.test(await page.locator('#show-note').innerText()), `${tag}: the director is told it is live`);
+  // 4. The director turns it off; it is gone at once. Turning it on again brings it back.
   await page.locator('#show-site').uncheck();
   await page.waitForFunction(() => /not shown/i.test(document.getElementById('show-note').textContent), null, { timeout: 10000 }).catch(() => {});
   check(!(await pub()).some((p) => p.name === name), `${tag}: turning it off removes it from the public list at once`);
   check(/not shown/i.test(await page.locator('#show-note').innerText()), `${tag}: and says so`);
   await page.locator('#show-site').check();
-  await page.waitForFunction(() => /on the list/i.test(document.getElementById('show-note').textContent), null, { timeout: 10000 }).catch(() => {});
-  check((await pub()).some((p) => p.name === name), `${tag}: turning it back on restores the approved image`);
+  await page.waitForFunction(() => /banner/i.test(document.getElementById('show-note').textContent), null, { timeout: 10000 }).catch(() => {});
+  check((await pub()).some((p) => p.name === name), `${tag}: turning it back on shows it again`);
 
-  // 6. The operator can take it down, and it stays down.
-  await op.reload();
-  await op.fill('#key', OPKEY); await op.locator('#enter').click();
+  // 5. The operator sees it on the banner list with no Approve button, and can take it down and put it back.
+  const op = await (await browser.newContext(ctx)).newPage();
+  await op.goto(`${base}/admin`);
+  await op.fill('#key', OPKEY);
+  await op.locator('#enter').click();
+  await op.locator('[data-page="money"]').click({ timeout: 5000 }).catch(() => {});
+  await op.locator('#wall-card').waitFor({ state: 'visible' });
   await op.waitForFunction((n) => document.getElementById('wall').innerText.includes(n), name, { timeout: 15000 });
-  await op.locator('#wall .prog', { hasText: name }).getByRole('button', { name: 'Take down' }).click();
-  await op.waitForTimeout(800);
+  const row = op.locator('#wall .prog', { hasText: name });
+  check(await row.locator('img').count() === 1, `${tag}: the operator sees the image`);
+  check(/On the website/.test(await row.innerText()) && await row.getByRole('button', { name: 'Approve' }).count() === 0,
+    `${tag}: listed as on the website, nothing to approve`);
+  await op.locator('#wall-card').screenshot({ path: path.join(out, `${tag}-operator.png`) });
+  await row.getByRole('button', { name: 'Take down' }).click();
+  await op.waitForFunction((n) => /Taken down/.test(document.getElementById('wall').innerText), name, { timeout: 10000 }).catch(() => {});
   check(!(await pub()).some((p) => p.name === name), `${tag}: the operator taking it down removes it`);
+  await op.locator('#wall .prog', { hasText: name }).getByRole('button', { name: 'Put back' }).click();
+  await op.waitForTimeout(800);
+  check((await pub()).some((p) => p.name === name), `${tag}: putting it back shows it again`);
 
   check(errors.length === 0, `${tag}: no script errors${errors.length ? ' ' + errors[0] : ''}`);
 }

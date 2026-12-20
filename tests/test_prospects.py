@@ -1,0 +1,259 @@
+"""The operator's prospect list: imported from a sheet, worked by hand, never lost on a re-import or at launch."""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import offdays.api as api_module
+from offdays import admin as admin_mod
+from offdays import pilot_wipe
+from offdays import prospects as P
+from offdays.db import connect
+from offdays.store import Store
+
+KEY = "p" * 32
+H = {"Authorization": f"Bearer {KEY}"}
+ROOT = Path(__file__).resolve().parents[1]
+
+SHEET = (
+    "Tier,Program,Ranked teams,States,Director,Director email (published),Website\n"
+    '1,Team 91,114,"AZ, CO, CT",Brian Spallina,info@team91lacrosse.com,https://www.team91lacrosse.com\n'
+    '1,Mad Dog Lacrosse,59,"CA, ID",,,\n'
+    "4,Cityside,5,WA,,,\n"
+    "5,CitySide,1,WA,,,\n"
+    "4,Dawgs LC,5,PA,,,\n"
+    "5,Lax Dawgs,1,CA,,,\n"
+    "5,Westward LC,1,NV,,not-an-email,javascript:alert(1)\n"
+    ",,3,MD,,,\n"
+    '5,"=HYPERLINK(""http://x"")",1,MD,,,\n'
+)
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    api_module._store = Store(connect(tmp_path / "t.db"))
+    monkeypatch.setenv("OFFDAYS_ADMIN_KEY_SHA256", hashlib.sha256(KEY.encode()).hexdigest())
+    admin_mod._FAILS.clear()
+    yield TestClient(api_module.app)
+    api_module._store = None
+    admin_mod._FAILS.clear()
+
+
+def load(client, text=SHEET):
+    r = client.post("/api/admin/prospects/import", headers=H, json={"content": text, "source": "sheet.csv"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def listing(client):
+    r = client.get("/api/admin/prospects", headers=H)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def by_name(client, name):
+    return next(p for p in listing(client)["prospects"] if p["name"] == name)
+
+
+class TestImport:
+    def test_one_row_per_club_in_tier_order(self, client):
+        got = load(client)
+        assert got == {"added": 7, "updated": 0, "merged": 1, "skipped": 1,
+                       "columns": ["contact_email", "contact_name", "name", "ranked_teams", "states", "tier",
+                                   "website"]}
+        names = [p["name"] for p in listing(client)["prospects"]]
+        assert names[:2] == ["Team 91", "Mad Dog Lacrosse"]
+        t91 = by_name(client, "Team 91")
+        assert (t91["tier"], t91["ranked_teams"], t91["states"], t91["contact_name"], t91["contact_email"]) == \
+            (1, 114, "AZ, CO, CT", "Brian Spallina", "info@team91lacrosse.com")
+        assert t91["status"] == "new" and t91["status_label"] == "Not contacted"
+
+    def test_the_same_club_spelled_twice_is_joined(self, client):
+        load(client)
+        city = [p for p in listing(client)["prospects"] if p["name"].lower() == "cityside"]
+        assert len(city) == 1 and city[0]["ranked_teams"] == 6 and city[0]["tier"] == 4
+
+    def test_the_same_name_in_another_state_is_another_club(self, client):
+        load(client)
+        dawgs = {p["name"]: p["states"] for p in listing(client)["prospects"] if "Dawgs" in p["name"]}
+        assert dawgs == {"Dawgs LC": "PA", "Lax Dawgs": "CA"}
+        load(client)  # and stays two on the next import
+        assert len([p for p in listing(client)["prospects"] if "Dawgs" in p["name"]]) == 2
+
+    def test_a_bad_email_or_unsafe_website_is_left_blank(self, client):
+        load(client)
+        w = by_name(client, "Westward LC")
+        assert w["contact_email"] == "" and w["website"] == ""
+
+    def test_importing_again_keeps_the_operators_work(self, client):
+        load(client)
+        pid = by_name(client, "Mad Dog Lacrosse")["id"]
+        r = client.put(f"/api/admin/prospects/{pid}", headers=H, json={
+            "status": "talking", "notes": "Call back after tryouts", "follow_up_on": "2027-01-15",
+            "contact_name": "Jamie Ortiz", "contact_email": "jamie@example.com"})
+        assert r.status_code == 200, r.text
+        again = load(client, SHEET.replace("Mad Dog Lacrosse,59", "Mad Dog Lacrosse,61"))
+        assert again["added"] == 0 and again["updated"] == 7
+        p = by_name(client, "Mad Dog Lacrosse")
+        assert p["ranked_teams"] == 61
+        assert (p["status"], p["notes"], p["follow_up_on"], p["contact_name"], p["contact_email"]) == \
+            ("talking", "Call back after tryouts", "2027-01-15", "Jamie Ortiz", "jamie@example.com")
+
+    def test_a_file_without_a_name_column_is_refused_in_words(self, client):
+        r = client.post("/api/admin/prospects/import", headers=H, json={"content": "Tier,States\n1,MD\n"})
+        assert r.status_code == 400 and "name" in r.json()["detail"]
+
+
+class TestWorkingTheList:
+    def test_status_dates_and_contacts_are_checked(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        for body in ({"status": "maybe"}, {"follow_up_on": "next week"}, {"contact_email": "nope"},
+                     {"website": "javascript:alert(1)"}):
+            assert client.put(f"/api/admin/prospects/{pid}", headers=H, json=body).status_code == 400, body
+        assert client.put("/api/admin/prospects/9999", headers=H, json={"status": "new"}).status_code == 404
+
+    def test_the_club_details_can_be_corrected_and_survive_a_reimport(self, client):
+        load(client)
+        pid = by_name(client, "Westward LC")["id"]
+        r = client.put(f"/api/admin/prospects/{pid}", headers=H, json={
+            "name": "Westward Lacrosse Club", "states": "nv, ca", "tier": "3", "contact_name": "Sam Lee",
+            "contact_phone": "(702) 555-0199", "website": "westwardlax.com", "contact_email": "sam@westwardlax.com"})
+        assert r.status_code == 200, r.text
+        got = r.json()
+        assert (got["name"], got["states"], got["tier"], got["contact_phone"], got["website"]) == \
+            ("Westward Lacrosse Club", "CA, NV", 3, "(702) 555-0199", "https://westwardlax.com")
+        # the next import of the sheet still finds this club, and keeps what was typed
+        assert load(client)["added"] == 0
+        p = by_name(client, "Westward Lacrosse Club")
+        assert (p["contact_name"], p["contact_phone"], p["website"], p["tier"], p["states"]) == \
+            ("Sam Lee", "(702) 555-0199", "https://westwardlax.com", 3, "CA, NV")
+        client.put(f"/api/admin/prospects/{pid}", headers=H, json={"tier": ""})
+        assert by_name(client, "Westward Lacrosse Club")["tier"] is None
+        for body in ({"name": "  "}, {"tier": "12"}, {"tier": "x"}, {"contact_phone": "call me"}):
+            assert client.put(f"/api/admin/prospects/{pid}", headers=H, json=body).status_code == 400, body
+
+    def test_follow_ups_due_are_counted(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        client.put(f"/api/admin/prospects/{pid}", headers=H, json={"follow_up_on": "2020-01-01"})
+        assert listing(client)["totals"]["follow_up_due"] == 1
+        client.put(f"/api/admin/prospects/{pid}", headers=H, json={"status": "not_interested"})
+        assert listing(client)["totals"]["follow_up_due"] == 0
+
+    def test_a_club_that_starts_a_program_shows_as_signed_up(self, client):
+        load(client)
+        made = client.post("/api/orgs", json={"name": "Mad Dog", "sport": "lacrosse", "accept_terms": True,
+                                              "director_name": "Dana"})
+        assert made.status_code == 201, made.text
+        p = by_name(client, "Mad Dog Lacrosse")
+        assert p["status"] == "signed_up" and p["program"]["name"] == "Mad Dog"
+        assert next(s for s in listing(client)["statuses"] if s["key"] == "signed_up")["count"] == 1
+
+    def test_take_off_the_list(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        assert client.delete(f"/api/admin/prospects/{pid}", headers=H).status_code == 200
+        assert all(p["name"] != "Team 91" for p in listing(client)["prospects"])
+
+    def test_the_download_is_safe_to_open_in_a_spreadsheet(self, client):
+        load(client)
+        r = client.get("/api/admin/prospects.csv", headers=H)
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+        rows = list(csv.reader(io.StringIO(r.text)))
+        assert rows[0] == list(P.CSV_COLUMNS) and len(rows) == 8
+        assert any(row[0].startswith("'=HYPERLINK") for row in rows[1:])
+
+
+class TestManySports:
+    SOCCER = ("Tier,Program,Size signal,States,Boys/Girls,Director,Director email (published),Website,"
+              "What the size signal means\n"
+              "1,Mad Dog,40,\"CA, ID\",Both,,,,Ranked teams on USA Rank\n"
+              "2,Concorde Fire Soccer Club,240,GA,Boys,,,,Ranked teams on USA Rank\n")
+
+    def test_the_same_club_on_two_sports_is_two_prospects(self, client):
+        load(client)
+        r = client.post("/api/admin/prospects/import", headers=H, json={"content": self.SOCCER, "sport": "Soccer"})
+        assert r.status_code == 200 and r.json()["added"] == 2, r.text
+        dogs = sorted((p["sport"], p["ranked_teams"]) for p in listing(client)["prospects"]
+                      if p["name"].startswith("Mad Dog"))
+        assert dogs == [("lacrosse", 59), ("soccer", 40)]
+        cf = by_name(client, "Concorde Fire Soccer Club")
+        assert (cf["gender"], cf["size_note"], cf["sport_label"]) == ("boys", "Ranked teams on USA Rank", "Soccer")
+        assert {s["sport"]: s["count"] for s in listing(client)["sports"]} == {"lacrosse": 7, "soccer": 2}
+
+    def test_boys_and_girls_tabs_stay_separate(self, client):
+        for seg, teams in (("boys", 59), ("girls", 12)):
+            text = f'Tier,Program,Ranked teams,States\n1,Mad Dog Lacrosse,{teams},"CA, ID"\n'
+            r = client.post("/api/admin/prospects/import", headers=H,
+                            json={"content": text, "sport": "lacrosse", "segment": seg})
+            assert r.json()["added"] == 1
+        rows = sorted((p["gender"], p["ranked_teams"]) for p in listing(client)["prospects"])
+        assert rows == [("boys", 59), ("girls", 12)]
+        # importing the boys tab again refreshes the boys row only
+        client.post("/api/admin/prospects/import", headers=H, json={
+            "content": 'Tier,Program,Ranked teams,States\n1,Mad Dog Lacrosse,61,"CA, ID"\n', "segment": "boys"})
+        assert sorted(p["ranked_teams"] for p in listing(client)["prospects"]) == [12, 61]
+
+    def test_a_soccer_program_does_not_sign_up_the_lacrosse_prospect(self, client):
+        load(client)
+        client.post("/api/orgs", json={"name": "Mad Dog", "sport": "soccer", "accept_terms": True,
+                                       "director_name": "Dana"})
+        assert by_name(client, "Mad Dog Lacrosse")["program"] is None
+
+    def test_the_big_list_comes_compressed(self, client):
+        load(client)
+        r = client.get("/api/admin/prospects", headers={**H, "Accept-Encoding": "gzip"})
+        assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
+        assert len(r.json()["prospects"]) == 7
+
+
+class TestOnlyTheOperator:
+    def test_no_key_or_a_directors_sign_in_is_refused(self, client):
+        load(client)
+        made = client.post("/api/orgs", json={"name": "Some Club", "sport": "lacrosse", "accept_terms": True,
+                                              "director_name": "Dana"}).json()
+        dh = {"Authorization": f"Bearer {made['director']['token']}"}
+        for h in ({}, dh):
+            admin_mod._FAILS.clear()  # each refusal counts toward the lockout; this test is about the 401
+            assert client.get("/api/admin/prospects", headers=h).status_code == 401
+            assert client.get("/api/admin/prospects.csv", headers=h).status_code == 401
+            assert client.post("/api/admin/prospects/import", headers=h, json={"content": SHEET}).status_code == 401
+            admin_mod._FAILS.clear()
+            assert client.put("/api/admin/prospects/1", headers=h, json={"status": "talking"}).status_code == 401
+            assert client.delete("/api/admin/prospects/1", headers=h).status_code == 401
+
+    def test_no_other_module_reads_the_list(self):
+        for path in (ROOT / "offdays").rglob("*.py"):
+            if path.name in ("prospects.py", "db.py", "pilot_wipe.py", "admin.py"):
+                continue
+            assert "prospects" not in path.read_text(encoding="utf-8"), path
+
+
+class TestLinksOnThePage:
+    HTML = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+
+    def test_web_addresses_in_notes_and_websites_are_links(self):
+        assert "function linkify(text)" in self.HTML and "return esc(text).replace(/https?:" in self.HTML
+        assert "${linkify(p.notes)}" in self.HTML and "${linkify(n.body)}" in self.HTML
+        assert "esc(siteLabel(p.website))" in self.HTML
+        assert self.HTML.count('target="_blank" rel="noopener noreferrer"') >= 3
+
+
+class TestTheLaunchWipeKeepsIt:
+    def test_prospects_survive_the_wipe(self, client, tmp_path):
+        load(client)
+        conn = api_module._store.conn
+        client.post("/api/orgs", json={"name": "Mad Dog", "sport": "lacrosse", "accept_terms": True,
+                                       "director_name": "Dana"})
+        assert "prospects" in pilot_wipe.KEEP
+        pilot_wipe.wipe(conn, tmp_path / "uploads")
+        left = listing(client)["prospects"]
+        assert len(left) == 7
+        # the program is gone, so the club is a prospect again rather than linked to whoever gets its old id
+        assert by_name(client, "Mad Dog Lacrosse")["program"] is None

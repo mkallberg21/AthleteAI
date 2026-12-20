@@ -4,16 +4,19 @@
 // sensors available to it. Rep counting is the web app's own code, unchanged, so a count in this app is the
 // same count a browser gives. What is native here is everything around it: opening sign-in links, keeping the
 // screen awake during a drill, the back button, and a plain screen when there is no connection.
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { WebView as RNWebView } from 'react-native-webview';
-import type { WebViewNavigation, WebViewProps } from 'react-native-webview';
+import type { WebViewMessageEvent, WebViewNavigation, WebViewProps } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
 
+import { authFromPage, pageForPush } from './src/bridge';
 import { HOME, isTraining, pageForLink, verdict } from './src/links';
+import { onTapped, setSignedIn } from './src/push';
 
 // react-native-webview's props collapse to `never` under React 19's strict types; this is the one place that says so.
 type WebHandle = { reload: () => void; goBack: () => void };
@@ -22,10 +25,15 @@ const WebView = RNWebView as unknown as React.ComponentType<WebViewProps & { ref
 const INK = '#0A0A0B';
 const BLUE = '#008BFD';
 const AWAKE = 'drill';
+// Expo Go (the try-it-out app) is not ours, so its settings do not name our site as app-bound and the page would be
+// refused. There the limit is off; in the real build it is on. Saved pages and the offline queue need the real build.
+const OUR_BUILD = Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 
 export default function App() {
   const web = useRef<WebHandle>(null);
-  const [page, setPage] = useState<string | null>(null);
+  // `n` goes up every time a link or a notification asks for a page, so asking for the page already showing still opens it.
+  const [page, setShown] = useState<{ uri: string; n: number } | null>(null);
+  const setPage = useCallback((uri: string) => setShown((was) => ({ uri, n: (was?.n ?? 0) + 1 })), []);
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const canGoBack = useRef(false);
@@ -40,8 +48,10 @@ export default function App() {
       const target = pageForLink(url);
       if (target) { setOffline(false); setPage(target); }
     });
-    return () => { alive = false; sub.remove(); };
-  }, []);
+    // A tapped notification opens the page the alert is about.
+    const untap = onTapped((link) => { setOffline(false); setPage(pageForPush(link)); });
+    return () => { alive = false; sub.remove(); untap(); };
+  }, [setPage]);
 
   // Android's back button goes back a page before it leaves the app.
   useEffect(() => {
@@ -68,6 +78,12 @@ export default function App() {
     return what === 'load';
   }, []);
 
+  // The page says who is signed in, so this phone can be registered for that person's alerts (src/push.ts).
+  const onMessage = useCallback((e: WebViewMessageEvent) => {
+    const auth = authFromPage(e.nativeEvent.data, e.nativeEvent.url);
+    if (auth) setSignedIn(auth.token);
+  }, []);
+
   const retry = useCallback(() => {
     setOffline(false);
     setLoaded(false);
@@ -79,8 +95,10 @@ export default function App() {
       <StatusBar style="light" />
       {page !== null && (
         <WebView
+          key={page.n}
           ref={web}
-          source={{ uri: page }}
+          source={{ uri: page.uri }}
+          onMessage={onMessage}
           style={[styles.fill, offline && styles.gone]}
           containerStyle={styles.fill}
           originWhitelist={['https://*', 'about:*', 'mailto:*', 'tel:*', 'sms:*']}
@@ -96,7 +114,7 @@ export default function App() {
           allowsInlineMediaPlayback
           mediaPlaybackRequiresUserAction={false}
           // Lets the site keep its saved pages and offline queue on iPhone (Info.plist WKAppBoundDomains).
-          limitsNavigationsToAppBoundDomains
+          limitsNavigationsToAppBoundDomains={OUR_BUILD}
           domStorageEnabled
           javaScriptEnabled
           setSupportMultipleWindows={false}

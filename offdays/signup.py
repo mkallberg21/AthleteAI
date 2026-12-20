@@ -100,15 +100,17 @@ def _send(conn: sqlite3.Connection, address: str, org_name: str, who: str, token
         return False
 
 
-def _issue(conn: sqlite3.Connection, address: str, org_name: str, sport: str, director_name: str) -> str:
+def _issue(conn: sqlite3.Connection, address: str, org_name: str, sport: str, director_name: str,
+           phone: str = "") -> str:
     token = secrets.token_urlsafe(32)
     now = _now()
     # The live link is retired rather than deleted: it can no longer be used, but it still counts toward the daily limit.
     conn.execute("UPDATE program_signups SET used_at = ? WHERE email = ? AND used_at IS NULL", (_iso(now), address))
     conn.execute(
-        "INSERT INTO program_signups(email, org_name, sport, director_name, token_hash, created_at, expires_at) "
-        "VALUES (?,?,?,?,?,?,?)",
-        (address, org_name, sport, director_name, _digest(token), _iso(now), _iso(now + timedelta(hours=LINK_HOURS))))
+        "INSERT INTO program_signups(email, org_name, sport, director_name, phone, token_hash, created_at, expires_at) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (address, org_name, sport, director_name, phone, _digest(token), _iso(now),
+         _iso(now + timedelta(hours=LINK_HOURS))))
     conn.commit()
     return token
 
@@ -119,7 +121,16 @@ def forget_old(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def start(conn: sqlite3.Connection, *, org_name: str, sport: str, director_name: str, email: str) -> dict[str, Any]:
+def clean_phone(raw: str | None) -> str:
+    """A phone number as typed, trimmed; "" when blank. Raises SignupError when it cannot be a phone number."""
+    v = " ".join((raw or "").split())[:40]
+    if v and len([c for c in v if c.isdigit()]) < 7:
+        raise SignupError("That phone number looks too short. Include the area code.")
+    return v
+
+
+def start(conn: sqlite3.Connection, *, org_name: str, sport: str, director_name: str, email: str,
+          phone: str = "") -> dict[str, Any]:
     """Hold the details and email the verify link. Raises SignupError for what the person can fix.
 
     Returns {"sent": bool}. `sent` is False when the server cannot send at all (the caller says so) or when the address already
@@ -129,6 +140,7 @@ def start(conn: sqlite3.Connection, *, org_name: str, sport: str, director_name:
     director_name = " ".join((director_name or "").split())
     if not org_name or not director_name:
         raise SignupError("A program name and your name, please.")
+    phone = clean_phone(phone)
     try:
         address = pw.check_email(email)
     except pw.PasswordError as exc:
@@ -140,7 +152,7 @@ def start(conn: sqlite3.Connection, *, org_name: str, sport: str, director_name:
     if _recent(conn, address) >= DAILY_LIMIT:
         return {"sent": False, "mail": True}
     forget_old(conn)
-    token = _issue(conn, address, org_name, sport, director_name)
+    token = _issue(conn, address, org_name, sport, director_name, phone)
     return {"sent": _send(conn, address, org_name, director_name, token), "mail": True}
 
 
@@ -150,11 +162,11 @@ def resend(conn: sqlite3.Connection, email: str) -> dict[str, Any]:
         return {"sent": False, "mail": False}
     address = (email or "").strip().lower()
     row = conn.execute(
-        "SELECT org_name, sport, director_name FROM program_signups WHERE email = ? AND created_at >= ? "
+        "SELECT org_name, sport, director_name, phone FROM program_signups WHERE email = ? AND created_at >= ? "
         "ORDER BY id DESC LIMIT 1", (address, _iso(_now() - timedelta(days=KEEP_DAYS)))).fetchone()
     if row is None or _taken(conn, address) or _recent(conn, address) >= DAILY_LIMIT:
         return {"sent": False, "mail": True}
-    token = _issue(conn, address, row["org_name"], row["sport"], row["director_name"])
+    token = _issue(conn, address, row["org_name"], row["sport"], row["director_name"], row["phone"])
     return {"sent": _send(conn, address, row["org_name"], row["director_name"], token), "mail": True}
 
 
@@ -200,6 +212,8 @@ def finish(store: Any, token: str, password: str) -> dict[str, Any] | None:
     # The address is the director's contact address as well, so the "how the program reaches you" step only asks for a mobile.
     director = store.create_user(org_id, "director", row["director_name"], email=row["email"])
     uid = int(director["id"])
+    if row["phone"]:  # given on the start form: the "how the program reaches you" step is then already done
+        conn.execute("UPDATE users SET phone = ? WHERE id = ?", (row["phone"], uid))
     pw.set_first(conn, uid, row["email"], password)
     conn.execute("UPDATE credentials SET email_verified_at = ?, updated_at = ? WHERE user_id = ?",
                  (_iso(_now()), _iso(_now()), uid))

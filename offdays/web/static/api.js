@@ -18,6 +18,17 @@ export function masterPass() {
   try { return sessionStorage.getItem(MASTER_KEY); } catch { return null; }
 }
 
+// Inside the 0FFDAYS phone app: say who is signed in (or that nobody is), so the app can register this phone for
+// that person's alerts and stop when they sign out. In a browser there is no app to tell and this does nothing.
+// A master admin's look at a program is never told: it is not that person's sign-in.
+function tellApp(token) {
+  try {
+    const app = window.ReactNativeWebView;
+    if (app && !masterPass()) app.postMessage(JSON.stringify({ type: 'offdays-auth', token: token || null }));
+  } catch { /* no app, or it is not listening */ }
+}
+try { tellApp(localStorage.getItem(TOKEN_KEY)); } catch { /* private mode */ }
+
 export function getToken() {
   const pass = masterPass();
   if (pass) return pass;
@@ -30,6 +41,8 @@ export function setToken(t) {
     return;
   }
   try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+  if (!t) markReview(false);
+  tellApp(t);
 }
 export function logout() {
   if (masterPass()) { setToken(null); location.href = '/app/admin.html'; return; }
@@ -266,3 +279,51 @@ export function renderShotStanding(s, { viewer = 'athlete' } = {}) {
       No other player's name or speed is shown, here or anywhere.</div>
   </div>`;
 }
+
+// The app store review program only (scripts/review_account.py): one sign-in for the reviewers, with a bar at the
+// top of every page to look at the app as the program's director, a coach, a parent or an athlete. The server
+// refuses the switch for anyone in any other program, and nobody else ever has the mark that shows the bar.
+const REVIEW_KEY = 'offdays.review';
+export function markReview(on) {
+  try { on ? localStorage.setItem(REVIEW_KEY, '1') : localStorage.removeItem(REVIEW_KEY); } catch { /* private mode */ }
+}
+const REVIEW_ROLES = [['director', 'Director'], ['coach', 'Coach'], ['parent', 'Parent'], ['athlete', 'Athlete']];
+function reviewBar() {
+  let on = false;
+  try { on = localStorage.getItem(REVIEW_KEY) === '1' && !!localStorage.getItem(TOKEN_KEY); } catch { /* private mode */ }
+  if (!on || masterPass() || document.getElementById('review-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'review-bar';
+  bar.setAttribute('role', 'navigation');
+  bar.setAttribute('aria-label', 'App review: view as');
+  bar.style.cssText = 'position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;'
+    + 'padding:0.5rem 0.75rem;background:#16233f;color:#fff;font-size:0.85rem;border-bottom:1px solid #2c3f66;';
+  const label = document.createElement('b');
+  label.textContent = 'App review account. View as:';
+  bar.appendChild(label);
+  for (const [role, text] of REVIEW_ROLES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tiny';
+    b.textContent = text;
+    b.dataset.reviewAs = role;
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        const res = await fetch('/api/review/view-as', { method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ role }) });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.detail || 'Could not switch.');
+        setToken(out.token);
+        window.location.href = out.home;
+      } catch (ex) { b.disabled = false; alert(ex.message); }
+    });
+    bar.appendChild(b);
+  }
+  document.body.prepend(bar);
+}
+try {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reviewBar);
+  else reviewBar();
+} catch { /* not a page */ }

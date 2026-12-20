@@ -113,6 +113,9 @@ class TestTheInventoryIsAccurate:
         # of the health check, they are the health check. There is no
         # portable spelling of them, which is precisely why they are counted.
         "health.py": "wal_checkpoint and integrity_check probes",
+        # One run, on SQLite, before launch: foreign keys off for one transaction, then foreign_key_check,
+        # checkpoint and integrity_check prove the wipe left a sound file. Delete with the module after January 2027.
+        "pilot_wipe.py": "the one-time pilot wipe: foreign_key_check, checkpoint, integrity_check",
     }
 
     def test_connect_happens_only_where_it_is_meant_to(self):

@@ -30,6 +30,35 @@
   .actions input{flex:1 1 220px;max-width:340px}
   .note{padding:12px 14px;border-radius:var(--radius-sm);background:var(--surface-2);margin-top:10px}
   .tabs button.on{background:var(--accent);color:#fff}
+  .pagetabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  /* The full :not() chain, or the stylesheet's general button rule wins and every button is a full-width slab. */
+  .pagetabs button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;min-height:38px;padding:8px 18px;background:var(--surface-2);color:var(--text);border:1px solid var(--border-light);border-radius:999px;box-shadow:none;font-size:.92rem}
+  .pagetabs button.on:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){background:var(--accent);color:#fff;border-color:var(--accent)}
+  .crm-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}
+  .crm-filters select,.crm-filters input{width:auto;flex:0 1 220px;margin:0}
+  .crm-filters button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn),
+  .detail .actions button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;flex:0 0 auto;min-height:40px;padding:8px 16px;font-size:.92rem}
+  .chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;background:var(--surface-2);color:var(--muted);margin-right:4px}
+  .chip.stage-training{background:rgba(47,191,113,.18);color:#2fbf71}
+  .chip.stage-gone_quiet{background:rgba(255,92,92,.18);color:var(--danger)}
+  .chip.stage-families_joining,.chip.stage-roster_in{background:rgba(0,139,253,.18);color:var(--accent)}
+  .flag{color:#ffb800;font-size:.86rem;margin-top:4px}
+  .flag.hot{color:var(--danger)}
+  .sport-table{width:100%;border-collapse:collapse;font-size:.88rem}
+  .sport-table th,.sport-table td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--border)}
+  .sport-table th:first-child,.sport-table td:first-child{text-align:left}
+  .sport-table tr[data-sport]{cursor:pointer}
+  .sport-table tr.on td{color:var(--accent)}
+  .detail{margin-top:12px;padding:14px;border-radius:var(--radius-sm);background:var(--surface-2)}
+  .detail h4{margin:16px 0 6px}
+  .detail h4:first-child{margin-top:0}
+  .detail table{width:100%;border-collapse:collapse;font-size:.85rem}
+  .detail td,.detail th{padding:5px 6px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  .detail textarea{width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+  .timeline div{padding:3px 0;font-size:.85rem}
+  .wire-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 16px}
+  .wire-grid label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0}
+  .wire-grid textarea{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
 </style>
 </head>
 <body>
@@ -50,6 +79,101 @@
   </div>
 
   <div id="app" class="hidden">
+    <div class="pagetabs" id="pagetabs">
+      <button type="button" data-page="customers" class="on">Customers</button>
+      <button type="button" data-page="prospects">Prospects</button>
+      <button type="button" data-page="money">Money and website</button>
+      <button type="button" data-page="log">Who opened what</button>
+    </div>
+
+    <div data-pane="customers">
+      <div class="card card--wide">
+        <h2>Customers</h2>
+        <p class="small muted" style="margin:0 0 10px">Every program, as its director sets it up: coaches, teams, rosters and parents
+          roll up under it by themselves. You add the notes and the follow-up dates. Looking here changes nothing in any program.</p>
+        <div class="big-numbers" id="crm-numbers"></div>
+      </div>
+
+      <div class="card card--wide" id="alert-card">
+        <h2>Ready to invoice</h2>
+        <p class="small muted" style="margin:0 0 10px">When a director confirms every team they are enrolling, with its roster, the program is listed
+          here and you are emailed at once. A reminder follows each morning from 8 until its season invoice is made and sent. Players added after that show as a catch-up invoice.</p>
+        <div id="ready-list" class="small"></div>
+        <div class="crm-filters">
+          <input type="email" id="alert-email" placeholder="Your email for these alerts" aria-label="Alert email" style="flex:1 1 260px;max-width:340px">
+          <button type="button" id="alert-save">Save</button>
+          <span class="small" id="alert-msg"></span>
+        </div>
+      </div>
+
+      <div class="card card--wide">
+        <h2>By sport</h2>
+        <p class="small muted" style="margin:0 0 8px">The sport each director picked when starting the program. Tap a sport to show only its programs.</p>
+        <div style="overflow-x:auto"><table class="sport-table" id="crm-sports"></table></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2 style="margin:0">Programs</h2>
+        <div class="crm-filters">
+          <select id="crm-sport" aria-label="Sport"></select>
+          <select id="crm-stage" aria-label="Stage"></select>
+          <input id="crm-search" type="search" placeholder="Search a program, person or email" aria-label="Search">
+          <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
+            <input type="checkbox" id="crm-needs" style="width:auto;margin-right:6px">Needs a call only</label>
+          <button type="button" class="secondary" id="crm-csv">Download contacts</button>
+        </div>
+        <div class="small muted" id="crm-count"></div>
+        <div id="crm-list"></div>
+        <div id="crm-err" class="err hidden"></div>
+      </div>
+    </div>
+
+    <div data-pane="prospects" class="hidden">
+      <div class="card card--wide">
+        <h2>Prospects</h2>
+        <p class="small muted" style="margin:0 0 10px">Clubs that have not signed up yet. Keep a status, a note and a day to follow up for each.
+          Nothing here contacts anyone. When a club on this list starts a program under the same name, it shows as signed up by itself.</p>
+        <div class="big-numbers" id="pr-numbers"></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2 style="margin:0">The list</h2>
+        <div class="crm-filters">
+          <select id="pr-sport-f" aria-label="Sport"></select>
+          <select id="pr-status" aria-label="Status"></select>
+          <select id="pr-tier" aria-label="Tier"></select>
+          <select id="pr-state" aria-label="State"></select>
+          <input id="pr-search" type="search" placeholder="Search a club, person or email" aria-label="Search">
+          <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
+            <input type="checkbox" id="pr-has-email" style="width:auto;margin-right:6px">Has an email</label>
+          <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
+            <input type="checkbox" id="pr-due" style="width:auto;margin-right:6px">Follow up due</label>
+          <button type="button" class="secondary" id="pr-csv">Download the list</button>
+        </div>
+        <div class="small muted" id="pr-count"></div>
+        <div id="pr-list"></div>
+        <div class="actions"><button type="button" class="secondary hidden" id="pr-more">Show more</button></div>
+        <div id="pr-err" class="err hidden"></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2>Add clubs from a sheet</h2>
+        <p class="small muted" style="margin:0 0 8px">Download the sheet as a CSV (in Google Sheets: File, Download, Comma separated values) and choose it here.
+          Pick the sport the sheet is for; a club on two sports' lists is two prospects. A column for the club's name is needed (Program, Club or Name).
+          Tier, Ranked teams or Size signal, States, Boys/Girls, Director, Director email and Website are read when present. Pick Boys only or Girls only
+          for a tab that lists one side (Lacrosse Boys), so a club with both stays two rows.
+          Importing again refreshes those numbers and never touches your statuses, notes or dates.</p>
+        <div class="crm-filters">
+          <input type="file" id="pr-file" accept=".csv,text/csv" style="flex:1 1 260px;max-width:360px">
+          <select id="pr-sport" aria-label="Sport"></select>
+          <select id="pr-segment" aria-label="Boys or girls"><option value="">Boys and girls together</option><option value="boys">Boys only</option><option value="girls">Girls only</option></select>
+          <button type="button" id="pr-import">Import</button>
+        </div>
+        <div class="small" id="pr-import-msg"></div>
+      </div>
+    </div>
+
+    <div data-pane="money" class="hidden">
     <div id="setup" class="note hidden"></div>
 
     <div class="card card--wide">
@@ -58,9 +182,29 @@
       <p class="small muted" style="margin:10px 0 0" id="money-note"></p>
     </div>
 
+    <div class="card card--wide" id="wire-card">
+      <h2>Wire instructions</h2>
+      <p class="small muted" style="margin:0 0 10px">Printed on every invoice. When a director confirms every team, the season invoice is made
+        from these, emailed to the director with a copy to you, and kept under the program. Nothing is invoiced until they are complete.</p>
+      <div id="wire-state" class="small" style="margin:0 0 10px"></div>
+      <div class="wire-grid">
+        <label>Beneficiary (account name)<input id="w-beneficiary_name" autocomplete="off"></label>
+        <label>Beneficiary address<textarea id="w-beneficiary_address" rows="2"></textarea></label>
+        <label>Bank name<input id="w-bank_name" autocomplete="off"></label>
+        <label>Bank address (optional)<textarea id="w-bank_address" rows="2"></textarea></label>
+        <label>Routing number (ABA)<input id="w-routing_number" inputmode="numeric" autocomplete="off"></label>
+        <label>Account number<input id="w-account_number" autocomplete="off" placeholder=""></label>
+        <label>SWIFT (only for wires from abroad)<input id="w-swift" autocomplete="off"></label>
+        <label>Phone to confirm a wire<input id="w-verify_phone" autocomplete="off"></label>
+        <label>Days to pay<input id="w-due_days" type="number" min="1" max="120"></label>
+      </div>
+      <div class="actions" style="margin-top:8px"><button type="button" id="wire-save" style="width:auto">Save wire instructions</button>
+        <span class="small" id="wire-msg"></span></div>
+    </div>
+
     <div class="card card--wide" id="wall-card">
-      <h2>Website wall</h2>
-      <p class="small muted" style="margin:0 0 8px">Badges directors uploaded and agreed to show. Nothing is public until you approve it. Look at each image first.</p>
+      <h2>Website banner</h2>
+      <p class="small muted" style="margin:0 0 8px">Every program that uploads a badge scrolls across 0ffdays.com, as the director agreed at sign up. Nothing to approve. Take one down only if something is wrong with it.</p>
       <div id="wall"></div>
       <div id="wall-err" class="err hidden"></div>
     </div>
@@ -74,11 +218,14 @@
       <div id="programs" style="margin-top:6px"></div>
       <div id="err" class="err hidden"></div>
     </div>
+    </div>
 
+    <div data-pane="log" class="hidden">
     <div class="card card--wide">
       <h2>Who opened what</h2>
       <p class="small muted" style="margin:0 0 8px">Every time a master admin opened a program, newest first. "Refused" is something pressed while looking that would have changed the program; it did not go through.</p>
       <div id="log"></div>
+    </div>
     </div>
   </div>
 </div>
@@ -90,6 +237,14 @@ const usd = (c) => '$' + (Number(c || 0) / 100).toLocaleString('en-US', { minimu
 let KEY = '';
 let DATA = null;
 let FILTER = 'all';
+
+// Any web address in text becomes a link that opens in a new tab. The text is escaped first, and only http and
+// https addresses are linked, so nothing typed into a note can become script or markup.
+function linkify(text) {
+  return esc(text).replace(/https?:\/\/[^\s<]+?(?=[.,;:!?)\]]*(?:\s|$|<|&quot;|&#39;))/g,
+    (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+}
+const siteLabel = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 
 async function call(path, opts = {}) {
   const res = await fetch(path, {
@@ -251,20 +406,20 @@ async function act(btn) {
 }
 
 function wallRow(p, live) {
+  const act = live ? ['hide', 'Take down'] : ['approve', 'Put back'];
   return `<div class="prog" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
     <div style="width:120px;height:80px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:8px">
       <img src="${esc(p.logo)}" alt="" style="max-width:112px;max-height:72px"></div>
     <div style="flex:1 1 160px;min-width:0"><b>${esc(p.name)}</b>
-      <div class="small muted">${live ? 'Live on the website' : 'Waiting for you'}</div></div>
-    <div class="actions">${live ? '' : `<button type="button" data-wall="approve" data-org="${p.org_id}">Approve</button>`}
-      <button type="button" class="secondary" data-wall="hide" data-org="${p.org_id}">${live ? 'Take down' : 'Do not use'}</button></div>
+      <div class="small muted">${live ? 'On the website' : 'Taken down'}</div></div>
+    <div class="actions"><button type="button" class="secondary" data-wall="${act[0]}" data-org="${p.org_id}">${act[1]}</button></div>
   </div>`;
 }
 
 async function loadWall() {
   try {
     const w = await call('/api/admin/showcase');
-    const rows = [...w.waiting.map((p) => wallRow(p, false)), ...w.live.map((p) => wallRow(p, true))];
+    const rows = [...w.live.map((p) => wallRow(p, true)), ...w.taken_down.map((p) => wallRow(p, false))];
     $('wall').innerHTML = rows.length ? rows.join('') : '<p class="muted">No badges yet.</p>';
     $('wall').querySelectorAll('[data-wall]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;
@@ -276,9 +431,411 @@ async function loadWall() {
   } catch (e) { $('wall-err').textContent = e.message; $('wall-err').classList.remove('hidden'); }
 }
 
+// ---------------------------------------------------------------- customers
+let CRM = null;
+const OPEN = new Set();
+const DETAIL = {};
+const day = (s) => (s ? String(s).slice(0, 10) : '');
+const ago = (s) => {
+  if (!s) return 'never';
+  const d = Math.floor((Date.now() - new Date(s).getTime()) / 86400000);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+};
+const HOT = new Set(['overdue', 'follow_up', 'dropping', 'quiet', 'invoice']);
+
+function crmFiltered() {
+  const sport = $('crm-sport').value, stage = $('crm-stage').value, needs = $('crm-needs').checked;
+  const q = $('crm-search').value.trim().toLowerCase();
+  return CRM.programs.filter((p) => (!sport || p.sport === sport) && (!stage || p.stage === stage)
+    && (!needs || p.flags.length)
+    && (!q || [p.name, p.director && p.director.name, p.director && p.director.email].join(' ').toLowerCase().includes(q)));
+}
+
+function renderCrm() {
+  const t = CRM.totals;
+  $('crm-numbers').innerHTML = [
+    ['Programs', t.programs, t.new_7d ? `${t.new_7d} new this week` : ''],
+    ['Need a call', t.needs_me, '', t.needs_me ? 'bad' : ''],
+    ['Teams', t.teams, `${t.coaches} coaches`],
+    ['Athletes', t.athletes, `${t.active_7d} trained this week`],
+    ['Parents', t.parent_accounts, `joined, of ${t.parents} on rosters`],
+  ].map(([l, v, s, c]) => `<div class="big ${c || ''}"><b>${v}</b><span>${l}${s ? ' \u00b7 ' + s : ''}</span></div>`).join('');
+
+  const sel = $('crm-sport').value;
+  $('crm-sports').innerHTML = '<tr><th>Sport</th><th>Programs</th><th>Training</th><th>Teams</th><th>Coaches</th><th>Athletes</th><th>Trained this week</th><th>Parents joined</th><th>Paid</th></tr>'
+    + CRM.sports.map((s) => `<tr data-sport="${esc(s.sport)}" class="${sel === s.sport ? 'on' : ''}"><td><b>${esc(s.label)}</b></td><td>${s.programs}</td>
+      <td>${s.training_programs}</td><td>${s.teams}</td><td>${s.coaches}</td><td>${s.athletes}</td><td>${s.active_7d}</td>
+      <td>${s.parent_accounts} of ${s.parents}</td><td>${usd(s.paid_cents)}</td></tr>`).join('')
+    + (CRM.sports.length ? '' : '<tr><td colspan="9" class="muted">No programs yet.</td></tr>');
+  $('crm-sports').querySelectorAll('[data-sport]').forEach((r) => r.addEventListener('click', () => {
+    $('crm-sport').value = $('crm-sport').value === r.dataset.sport ? '' : r.dataset.sport; renderCrm();
+  }));
+  renderCrmList();
+}
+
+function renderCrmList() {
+  const rows = crmFiltered();
+  $('crm-count').textContent = `${rows.length} of ${CRM.programs.length} programs`;
+  $('crm-list').innerHTML = rows.length ? rows.map(crmRow).join('') : '<p class="muted">Nothing here.</p>';
+  $('crm-list').querySelectorAll('[data-crm-open]').forEach((b) => b.addEventListener('click', () => toggleDetail(Number(b.dataset.crmOpen))));
+  rows.forEach((p) => { if (OPEN.has(p.org_id) && DETAIL[p.org_id]) drawDetail(p.org_id); });
+}
+
+function crmRow(p) {
+  const c = p.counts, d = p.director || {};
+  const flags = p.flags.map((f) => `<div class="flag ${HOT.has(f.key) ? 'hot' : ''}">\u25CF ${esc(f.text)}</div>`).join('');
+  return `<div class="prog" id="crm-${p.org_id}">
+    <div class="prog-head"><h3>${esc(p.name)}</h3>
+      <span><span class="chip">${esc(p.sport_label)}</span>${p.kind === 'family' ? '<span class="chip">Family plan</span>' : ''}${p.teams_confirmed ? '<span class="chip stage-training">All teams in</span>' : ''}<span class="chip stage-${p.stage}">${esc(p.stage_label)}</span></span></div>
+    <div class="small muted">${esc(d.name || 'No director')}${d.email ? ' \u00b7 ' + esc(d.email) : ''}${d.phone ? ' \u00b7 ' + esc(d.phone) : ''}
+      \u00b7 started ${esc(day(p.created_at))} \u00b7 last activity ${esc(ago(p.last_activity))}</div>
+    <div class="small" style="margin-top:4px">${c.teams} team${c.teams === 1 ? '' : 's'} \u00b7 ${c.coaches} coach${c.coaches === 1 ? '' : 'es'}
+      \u00b7 ${c.athletes} athletes \u00b7 ${c.parent_accounts} of ${c.parents} parents joined \u00b7 ${c.active_7d} trained this week
+      ${p.billing ? ' \u00b7 ' + esc((STATUS[p.billing.status] || [p.billing.status])[0]) : ''}</div>
+    ${flags}
+    ${p.follow_up && p.follow_up.on ? `<div class="small muted" style="margin-top:4px">Follow up ${esc(p.follow_up.on)}${p.follow_up.what ? ': ' + esc(p.follow_up.what) : ''}</div>` : ''}
+    <div class="actions"><button type="button" class="secondary inline" style="width:auto" data-crm-open="${p.org_id}">${OPEN.has(p.org_id) ? 'Close' : 'Open'}</button></div>
+    <div id="crm-detail-${p.org_id}"></div>
+  </div>`;
+}
+
+async function toggleDetail(id) {
+  if (OPEN.has(id)) { OPEN.delete(id); renderCrmList(); return; }
+  OPEN.add(id); renderCrmList();
+  $(`crm-detail-${id}`).innerHTML = '<div class="detail small muted">Loading\u2026</div>';
+  try { DETAIL[id] = await call(`/api/admin/crm/programs/${id}`); drawDetail(id); }
+  catch (e) { $(`crm-detail-${id}`).innerHTML = `<div class="detail err">${esc(e.message)}</div>`; }
+}
+
+const tri = (v) => (v === null || v === undefined ? 'not asked' : v ? 'yes' : 'no');
+function people(list, cols) {
+  if (!list.length) return '<p class="small muted">None yet.</p>';
+  return `<div style="overflow-x:auto"><table><tr>${cols.map(([l]) => `<th>${l}</th>`).join('')}</tr>`
+    + list.map((r) => `<tr>${cols.map(([, f]) => `<td>${f(r)}</td>`).join('')}</tr>`).join('') + '</table></div>';
+}
+
+function drawDetail(id) {
+  const d = DETAIL[id], box = $(`crm-detail-${id}`);
+  if (!d || !box) return;
+  const staffCols = [['Name', (r) => esc(r.name)], ['Email', (r) => r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''],
+    ['Phone', (r) => r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ''], ['Teams', (r) => esc(r.teams)],
+    ['Added', (r) => esc(day(r.added_at))], ['Last seen', (r) => esc(ago(r.last_seen_at))]];
+  const teams = d.teams.length ? d.teams.map((t) => {
+    const trained = t.players.filter((p) => p.trained).length, joined = t.players.filter((p) => p.parent_joined).length;
+    return `<details style="margin:6px 0"><summary><b>${esc(t.name)}</b> <span class="small muted">${t.players.length} players \u00b7 ${joined} with a parent joined \u00b7 ${trained} trained in two weeks \u00b7 coach ${esc(t.coaches.join(', ') || 'none')}</span></summary>
+      ${people(t.players, [['Player', (p) => esc(p.name)], ['Jersey', (p) => esc(p.jersey)], ['Position', (p) => esc(p.position)],
+        ['Parent joined', (p) => (p.parent_joined ? 'yes' : 'no')], ['Trained in two weeks', (p) => (p.trained ? 'yes' : 'no')]])}</details>`;
+  }).join('') : '<p class="small muted">No teams yet.</p>';
+  box.innerHTML = `<div class="detail">
+    <h4>Follow up</h4>
+    <div class="crm-filters" style="margin:0">
+      <input type="date" id="fu-on-${id}" value="${esc(d.follow_up.on)}" style="flex:0 0 170px">
+      <input type="text" id="fu-what-${id}" value="${esc(d.follow_up.what)}" placeholder="What about (e.g. check roster is in)" style="flex:1 1 260px;max-width:none">
+      <button type="button" id="fu-save-${id}">Save</button>
+      <button type="button" class="secondary" id="fu-clear-${id}">Clear</button>
+    </div>
+    <h4>Notes</h4>
+    <textarea id="note-${id}" rows="3" placeholder="What was said on the call, what they need"></textarea>
+    <div class="actions" style="margin-top:6px"><button type="button" id="note-add-${id}">Add note</button>
+      <button type="button" class="secondary" data-open="${id}">Look at this program</button><span class="small" id="msg-${id}"></span></div>
+    <div id="notes-${id}">${notesHtml(id, d.notes)}</div>
+    <h4>Directors</h4>${people(d.directors, staffCols)}
+    <h4>Coaches</h4>${people(d.coaches, staffCols)}
+    <h4>Teams and rosters</h4>${teams}
+    <h4>Parents (${d.parents.length})</h4>
+    ${people(d.parents, [['Name', (r) => esc(r.name)], ['Email', (r) => r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''],
+      ['Phone', (r) => esc(r.phone)], ['Player', (r) => esc(r.player)], ['Team', (r) => esc(r.teams)],
+      ['Joined', (r) => (r.has_account ? 'yes' : 'no')], ['OK to market', (r) => tri(r.marketing)]])}
+    <p class="small muted" style="margin:6px 0 0">"OK to market" is the parent's own answer. Only a yes may be contacted about anything other than their child's training.</p>
+    <h4>Invoices (${d.invoices.length})</h4>
+    ${d.invoices.length ? people(d.invoices, [['Number', (r) => esc(r.number || '(Stripe)')], ['Amount', (r) => usd(r.amount_cents)],
+      ['Status', (r) => esc((STATUS[r.status] || [r.status])[0])], ['Sent to', (r) => esc(r.email)],
+      ['Sent', (r) => esc(day(r.sent_at))], ['Due', (r) => esc(r.due_on)], ['Paid', (r) => esc(day(r.paid_at))],
+      ['PDF', (r) => (r.has_pdf ? `<button type="button" class="tiny" data-pdf="${r.id}" data-name="${esc(r.number)}">Download</button>` : '')]])
+      : '<p class="small muted">None yet. The season invoice is made and kept here when the director confirms every team.</p>'}
+    <h4>What happened</h4>
+    <div class="timeline">${d.timeline.map((e) => `<div><span class="muted">${esc(day(e.at))}</span> ${esc(e.what)}</div>`).join('') || '<p class="small muted">Nothing yet.</p>'}</div>
+  </div>`;
+  $(`fu-save-${id}`).addEventListener('click', () => saveFollowUp(id, $(`fu-on-${id}`).value, $(`fu-what-${id}`).value));
+  $(`fu-clear-${id}`).addEventListener('click', () => saveFollowUp(id, '', ''));
+  $(`note-add-${id}`).addEventListener('click', () => addNote(id));
+  box.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openProgram(b)));
+  box.querySelectorAll('[data-pdf]').forEach((b) => b.addEventListener('click', () => downloadPdf(b.dataset.pdf, b.dataset.name)));
+  wireNotes(id);
+}
+
+function notesHtml(id, list) {
+  return list.map((n) => `<div class="prog small" style="padding:8px 0"><span class="muted">${esc(day(n.at))} \u00b7 ${esc(n.author)}</span>
+    <button type="button" class="tiny" data-note-del="${n.id}" style="float:right">Delete</button>
+    <div style="white-space:pre-wrap;margin-top:2px;overflow-wrap:anywhere">${linkify(n.body)}</div></div>`).join('');
+}
+function wireNotes(id) {
+  $(`notes-${id}`).querySelectorAll('[data-note-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Delete this note?')) return;
+    try { DETAIL[id].notes = (await call(`/api/admin/crm/programs/${id}/notes/${b.dataset.noteDel}`, { method: 'DELETE' })).notes; drawDetail(id); }
+    catch (e) { $(`msg-${id}`).textContent = e.message; }
+  }));
+}
+async function addNote(id) {
+  const body = $(`note-${id}`).value.trim();
+  if (!body) return;
+  try { DETAIL[id].notes = (await call(`/api/admin/crm/programs/${id}/notes`, { method: 'POST', body: { body } })).notes; drawDetail(id); }
+  catch (e) { $(`msg-${id}`).textContent = e.message; }
+}
+async function saveFollowUp(id, on, what) {
+  try {
+    const r = await call(`/api/admin/crm/programs/${id}/follow-up`, { method: 'PUT', body: { on, what } });
+    DETAIL[id].follow_up = r.follow_up;
+    await loadCrm();
+    $(`msg-${id}`).textContent = on ? `Follow-up saved for ${on}.` : 'Follow-up cleared.';
+  } catch (e) { $(`msg-${id}`).textContent = e.message; }
+}
+
+async function downloadPdf(id, number) {
+  try {
+    const res = await fetch(`/api/admin/invoices/${id}/pdf`, { headers: { Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = `0FFDAYS-invoice-${number || id}.pdf`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { alert(e.message); }
+}
+
+const WIRE = ['beneficiary_name', 'beneficiary_address', 'bank_name', 'bank_address', 'routing_number', 'account_number', 'swift', 'verify_phone', 'due_days'];
+async function loadWire() {
+  try {
+    const w = await call('/api/admin/wire');
+    WIRE.forEach((k) => { if (k !== 'account_number') $(`w-${k}`).value = w[k] ?? ''; });
+    $('w-account_number').value = '';
+    $('w-account_number').placeholder = w.account_last4 ? `On file, ending ${w.account_last4}. Leave blank to keep it.` : '';
+    $('wire-state').innerHTML = w.complete
+      ? '<span class="pill ok">Ready</span> Season invoices go out automatically when a director confirms every team.'
+      : '<span class="pill warn">Not set up</span> Until these are complete, a confirmation only emails you.';
+  } catch (e) { $('wire-msg').textContent = e.message; }
+}
+$('wire-save').addEventListener('click', async () => {
+  const body = {};
+  WIRE.forEach((k) => { body[k] = k === 'due_days' ? Number($(`w-${k}`).value || 30) : $(`w-${k}`).value; });
+  try { await call('/api/admin/wire', { method: 'PUT', body }); $('wire-msg').textContent = 'Saved.'; await loadWire(); }
+  catch (e) { $('wire-msg').textContent = e.message; }
+});
+
+// ---------------------------------------------------------------- prospects
+let PR = null, PR_SHOWN = 50;
+const PR_OPEN = new Set();
+const PR_PAGE = 50;
+const PR_SPORTS = [['lacrosse', 'Lacrosse'], ['soccer', 'Soccer'], ['basketball', 'Basketball'], ['baseball', 'Baseball'],
+  ['softball', 'Softball'], ['volleyball', 'Volleyball'], ['football', 'Football'], ['hockey', 'Hockey'], ['field_hockey', 'Field Hockey'],
+  ['cheer', 'Cheer'], ['gymnastics', 'Gymnastics'], ['swimming', 'Swimming'], ['track', 'Track & Field'], ['tennis', 'Tennis'],
+  ['dance', 'Dance'], ['rugby', 'Rugby'], ['wrestling', 'Wrestling'], ['golf', 'Golf']];
+$('pr-sport').innerHTML = PR_SPORTS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+const isDue = (p) => p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status);
+function todayIso() { return new Date().toISOString().slice(0, 10); }
+
+function prFiltered() {
+  const st = $('pr-status').value, tier = $('pr-tier').value, state = $('pr-state').value, sport = $('pr-sport-f').value;
+  const q = $('pr-search').value.trim().toLowerCase(), em = $('pr-has-email').checked, due = $('pr-due').checked;
+  return PR.prospects.filter((p) => (!sport || p.sport === sport) && (!st || p.status === st) && (!tier || String(p.tier) === tier)
+    && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email)
+    && (!due || isDue(p))
+    && (!q || [p.name, p.contact_name, p.contact_email, p.notes].join(' ').toLowerCase().includes(q)));
+}
+
+function renderPr() {
+  // Counted here from the list itself, so a save redraws without fetching thousands of clubs again.
+  const sport = $('pr-sport-f').value, list = PR.prospects.filter((p) => !sport || p.sport === sport);
+  const by = {}; list.forEach((p) => { by[p.status] = (by[p.status] || 0) + 1; });
+  const t = { all: list.length, follow_up_due: list.filter(isDue).length, with_contact: list.filter((p) => p.contact_email).length };
+  const keepSt = $('pr-status').value;
+  $('pr-status').innerHTML = '<option value="">Every status</option>' + PR.statuses.map((s) => `<option value="${s.key}">${esc(s.label)} (${by[s.key] || 0})</option>`).join('');
+  $('pr-status').value = keepSt;
+  $('pr-numbers').innerHTML = [
+    [t.all, sport ? `${(PR.sports.find((s) => s.sport === sport) || {}).label || sport} clubs` : 'Clubs on the list'], [by.new || 0, 'Not contacted'], [(by.contacted || 0) + (by.talking || 0), 'Reached out or talking'],
+    [by.signed_up || 0, 'Signed up', 'good'], [t.follow_up_due, 'Follow ups due', t.follow_up_due ? 'bad' : ''],
+    [t.with_contact, 'Have an email'],
+  ].map(([n, l, c]) => `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
+  renderPrList();
+}
+
+function renderPrList() {
+  const rows = prFiltered();
+  $('pr-count').textContent = `${rows.length} of ${PR.prospects.length} clubs`;
+  $('pr-list').innerHTML = rows.length ? rows.slice(0, PR_SHOWN).map(prRow).join('') : '<p class="muted">Nothing here.</p>';
+  $('pr-more').classList.toggle('hidden', rows.length <= PR_SHOWN);
+  $('pr-more').textContent = `Show ${Math.min(PR_PAGE, rows.length - PR_SHOWN)} more`;
+  $('pr-list').querySelectorAll('[data-pr-open]').forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.prOpen); PR_OPEN.has(id) ? PR_OPEN.delete(id) : PR_OPEN.add(id); renderPrList();
+  }));
+  $('pr-list').querySelectorAll('select[data-pr-status]').forEach((s) => s.addEventListener('change', () =>
+    savePr(Number(s.dataset.prStatus), { status: s.value })));
+  $('pr-list').querySelectorAll('[data-pr-save]').forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.prSave), body = {};
+    ['notes', 'last_contacted_on', 'follow_up_on', 'contact_name', 'contact_email', 'contact_phone', 'website', 'name', 'states', 'tier']
+      .forEach((k) => { body[k] = $(`pr-${k}-${id}`).value; });
+    savePr(id, body);
+  }));
+  $('pr-list').querySelectorAll('[data-pr-today]').forEach((b) => b.addEventListener('click', () => {
+    const id = Number(b.dataset.prToday);
+    savePr(id, { last_contacted_on: todayIso(), status: (PR.prospects.find((p) => p.id === id) || {}).status === 'new' ? 'contacted' : undefined });
+  }));
+  $('pr-list').querySelectorAll('[data-pr-del]').forEach((b) => b.addEventListener('click', async () => {
+    const id = Number(b.dataset.prDel), p = PR.prospects.find((x) => x.id === id);
+    if (!confirm(`Take ${p.name} off the list? Its notes go too.`)) return;
+    try { await call(`/api/admin/prospects/${id}`, { method: 'DELETE' }); PR_OPEN.delete(id); await loadPr(); }
+    catch (e) { prErr(e.message); }
+  }));
+}
+
+function prRow(p) {
+  const open = PR_OPEN.has(p.id), id = p.id;
+  const opts = PR.statuses.map((s) => `<option value="${s.key}" ${s.key === p.status ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
+  const due = isDue(p);
+  const side = { boys: 'Boys', girls: 'Girls', both: 'Boys and girls' }[p.gender] || '';
+  const sizeWord = p.size_note ? 'size' : 'ranked team' + (p.ranked_teams === 1 ? '' : 's');
+  const field = (k, label, type = 'text') => `<label style="display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0">${label}
+      <input id="pr-${k}-${id}" type="${type}" value="${esc(p[k] || '')}" style="margin:0"></label>`;
+  return `<div class="prog" id="pr-${id}">
+    <div class="prog-head"><h3>${esc(p.name)}</h3>
+      <span>${p.tier ? `<span class="chip">Tier ${p.tier}</span>` : ''}${p.ranked_teams ? `<span class="chip" title="${esc(p.size_note)}">${p.size_note ? 'Size ' + p.ranked_teams : p.ranked_teams + ' ' + sizeWord}</span>` : ''}</span></div>
+    <div class="small muted">${esc(p.sport_label)}${side ? ' \u00b7 ' + side : ''}${p.states ? ' \u00b7 ' + esc(p.states) : ''}</div>
+    ${p.size_note && open ? `<div class="small muted">Size means: ${esc(p.size_note)}</div>` : ''}
+    <div class="small">${p.contact_name ? esc(p.contact_name) + ' ' : ''}${p.contact_email ? `<a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a>` : ''}${p.contact_phone ? ` \u00b7 <a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
+      ${/^https?:\/\//i.test(p.website || '') ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a>` : ''}</div>
+    ${p.program ? `<div class="small" style="color:#2fbf71;margin-top:4px">Signed up as ${esc(p.program.name)}</div>` : ''}
+    ${due ? `<div class="flag hot">Follow up was due ${esc(p.follow_up_on)}</div>` : (p.follow_up_on && !p.program ? `<div class="small muted">Follow up ${esc(p.follow_up_on)}</div>` : '')}
+    ${p.notes && !open ? `<div class="small muted pr-note" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${linkify(p.notes)}</div>` : ''}
+    <div class="actions">
+      <select data-pr-status="${id}" aria-label="Status for ${esc(p.name)}" style="width:auto;margin:0" ${p.program ? 'disabled' : ''}>${opts}</select>
+      <button type="button" class="secondary inline" style="width:auto" data-pr-today="${id}">Reached out today</button>
+      <button type="button" class="secondary inline" style="width:auto" data-pr-open="${id}">${open ? 'Close' : 'Edit'}</button>
+      <span class="small" id="pr-msg-${id}"></span></div>
+    ${open ? `<div class="detail">
+      <div class="wire-grid">${field('name', 'Club name')}${field('states', 'States (e.g. MD, VA)')}${field('tier', 'Tier', 'number')}
+        ${field('contact_name', 'Director name')}${field('contact_email', 'Email', 'email')}${field('contact_phone', 'Phone', 'tel')}
+        ${field('website', 'Website', 'url')}${field('last_contacted_on', 'Last reached out', 'date')}${field('follow_up_on', 'Follow up on', 'date')}</div>
+      <label style="display:block;margin:10px 0 4px;text-transform:none;letter-spacing:normal;font-size:.82rem">Notes</label>
+      <textarea id="pr-notes-${id}" rows="4">${esc(p.notes || '')}</textarea>
+      ${/https?:\/\//.test(p.notes || '') ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">Links in these notes: ${(p.notes.match(/https?:\/\/[^\s<>"']+?(?=[.,;:!?)\]]*(?:\s|$))/g) || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join(' ')}</div>` : ''}
+      <div class="actions"><button type="button" data-pr-save="${id}">Save</button>
+        <button type="button" class="secondary" data-pr-del="${id}">Take off the list</button></div>
+    </div>` : ''}
+  </div>`;
+}
+
+function prErr(m) { $('pr-err').textContent = m; $('pr-err').classList.remove('hidden'); }
+
+async function savePr(id, body) {
+  Object.keys(body).forEach((k) => body[k] === undefined && delete body[k]);
+  try {
+    const got = await call(`/api/admin/prospects/${id}`, { method: 'PUT', body });
+    const i = PR.prospects.findIndex((p) => p.id === id); if (i >= 0) PR.prospects[i] = got;
+    renderPr();
+    const m = $(`pr-msg-${id}`); if (m) { m.textContent = 'Saved.'; m.style.color = ''; }
+  } catch (e) { const m = $(`pr-msg-${id}`); if (m) { m.textContent = e.message; m.style.color = 'var(--danger)'; } else prErr(e.message); }
+}
+
+async function loadPr(keepPage) {
+  try {
+    PR = await call('/api/admin/prospects');
+    if (!keepPage) PR_SHOWN = PR_PAGE;
+    const keep = { t: $('pr-tier').value, st: $('pr-state').value, sp: $('pr-sport-f').value };
+    $('pr-sport-f').innerHTML = '<option value="">Every sport</option>' + PR.sports.map((s) => `<option value="${esc(s.sport)}">${esc(s.label)} (${s.count})</option>`).join('');
+    $('pr-sport-f').value = PR.sports.some((s) => s.sport === keep.sp) ? keep.sp : '';
+    $('pr-tier').innerHTML = '<option value="">Every tier</option>' + PR.tiers.map((t) => `<option value="${t}">Tier ${t}</option>`).join('');
+    $('pr-state').innerHTML = '<option value="">Every state</option>' + PR.states.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    $('pr-tier').value = PR.tiers.map(String).includes(keep.t) ? keep.t : ''; $('pr-state').value = PR.states.includes(keep.st) ? keep.st : '';
+    renderPr();
+  } catch (e) { prErr(e.message); }
+}
+['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
+$('pr-sport-f').addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPr(); });
+$('pr-search').addEventListener('input', () => { PR_SHOWN = PR_PAGE; renderPrList(); });
+$('pr-more').addEventListener('click', () => { PR_SHOWN += PR_PAGE; renderPrList(); });
+$('pr-import').addEventListener('click', async () => {
+  const f = $('pr-file').files[0], msg = $('pr-import-msg');
+  msg.style.color = '';
+  if (!f) { msg.textContent = 'Choose a CSV file first.'; return; }
+  if (f.size > 2000000) { msg.textContent = 'That file is over 2 MB. Split it and import each part.'; return; }
+  $('pr-import').disabled = true; msg.textContent = 'Importing\u2026';
+  try {
+    const r = await call('/api/admin/prospects/import', { method: 'POST', body: { content: await f.text(), sport: $('pr-sport').value, segment: $('pr-segment').value, source: f.name } });
+    msg.textContent = `${r.added} added, ${r.updated} already listed and refreshed${r.merged ? `, ${r.merged} repeated rows joined into one club` : ''}${r.skipped ? `, ${r.skipped} rows with no name skipped` : ''}.`;
+    $('pr-file').value = '';
+    await loadPr();
+  } catch (e) { msg.textContent = e.message; msg.style.color = 'var(--danger)'; }
+  finally { $('pr-import').disabled = false; }
+});
+$('pr-csv').addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/admin/prospects.csv', { headers: { Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    const url = URL.createObjectURL(await res.blob()), a = document.createElement('a');
+    a.href = url; a.download = '0ffdays-prospects.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { prErr(e.message); }
+});
+
+async function downloadContacts() {
+  try {
+    const sport = $('crm-sport').value;
+    const res = await fetch(`/api/admin/crm/contacts.csv${sport ? '?sport=' + encodeURIComponent(sport) : ''}`, { headers: { Authorization: `Bearer ${KEY}` } });
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = `0ffdays-contacts${sport ? '-' + sport : ''}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { $('crm-err').textContent = e.message; $('crm-err').classList.remove('hidden'); }
+}
+
+const WHAT = { season: 'Make the season invoice', send: 'Send the season invoice', catch_up: 'Make a catch-up invoice' };
+async function loadReady() {
+  try {
+    const [r, me] = await Promise.all([call('/api/admin/ready-to-invoice'), call('/api/admin/me')]);
+    $('ready-list').innerHTML = r.programs.length
+      ? r.programs.map((p) => `<div class="flag hot" style="margin:0 0 6px">\u25CF <b>${esc(p.name)}</b>: ${esc(WHAT[p.what] || p.what)}
+          ${p.what === 'season' ? ` (${p.athletes} athletes, ${p.teams} team${p.teams === 1 ? '' : 's'}, $${(p.amount_cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : ''}
+          ${p.what === 'catch_up' ? ` (${p.catch_up_athletes} athletes added)` : ''}</div>`).join('')
+      : '<p class="muted" style="margin:0">Nothing waiting. A program shows here once its director confirms every team.</p>';
+    $('alert-email').value = me.alert_email || '';
+    $('alert-email').disabled = !me.id;
+    $('alert-save').disabled = !me.id;
+    $('alert-msg').textContent = !me.id ? 'Sign in with your own key to get the email.'
+      : (me.alert_email ? `Emails go to ${me.alert_email}.` : 'No email set, so no alerts.');
+  } catch (e) { $('alert-msg').textContent = e.message; }
+}
+$('alert-save').addEventListener('click', async () => {
+  try {
+    const r = await call('/api/admin/me/alert-email', { method: 'PUT', body: { email: $('alert-email').value.trim() } });
+    $('alert-msg').textContent = r.alert_email ? `Saved. Emails go to ${r.alert_email}.` : 'Turned off.';
+  } catch (e) { $('alert-msg').textContent = e.message; }
+});
+
+async function loadCrm() {
+  loadReady();
+  loadWire();
+  try {
+    CRM = await call('/api/admin/crm');
+    const keep = $('crm-sport').value, keepStage = $('crm-stage').value;
+    $('crm-sport').innerHTML = '<option value="">Every sport</option>' + CRM.sports.map((s) => `<option value="${esc(s.sport)}">${esc(s.label)}</option>`).join('');
+    $('crm-sport').value = CRM.sports.some((s) => s.sport === keep) ? keep : '';
+    $('crm-stage').innerHTML = '<option value="">Every stage</option>' + CRM.stages.map((s) => `<option value="${s.key}">${esc(s.label)}</option>`).join('');
+    $('crm-stage').value = keepStage;
+    renderCrm();
+  } catch (e) { $('crm-err').textContent = e.message; $('crm-err').classList.remove('hidden'); }
+}
+['crm-sport', 'crm-stage', 'crm-needs'].forEach((id) => $(id).addEventListener('change', renderCrm));
+$('crm-search').addEventListener('input', renderCrmList);
+$('crm-csv').addEventListener('click', downloadContacts);
+$('pagetabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => {
+  $('pagetabs').querySelectorAll('[data-page]').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('[data-pane]').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== b.dataset.page));
+}));
+
 async function load(quiet) {
   try {
     DATA = await call('/api/admin/overview');
+    loadCrm();
+    loadPr();
     loadWall();
     loadLog();
     call('/api/admin/me').then((m) => { $('who').textContent = m.name; }).catch(() => {});
