@@ -68,3 +68,36 @@ def test_the_copy_rules():
     assert "\u2014" not in words and "\u2013" not in words and "&mdash;" not in words and "&ndash;" not in words
     assert "administrator" not in words.lower()
     assert not re.search(r"\b(he|she|him|her|his|hers)\b", TEXT, re.I)
+
+
+class TestTheStoreRulesForChildren:
+    """The privacy policy says the app follows Google Play's Families Policy and Apple's children's privacy rules.
+    These keep the specific promises true of the app as built."""
+
+    PRIVACY = " ".join((STATIC / "privacy.html").read_text(encoding="utf-8").split())
+
+    def test_the_policy_names_both_stores_rules(self):
+        assert "Families Policy" in self.PRIVACY and "guideline 5.1.4" in self.PRIVACY and "COPPA" in self.PRIVACY
+
+    def test_the_android_app_cannot_ask_for_the_ad_id_location_or_phone_number(self):
+        import json
+        app = json.loads((ROOT / "mobile-expo" / "app.json").read_text(encoding="utf-8"))["expo"]["android"]
+        blocked, wanted = set(app["blockedPermissions"]), set(app["permissions"])
+        for perm in ("com.google.android.gms.permission.AD_ID", "android.permission.ACCESS_FINE_LOCATION",
+                     "android.permission.ACCESS_COARSE_LOCATION", "android.permission.READ_PHONE_NUMBERS",
+                     "android.permission.READ_PHONE_STATE"):
+            assert perm in blocked and perm not in wanted, perm
+
+    def test_the_app_has_no_advertising_or_analytics_package(self):
+        import json
+        deps = json.loads((ROOT / "mobile-expo" / "package.json").read_text(encoding="utf-8"))["dependencies"]
+        assert not [d for d in deps if re.search(r"ads|admob|analytics|firebase|sentry|segment|amplitude|mixpanel|facebook", d, re.I)]
+
+    def test_no_page_asks_for_location(self):
+        for page in STATIC.glob("*.html"):
+            assert "geolocation" not in page.read_text(encoding="utf-8"), page.name
+        for js in STATIC.glob("*.js"):
+            assert "navigator.geolocation" not in js.read_text(encoding="utf-8"), js.name
+
+    def test_the_section_it_points_to_exists(self):
+        assert "<h2>Who else handles the data</h2>" in self.PRIVACY and "&ldquo;Who else handles the data&rdquo; above" in self.PRIVACY
