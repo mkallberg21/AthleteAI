@@ -322,3 +322,42 @@ class TestMaintenance:
         assert queue(store, coach, key="a") is None
         mailer.unsuppress(store.conn, "coach@example.com")
         assert queue(store, coach, key="b") is not None
+
+
+class TestMailIsSentOverCheckedTls:
+    """Email leaves the server encrypted, and only to the real mail server: its certificate and name are checked."""
+
+    def test_starttls_checks_the_certificate_and_the_name(self, monkeypatch):
+        import smtplib
+        import ssl
+
+        seen = {}
+
+        class FakeSmtp:
+            def __init__(self, host, port, timeout=None):
+                seen["host"] = host
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def starttls(self, context=None):
+                seen["context"] = context
+
+            def login(self, user, password):
+                seen["login_after_tls"] = "context" in seen
+
+            def send_message(self, message):
+                seen["sent"] = True
+
+        monkeypatch.setattr(smtplib, "SMTP", FakeSmtp)
+        result = mailer.SmtpTransport().send("a@example.com", "Hi", "<p>Hi</p>", "Hi", {"From": "x@example.com"})
+
+        assert result.ok and seen["sent"]
+        context = seen["context"]
+        assert context is not None, "starttls() with no context does not check the certificate"
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname is True
+        assert seen.get("login_after_tls", True)
