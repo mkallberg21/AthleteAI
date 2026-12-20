@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 from . import clock
 from .config import CONFIG
+from .internal_programs import INTERNAL_ORG_IDS
 from .scoring import compute_streak, level_for_xp
 
 Window = Literal["week", "month", "season", "all"]
@@ -195,7 +196,9 @@ def _build_leaderboard_query(
     if sport_filter is not None:
         where_clause = (
             "WHERE u.role = 'athlete' AND u.active = 1 "
-            "AND u.id IN (SELECT athlete_id FROM athlete_sports WHERE sport = ?)"
+            "AND u.id IN (SELECT athlete_id FROM athlete_sports WHERE sport = ?) "
+            # Across programs: our own (the UI health check, the app store review) are left out.
+            "AND u.org_id NOT IN (" + INTERNAL_ORG_IDS + ")"
         )
         where_params: list[Any] = [sport_filter]
     else:

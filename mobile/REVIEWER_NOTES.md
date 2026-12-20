@@ -1,30 +1,35 @@
 # Notes for the app store reviewers
 
 Paste the "Notes for review" section into App Store Connect and Google Play
-Console. **The sign-in codes are not in this file on purpose**: generate them
-when you submit (below), paste them into the store's review form, and rotate
-them afterwards.
+Console. **The sign-ins are not in this file on purpose**: they are made on the
+server (below) and pasted straight into the store's review form.
 
 ## Before you submit: make the review account
 
-The demo program is generated, not real: no child in it exists and no video is
-involved. **Do not create it in the production database while real families are
-using it.** Either use a separate staging copy of the app, or create it in
-production only once, label it clearly, and delete it after review.
+The review program lives on the live site, because the app opens it. Everything
+in it is made up: a program called "0FFDAYS App Review" (no logo), one team, four
+athletes with three weeks of training, and a parent who has said yes.
 
 ```
-python scripts/seed_demo.py --db review.db --club "Riverside Lacrosse"
-OFFDAYS_DB_PATH=review.db uvicorn offdays.api:app
+ssh k6-server
+podman exec offdays_app_1 python scripts/review_account.py --show
 ```
 
-`--club` gives the demo a made-up club with no logo: only the 0FFDAYS logo is shown to a reviewer.
+It prints two sign-ins, each an email and a password:
+- **the parent**: the main path, and where "Delete my account" lives
+- **an athlete**: the training screen
 
-It prints a sign-in code for each person. A reviewer needs two:
-- **the parent** (Travis Anderson): the main path, and where "Delete my account" lives
-- **an athlete** (any name in the list): the training screen
+In Google Play Console: App content, App access, "All or some functionality is
+restricted", add the instructions with the parent's email and password, and the
+athlete's in "Any other information". In App Store Connect: App Review
+Information, Sign-in required, the parent's email and password, and the athlete's
+in the notes.
 
-Tell the reviewer the codes, and that on the first screen they tap the role
-button (Parent or Athlete) and paste the code.
+Running it again changes nothing and prints the same sign-ins. The passwords are
+kept in `review_account.json` beside the database. The program is left out of the
+operator's customer pages, the website banner and every board across programs.
+The January 1 pilot wipe removes it, and the server makes it again fifteen
+minutes later with the same sign-ins.
 
 ## Notes for review (paste into the store form)
 
@@ -33,20 +38,21 @@ button (Parent or Athlete) and paste the code.
 > device and are never uploaded or recorded.** Only counts are sent.
 >
 > A parent or guardian signs up first and must say yes before a child can
-> train. We provide a demo parent and a demo athlete (codes below). Everything
+> train. We provide a demo parent and a demo athlete (sign-ins below). Everything
 > in the demo is generated; no real child's data is involved.
 >
 > **To review:**
-> 1. Open the app. Tap **Parent**. Paste the parent code. Skip the first-visit
->    walkthrough or follow it.
+> 1. Open the app. Tap **Parent**. Under "Sign in with email and password",
+>    enter the parent's email and password. Skip the first-visit walkthrough
+>    or follow it.
 > 2. You will see the child's results and the permission toggles (the parent
 >    controls what the child can do).
 > 3. **Account deletion:** scroll to the bottom of the parent page. **Delete my
 >    account** deletes the parent's account; a checkbox chooses whether the
 >    child's data is deleted too. "Delete their data" on the child's card
 >    removes the child's training data.
-> 4. To see the athlete side, sign out, tap **Athlete**, paste the athlete code,
->    and choose a drill. The camera asks for permission; point it at any
+> 4. To see the athlete side, sign out, tap **Athlete**, enter the athlete's
+>    email and password, and choose a drill. The camera asks for permission; point it at any
 >    moving object to see counting. A real wall-ball session is not needed.
 > 5. Privacy policy: the link at the bottom of the first screen and parent page.
 >
@@ -57,7 +63,8 @@ button (Parent or Athlete) and paste the code.
 >
 > Directors and coaches run their programs on our website, not in this app.
 >
-> Parent code: [PASTE HERE]    Athlete code: [PASTE HERE]
+> Parent: [PASTE EMAIL] / [PASTE PASSWORD]
+> Athlete: [PASTE EMAIL] / [PASTE PASSWORD]
 
 ## Things a reviewer is likely to ask, and the honest answer
 
@@ -77,4 +84,5 @@ button (Parent or Athlete) and paste the code.
 - [ ] Someone reads the support email on that page.
 - [ ] Rep counting verified inside the app on a real phone. A reviewer who opens
       the camera and sees nothing happen will reject it.
-- [ ] The sign-in codes pasted into the review form; rotate them afterwards.
+- [x] Review program and its two sign-ins (`scripts/review_account.py --show`).
+- [ ] The two sign-ins pasted into the review form.

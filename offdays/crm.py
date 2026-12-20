@@ -31,7 +31,7 @@ from . import funnel as funnel_mod
 from . import sports as sports_mod
 
 #: Programs whose name starts with one of these are test programs, not customers.
-NOT_CUSTOMERS = ("UI health",)
+from .internal_programs import PREFIXES as NOT_CUSTOMERS  # noqa: E402
 
 #: How long a step may sit before the program is flagged for a call.
 STUCK_DAYS = {"no_team": 3, "no_roster": 7, "no_parents": 7, "no_training": 7}

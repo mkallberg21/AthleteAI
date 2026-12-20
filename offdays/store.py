@@ -1772,7 +1772,7 @@ class Store:
 
     # ------------------------------------------------ terms and the website wall
     TERMS_VERSION = "2026-11"
-    _NOT_PUBLIC = ("UI health",)
+    from .internal_programs import PREFIXES as _NOT_PUBLIC
 
     def showcase_status(self, org_id: int) -> dict[str, Any]:
         """What the director is told about their place on the website."""

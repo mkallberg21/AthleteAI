@@ -49,8 +49,8 @@ _FAILS: dict[str, list[float]] = {}
 _MAX_FAILS = 8
 _WINDOW_SECONDS = 15 * 60
 
-#: Programs made by the UI health workflow are not customers.
-_NOT_CUSTOMERS = ("UI health",)
+#: Programs we make ourselves (the UI health check, the app store review program) are not customers.
+from .internal_programs import PREFIXES as _NOT_CUSTOMERS  # noqa: E402
 
 #: How the invoice tells the club to pay. Bank transfer and a check come first;
 #: the card is the backup. Which methods Stripe actually offers is set in the
