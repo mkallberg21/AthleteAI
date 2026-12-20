@@ -44,6 +44,7 @@
       ]
     },
     "plugins": [
+      "expo-system-ui",
       [
         "expo-splash-screen",
         {
@@ -51,7 +52,8 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 180
         }
-      ]
+      ],
+      "expo-status-bar"
     ]
   }
 }
