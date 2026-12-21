@@ -502,6 +502,24 @@ def handle_event(conn: sqlite3.Connection, event: dict[str, Any]) -> str:
     return status
 
 
+class MasterLoginRequest(BaseModel):
+    email: str = Field(max_length=200)
+    password: str = Field(max_length=400)
+    device: str = Field(default="", max_length=100)
+
+
+class MasterCodeRequest(BaseModel):
+    challenge: str = Field(max_length=200)
+    code: str = Field(max_length=20)
+    device: str = Field(default="", max_length=100)
+
+
+class MasterAcceptRequest(BaseModel):
+    token: str = Field(max_length=200)
+    password: str = Field(max_length=400)
+    device: str = Field(default="", max_length=100)
+
+
 # ------------------------------------------------------------------- routes
 def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
     """Add the operator routes. Given the app, they are registered on it directly so
@@ -513,6 +531,89 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
 
     def operator(request: Request, store=Depends(get_store)) -> dict[str, Any]:  # noqa: F811 - the door for every route below
         return enter(request, store.conn)
+
+    # -------- signing in with an email and password (offdays/master_login.py). No key needed for these four.
+    from . import master_login as ml
+    from . import throttle as throttle_mod
+
+    def _host(request: Request) -> str:
+        return request.client.host if request.client else "?"
+
+    def _wait(exc: Exception) -> HTTPException:
+        return HTTPException(status_code=429, detail=str(exc), headers={"Retry-After": str(exc.retry_after)})
+
+    def _send_code(conn: sqlite3.Connection):
+        def send(email: str, name: str, code: str) -> bool:
+            return ml.send(conn, email, ml.compose_code(name, code), "master_code")
+        return send
+
+    @router.post("/api/admin/login")
+    def admin_login(body: MasterLoginRequest, request: Request,
+                    conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        attempt = throttle_mod.Attempt.for_login(_host(request), body.email, "master")
+        try:
+            throttle_mod.check(conn, attempt)
+        except throttle_mod.Throttled as exc:
+            raise _wait(exc) from None
+        found = ml.check_password(conn, body.email, body.password)
+        if found is None:
+            throttle_mod.record_failure(conn, attempt)
+            raise HTTPException(status_code=401, detail=ml.WRONG)
+        throttle_mod.record_success(conn, attempt)
+        try:
+            return ml.start(conn, found, body.device, _send_code(conn))
+        except ml.LoginError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.post("/api/admin/login/code")
+    def admin_login_code(body: MasterCodeRequest, request: Request,
+                         conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        attempt = throttle_mod.Attempt.for_link(_host(request), "mastercode")
+        try:
+            throttle_mod.check(conn, attempt)
+        except throttle_mod.Throttled as exc:
+            raise _wait(exc) from None
+        try:
+            out = ml.finish(conn, body.challenge, body.code, body.device)
+        except ml.LoginError as exc:
+            throttle_mod.record_failure(conn, attempt)
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        throttle_mod.record_success(conn, attempt)
+        return out
+
+    @router.get("/api/admin/invite/{token}")
+    def admin_invite(token: str, request: Request, conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        attempt = throttle_mod.Attempt.for_link(_host(request), "masterinvite")
+        try:
+            throttle_mod.check(conn, attempt)
+        except throttle_mod.Throttled as exc:
+            raise _wait(exc) from None
+        found = ml.invitation(conn, token)
+        if found is None:
+            throttle_mod.record_failure(conn, attempt)
+            raise HTTPException(status_code=404, detail="This invitation has expired or was already used.")
+        return {"name": found["name"], "email": found["email"], "min_length": ml.pw.MIN_LENGTH}
+
+    @router.post("/api/admin/invite/accept")
+    def admin_invite_accept(body: MasterAcceptRequest, request: Request,
+                            conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        attempt = throttle_mod.Attempt.for_link(_host(request), "masterinvite")
+        try:
+            throttle_mod.check(conn, attempt)
+        except throttle_mod.Throttled as exc:
+            raise _wait(exc) from None
+        try:
+            return ml.accept(conn, body.token, body.password, body.device)
+        except (ml.LoginError, ml.pw.PasswordError) as exc:
+            if ml.invitation(conn, body.token) is None:
+                throttle_mod.record_failure(conn, attempt)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.post("/api/admin/sign-out")
+    def admin_sign_out(request: Request, conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        auth = request.headers.get("authorization", "")
+        ml.sign_out(conn, auth[7:].strip() if auth.lower().startswith("bearer ") else "")
+        return {"ok": True}
 
     @router.get("/api/admin/me")
     def admin_me(who: dict = Depends(operator), conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:

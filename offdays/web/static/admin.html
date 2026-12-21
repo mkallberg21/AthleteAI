@@ -68,14 +68,40 @@
 </div>
 
 <div class="wrap">
-  <!-- The door. The key stays in this tab's memory only: never in the URL, never in storage. -->
+  <!-- The door. What opens it (a key, or the session from signing in) stays in this tab's memory only: never in the
+       URL, never in storage. Only a random name for this browser is stored, so a device that finished signing in
+       is not sent a code again for 30 days (offdays/master_login.py). -->
   <div class="card" id="door" style="max-width:420px;margin:40px auto">
     <h2>Master admin</h2>
-    <p class="small muted">For the people who run 0FFDAYS. Enter your own master admin key. It is kept only while this tab is open.</p>
-    <label for="key">Key</label>
-    <input id="key" type="password" autocomplete="current-password" autofocus>
-    <div class="actions"><button id="enter" type="button">Open</button></div>
+    <p class="small muted">For the people who run 0FFDAYS. Sign in with your email and password.</p>
+    <form id="pw-form" novalidate>
+      <label for="m-email">Email</label>
+      <input id="m-email" type="email" autocomplete="username" autofocus>
+      <label for="m-pw">Password</label>
+      <input id="m-pw" type="password" autocomplete="current-password">
+      <div class="actions"><button id="m-signin" type="submit">Sign in</button></div>
+    </form>
+    <form id="code-form" class="hidden" novalidate>
+      <p class="small" id="code-note"></p>
+      <label for="m-code">Code</label>
+      <input id="m-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+      <div class="actions"><button id="m-code-go" type="submit">Finish signing in</button></div>
+    </form>
+    <form id="invite-form" class="hidden" novalidate>
+      <p class="small" id="invite-note"></p>
+      <label for="i-pw">Choose a password</label>
+      <input id="i-pw" type="password" autocomplete="new-password">
+      <label for="i-pw2">The same password again</label>
+      <input id="i-pw2" type="password" autocomplete="new-password">
+      <div class="actions"><button id="i-go" type="submit">Save and sign in</button></div>
+    </form>
     <div id="door-err" class="err hidden"></div>
+    <details id="key-door" style="margin-top:14px">
+      <summary class="small muted">Use a master admin key instead</summary>
+      <label for="key">Key</label>
+      <input id="key" type="password" autocomplete="off">
+      <div class="actions"><button id="enter" type="button">Open</button></div>
+    </details>
   </div>
 
   <div id="app" class="hidden">
@@ -861,7 +887,90 @@ async function enter() {
 }
 $('enter').addEventListener('click', enter);
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
-$('signout').addEventListener('click', () => { KEY = ''; DATA = null; $('who').textContent = ''; $('app').classList.add('hidden'); $('door').classList.remove('hidden'); $('signout').classList.add('hidden'); });
+$('signout').addEventListener('click', () => {
+  if (KEY.startsWith('0ff_s')) fetch('/api/admin/sign-out', { method: 'POST', headers: { Authorization: `Bearer ${KEY}` } }).catch(() => {});
+  KEY = ''; DATA = null; $('who').textContent = ''; $('app').classList.add('hidden'); $('door').classList.remove('hidden'); $('signout').classList.add('hidden');
+  show('pw-form');
+});
+
+// ---- Signing in with an email and password, the code on a new device, and choosing a password from an invitation.
+function device() {
+  try {
+    let d = localStorage.getItem('offdays.master.device');
+    if (!d) {
+      const a = new Uint8Array(24); crypto.getRandomValues(a);
+      d = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('offdays.master.device', d);
+    }
+    return d;
+  } catch { return 'nostorage' + Math.random().toString(36).slice(2).padEnd(16, '0'); }
+}
+function show(id) {
+  for (const f of ['pw-form', 'code-form', 'invite-form']) $(f).classList.toggle('hidden', f !== id);
+  $('door-err').classList.add('hidden');
+}
+function doorErr(msg) { $('door-err').textContent = msg; $('door-err').classList.remove('hidden'); }
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(res.status === 429 ? 'Too many tries. Wait a few minutes and try again.' : (typeof out.detail === 'string' ? out.detail : `Error ${res.status}`));
+    e.status = res.status; throw e;
+  }
+  return out;
+}
+async function signedIn(out) {
+  KEY = out.token;
+  $('m-pw').value = ''; $('m-code').value = ''; $('i-pw').value = ''; $('i-pw2').value = '';
+  try { await load(false); } catch (e) { KEY = ''; doorErr(e.message); }
+}
+let CHALLENGE = '';
+$('pw-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('m-email').value.trim(), password = $('m-pw').value;
+  if (!email || !password) return doorErr('Enter your email and password.');
+  $('m-signin').disabled = true;
+  try {
+    const out = await post('/api/admin/login', { email, password, device: device() });
+    if (out.second_step) {
+      CHALLENGE = out.challenge;
+      show('code-form');
+      $('code-note').textContent = `This is a new device, so we emailed a code to ${out.email_hint}. It lasts ${out.minutes} minutes.`;
+      $('m-code').focus();
+    } else { await signedIn(out); }
+  } catch (ex) { doorErr(ex.message); } finally { $('m-signin').disabled = false; }
+});
+$('code-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('m-code-go').disabled = true;
+  try { await signedIn(await post('/api/admin/login/code', { challenge: CHALLENGE, code: $('m-code').value, device: device() })); }
+  catch (ex) { doorErr(ex.message); if (ex.status === 401 && /Sign in again/.test(ex.message)) show('pw-form'); }
+  finally { $('m-code-go').disabled = false; }
+});
+let INVITE = '';
+$('invite-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const a = $('i-pw').value, b = $('i-pw2').value;
+  if (a !== b) return doorErr('The two passwords are not the same.');
+  $('i-go').disabled = true;
+  try { const out = await post('/api/admin/invite/accept', { token: INVITE, password: a, device: device() }); INVITE = ''; await signedIn(out); }
+  catch (ex) { doorErr(ex.message); } finally { $('i-go').disabled = false; }
+});
+(async function fromInvitation() {
+  const m = window.location.hash.match(/^#invite=([A-Za-z0-9_-]{20,})$/);
+  if (!m) return;
+  INVITE = m[1];
+  history.replaceState(null, '', window.location.pathname);  // the link is not left in the address bar or history
+  show('invite-form');
+  try {
+    const res = await fetch(`/api/admin/invite/${encodeURIComponent(INVITE)}`);
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.detail || 'This invitation has expired or was already used.');
+    $('m-email').value = out.email;
+    $('invite-note').textContent = `Welcome, ${out.name}. Choose a password for ${out.email}: at least ${out.min_length} characters, one you do not use anywhere else. A few words in a row is easy to remember.`;
+    $('i-pw').focus();
+  } catch (ex) { show('pw-form'); doorErr(ex.message); }
+})();
 </script>
 </body>
 </html>

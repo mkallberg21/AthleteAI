@@ -1,6 +1,8 @@
 """The operator's customer list: programs roll up by themselves, broken down by sport, and only the operator sees it."""
 from __future__ import annotations
 
+import re
+
 import csv
 import hashlib
 import io
@@ -299,4 +301,7 @@ class TestThePage:
         page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
         assert '<button type="button" data-page="customers" class="on">Customers</button>' in page
         assert "/api/admin/crm" in page and 'id="crm-sports"' in page and 'id="crm-csv"' in page
-        assert "localStorage" not in page and "sessionStorage" not in page, "the key stays in memory only"
+        # The key or session stays in memory only. The one thing stored is a random name for this browser, so a
+        # device that finished the emailed code is not asked again (offdays/master_login.py).
+        stored = set(re.findall(r"localStorage\.\w+\(([^,)]*)", page))
+        assert stored <= {"'offdays.master.device'"} and "sessionStorage" not in page, stored

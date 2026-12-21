@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 59
+SCHEMA_VERSION = 60
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1479,6 +1479,40 @@ CREATE TABLE IF NOT EXISTS master_passes (
     org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     created_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
+);
+-- A master admin who signs in with an email and password instead of a key (offdays/master_login.py). Only hashes
+-- are kept: of the password (scrypt), of the one-time invitation, of each session, code and remembered device.
+CREATE TABLE IF NOT EXISTS master_logins (
+    admin_id          INTEGER PRIMARY KEY REFERENCES master_admins(id) ON DELETE CASCADE,
+    email             TEXT NOT NULL UNIQUE,
+    pw_hash           TEXT NOT NULL DEFAULT '',
+    invite_hash       TEXT UNIQUE,
+    invite_expires_at TEXT,
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS master_sessions (
+    id          INTEGER PRIMARY KEY,
+    token_hash  TEXT NOT NULL UNIQUE,
+    admin_id    INTEGER NOT NULL REFERENCES master_admins(id) ON DELETE CASCADE,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS master_codes (
+    id             INTEGER PRIMARY KEY,
+    challenge_hash TEXT NOT NULL UNIQUE,
+    admin_id       INTEGER NOT NULL REFERENCES master_admins(id) ON DELETE CASCADE,
+    code_hash      TEXT NOT NULL,
+    device_hash    TEXT NOT NULL,
+    tries          INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL,
+    expires_at     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS master_devices (
+    admin_id     INTEGER NOT NULL REFERENCES master_admins(id) ON DELETE CASCADE,
+    device_hash  TEXT NOT NULL,
+    last_used_at TEXT NOT NULL,
+    PRIMARY KEY (admin_id, device_hash)
 );
 -- Every time a master admin opened a program, and anything they tried to change while looking (refused).
 -- Names are copied in so the record outlives the program and the admin.
