@@ -8,8 +8,10 @@ A master admin can see every program and every child on the platform, so this do
 * **A code by email on every new device.** After the password, a browser that has not finished signing in before is
   sent a six digit code that lasts ten minutes and allows five tries. A device that finishes is remembered for 30
   days. A stolen password alone is not enough.
-* **Sessions are short.** Signing in gives a session that ends after 12 hours, or at once on Lock. It works exactly
-  where a master admin key works (it starts with the same prefix), and revoking the master admin ends it too.
+* **Sessions are short unless asked.** Signing in gives a session that ends after 12 hours, or at once on Lock.
+  "Keep me signed in on this device" makes it 30 days instead, kept in that browser so the page opens by itself;
+  Lock on that device ends it, and so does revoking. A session works exactly where a master admin key works (it
+  starts with the same prefix). A key is never kept in a browser, only a session.
 * **Wrong passwords are throttled** per address and per email (offdays/throttle.py), and an unknown email takes the
   same time as a wrong password, so the page does not tell anyone which emails exist.
 * No reset by email, on purpose: a forgotten password is fixed by revoking and inviting again.
@@ -32,6 +34,7 @@ CODE_MINUTES = 10
 CODE_TRIES = 5
 DEVICE_DAYS = 30
 SESSION_HOURS = 12
+REMEMBER_DAYS = 30
 SESSION_PREFIX = master_mod.KEY_PREFIX + "s"
 INVITE_PATH = "/app/admin.html#invite="
 WRONG = "That email and password do not match."
@@ -101,7 +104,7 @@ def invitation(conn: sqlite3.Connection, token: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def accept(conn: sqlite3.Connection, token: str, password: str, device: str) -> dict[str, Any]:
+def accept(conn: sqlite3.Connection, token: str, password: str, device: str, remember: bool = False) -> dict[str, Any]:
     """Choose a password from the invitation. Opening the email proves the address, so this device is trusted."""
     found = invitation(conn, token)
     if found is None:
@@ -113,7 +116,7 @@ def accept(conn: sqlite3.Connection, token: str, password: str, device: str) -> 
     conn.execute("UPDATE master_logins SET pw_hash = ?, invite_hash = NULL, invite_expires_at = NULL, updated_at = ? "
                  "WHERE admin_id = ?", (pw.hash_password(password), now, found["admin_id"]))
     _trust(conn, found["admin_id"], device)
-    return _session(conn, found["admin_id"], found["name"])
+    return _session(conn, found["admin_id"], found["name"], remember)
 
 
 # ------------------------------------------------------------------ signing in
@@ -128,14 +131,15 @@ def _trusted(conn: sqlite3.Connection, admin_id: int, device: str) -> bool:
                         (admin_id, _digest(device), cutoff)).fetchone() is not None
 
 
-def _session(conn: sqlite3.Connection, admin_id: int, name: str) -> dict[str, Any]:
+def _session(conn: sqlite3.Connection, admin_id: int, name: str, remember: bool = False) -> dict[str, Any]:
     now = _now()
     conn.execute("DELETE FROM master_sessions WHERE expires_at < ?", (_iso(now),))
     token = SESSION_PREFIX + secrets.token_urlsafe(32)
+    hours = REMEMBER_DAYS * 24 if remember else SESSION_HOURS
     conn.execute("INSERT INTO master_sessions(token_hash, admin_id, created_at, expires_at) VALUES (?,?,?,?)",
-                 (_digest(token), admin_id, _iso(now), _iso(now + timedelta(hours=SESSION_HOURS))))
+                 (_digest(token), admin_id, _iso(now), _iso(now + timedelta(hours=hours))))
     conn.commit()
-    return {"token": token, "name": name, "hours": SESSION_HOURS}
+    return {"token": token, "name": name, "hours": hours, "remember": bool(remember)}
 
 
 def check_password(conn: sqlite3.Connection, email: str, password: str) -> dict[str, Any] | None:
@@ -150,13 +154,13 @@ def check_password(conn: sqlite3.Connection, email: str, password: str) -> dict[
     return dict(row) if pw.verify_password(password or "", row["pw_hash"]) else None
 
 
-def start(conn: sqlite3.Connection, found: dict[str, Any], device: str, send_code) -> dict[str, Any]:
+def start(conn: sqlite3.Connection, found: dict[str, Any], device: str, send_code, remember: bool = False) -> dict[str, Any]:
     """After a right password: a session on a known device, otherwise a code by email and a challenge to finish."""
     if not valid_device(device):
         raise LoginError("Reload the page and try again.")
     if _trusted(conn, found["admin_id"], device):
         _trust(conn, found["admin_id"], device)
-        return _session(conn, found["admin_id"], found["name"])
+        return _session(conn, found["admin_id"], found["name"], remember)
     code = f"{secrets.randbelow(1_000_000):06d}"
     challenge = secrets.token_urlsafe(24)
     now = _now()
@@ -180,7 +184,7 @@ def _hint(email: str) -> str:
     return f"{local[:2]}{'*' * max(1, len(local) - 2)}@{domain}"
 
 
-def finish(conn: sqlite3.Connection, challenge: str, code: str, device: str) -> dict[str, Any]:
+def finish(conn: sqlite3.Connection, challenge: str, code: str, device: str, remember: bool = False) -> dict[str, Any]:
     row = conn.execute(
         "SELECT c.id, c.admin_id, c.code_hash, c.device_hash, c.tries, a.name FROM master_codes c "
         "JOIN master_admins a ON a.id = c.admin_id "
@@ -199,7 +203,7 @@ def finish(conn: sqlite3.Connection, challenge: str, code: str, device: str) -> 
         raise LoginError(CODE_WRONG)
     conn.execute("DELETE FROM master_codes WHERE id = ?", (row["id"],))
     _trust(conn, row["admin_id"], device)
-    return _session(conn, row["admin_id"], row["name"])
+    return _session(conn, row["admin_id"], row["name"], remember)
 
 
 def session_admin(conn: sqlite3.Connection, token: str) -> dict[str, Any] | None:

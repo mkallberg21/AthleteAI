@@ -301,7 +301,7 @@ class TestThePage:
         page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
         assert '<button type="button" data-page="customers" class="on">Customers</button>' in page
         assert "/api/admin/crm" in page and 'id="crm-sports"' in page and 'id="crm-csv"' in page
-        # The key or session stays in memory only. The one thing stored is a random name for this browser, so a
-        # device that finished the emailed code is not asked again (offdays/master_login.py).
+        # A key stays in memory only. Stored: a random name for this browser, so a device that finished the emailed
+        # code is not asked again, and a session only when "Keep me signed in" is ticked (offdays/master_login.py).
         stored = set(re.findall(r"localStorage\.\w+\(([^,)]*)", page))
-        assert stored <= {"'offdays.master.device'"} and "sessionStorage" not in page, stored
+        assert stored <= {"'offdays.master.device'", "'offdays.master.session'"} and "sessionStorage" not in page, stored

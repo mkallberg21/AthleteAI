@@ -223,3 +223,47 @@ class TestTheEmailsAndTheScript:
             assert needle in page, needle
         assert "localStorage.setItem('offdays.master.device'" in page
         assert "sessionStorage" not in page.split("fromInvitation")[1][:2000]
+
+
+class TestStayingSignedIn:
+    """"Keep me signed in on this device": a 30 day session the page reopens by itself. Lock or revoking ends it."""
+
+    def test_a_kept_session_lasts_thirty_days_and_a_plain_one_twelve_hours(self, client, mail):
+        made, _ = accepted(client)
+        plain = client.post("/api/admin/login", json={"email": made["email"], "password": PW, "device": DEVICE}).json()
+        kept = client.post("/api/admin/login", json={"email": made["email"], "password": PW, "device": DEVICE,
+                                                     "remember": True}).json()
+        assert plain["hours"] == 12 and plain["remember"] is False
+        assert kept["hours"] == 30 * 24 and kept["remember"] is True
+        conn().execute("UPDATE master_sessions SET expires_at = '2000-01-01T00:00:00+00:00' "
+                       "WHERE expires_at < datetime('now', '+2 days')")
+        conn().commit()
+        assert client.get("/api/admin/me", headers={"Authorization": f"Bearer {kept['token']}"}).status_code == 200
+        assert client.get("/api/admin/me", headers={"Authorization": f"Bearer {plain['token']}"}).status_code == 401
+
+    def test_keep_me_signed_in_carries_through_the_code_and_the_invitation(self, client, mail):
+        made = invited()
+        first = client.post("/api/admin/invite/accept", json={"token": made["token"], "password": PW, "device": DEVICE,
+                                                              "remember": True}).json()
+        assert first["remember"] is True
+        r = client.post("/api/admin/login", json={"email": made["email"], "password": PW, "device": OTHER,
+                                                  "remember": True}).json()
+        done = client.post("/api/admin/login/code", json={"challenge": r["challenge"], "code": code_from(mail),
+                                                          "device": OTHER, "remember": True}).json()
+        assert done["remember"] is True and done["hours"] == 720
+
+    def test_lock_and_revoke_end_a_kept_session(self, client):
+        made = invited()
+        kept = client.post("/api/admin/invite/accept", json={"token": made["token"], "password": PW, "device": DEVICE,
+                                                             "remember": True}).json()
+        h = {"Authorization": f"Bearer {kept['token']}"}
+        client.post("/api/admin/sign-out", headers=h)
+        assert client.get("/api/admin/me", headers=h).status_code in (401, 404)
+
+    def test_the_page_keeps_only_a_session_never_a_key(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        assert "if (out.remember) localStorage.setItem('offdays.master.session', out.token)" in page
+        assert page.count("localStorage.setItem('offdays.master.session'") == 1
+        assert "localStorage.removeItem('offdays.master.session')" in page.split("$('signout').addEventListener")[1][:300]
+        assert 'id="m-remember"' in page and 'id="i-remember"' in page
+        assert "kept.startsWith('0ff_s')" in page

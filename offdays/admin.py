@@ -507,18 +507,21 @@ class MasterLoginRequest(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=400)
     device: str = Field(default="", max_length=100)
+    remember: bool = False
 
 
 class MasterCodeRequest(BaseModel):
     challenge: str = Field(max_length=200)
     code: str = Field(max_length=20)
     device: str = Field(default="", max_length=100)
+    remember: bool = False
 
 
 class MasterAcceptRequest(BaseModel):
     token: str = Field(max_length=200)
     password: str = Field(max_length=400)
     device: str = Field(default="", max_length=100)
+    remember: bool = False
 
 
 # ------------------------------------------------------------------- routes
@@ -562,7 +565,7 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
             raise HTTPException(status_code=401, detail=ml.WRONG)
         throttle_mod.record_success(conn, attempt)
         try:
-            return ml.start(conn, found, body.device, _send_code(conn))
+            return ml.start(conn, found, body.device, _send_code(conn), body.remember)
         except ml.LoginError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -575,7 +578,7 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         except throttle_mod.Throttled as exc:
             raise _wait(exc) from None
         try:
-            out = ml.finish(conn, body.challenge, body.code, body.device)
+            out = ml.finish(conn, body.challenge, body.code, body.device, body.remember)
         except ml.LoginError as exc:
             throttle_mod.record_failure(conn, attempt)
             raise HTTPException(status_code=401, detail=str(exc)) from exc
@@ -604,7 +607,7 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         except throttle_mod.Throttled as exc:
             raise _wait(exc) from None
         try:
-            return ml.accept(conn, body.token, body.password, body.device)
+            return ml.accept(conn, body.token, body.password, body.device, body.remember)
         except (ml.LoginError, ml.pw.PasswordError) as exc:
             if ml.invitation(conn, body.token) is None:
                 throttle_mod.record_failure(conn, attempt)

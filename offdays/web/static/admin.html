@@ -68,9 +68,10 @@
 </div>
 
 <div class="wrap">
-  <!-- The door. What opens it (a key, or the session from signing in) stays in this tab's memory only: never in the
-       URL, never in storage. Only a random name for this browser is stored, so a device that finished signing in
-       is not sent a code again for 30 days (offdays/master_login.py). -->
+  <!-- The door. A key stays in this tab's memory only: never in the URL, never in storage. What is stored: a random
+       name for this browser (so a device that finished signing in is not sent a code again for 30 days), and, only
+       when "Keep me signed in" is ticked, that 30 day session, so the page opens by itself (offdays/master_login.py).
+       Lock ends it. -->
   <div class="card" id="door" style="max-width:420px;margin:40px auto">
     <h2>Master admin</h2>
     <p class="small muted">For the people who run 0FFDAYS. Sign in with your email and password.</p>
@@ -79,6 +80,8 @@
       <input id="m-email" type="email" autocomplete="username" autofocus>
       <label for="m-pw">Password</label>
       <input id="m-pw" type="password" autocomplete="current-password">
+      <label class="small" style="display:flex;align-items:center;gap:6px;margin:8px 0 0;text-transform:none;letter-spacing:normal;font-weight:400">
+        <input type="checkbox" id="m-remember" style="width:auto;margin:0">Keep me signed in on this device for 30 days</label>
       <div class="actions"><button id="m-signin" type="submit">Sign in</button></div>
     </form>
     <form id="code-form" class="hidden" novalidate>
@@ -93,6 +96,8 @@
       <input id="i-pw" type="password" autocomplete="new-password">
       <label for="i-pw2">The same password again</label>
       <input id="i-pw2" type="password" autocomplete="new-password">
+      <label class="small" style="display:flex;align-items:center;gap:6px;margin:8px 0 0;text-transform:none;letter-spacing:normal;font-weight:400">
+        <input type="checkbox" id="i-remember" style="width:auto;margin:0">Keep me signed in on this device for 30 days</label>
       <div class="actions"><button id="i-go" type="submit">Save and sign in</button></div>
     </form>
     <div id="door-err" class="err hidden"></div>
@@ -899,6 +904,7 @@ async function enter() {
 $('enter').addEventListener('click', enter);
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
 $('signout').addEventListener('click', () => {
+  try { localStorage.removeItem('offdays.master.session'); } catch { /* nothing kept */ }
   if (KEY.startsWith('0ff_s')) fetch('/api/admin/sign-out', { method: 'POST', headers: { Authorization: `Bearer ${KEY}` } }).catch(() => {});
   KEY = ''; DATA = null; $('who').textContent = ''; $('app').classList.add('hidden'); $('door').classList.remove('hidden'); $('signout').classList.add('hidden');
   show('pw-form');
@@ -932,6 +938,7 @@ async function post(path, body) {
 }
 async function signedIn(out) {
   KEY = out.token;
+  try { if (out.remember) localStorage.setItem('offdays.master.session', out.token); else localStorage.removeItem('offdays.master.session'); } catch { /* private mode */ }
   $('m-pw').value = ''; $('m-code').value = ''; $('i-pw').value = ''; $('i-pw2').value = '';
   try { await load(false); } catch (e) { KEY = ''; doorErr(e.message); }
 }
@@ -942,7 +949,7 @@ $('pw-form').addEventListener('submit', async (e) => {
   if (!email || !password) return doorErr('Enter your email and password.');
   $('m-signin').disabled = true;
   try {
-    const out = await post('/api/admin/login', { email, password, device: device() });
+    const out = await post('/api/admin/login', { email, password, device: device(), remember: $('m-remember').checked });
     if (out.second_step) {
       CHALLENGE = out.challenge;
       show('code-form');
@@ -954,7 +961,7 @@ $('pw-form').addEventListener('submit', async (e) => {
 $('code-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('m-code-go').disabled = true;
-  try { await signedIn(await post('/api/admin/login/code', { challenge: CHALLENGE, code: $('m-code').value, device: device() })); }
+  try { await signedIn(await post('/api/admin/login/code', { challenge: CHALLENGE, code: $('m-code').value, device: device(), remember: $('m-remember').checked })); }
   catch (ex) { doorErr(ex.message); if (ex.status === 401 && /Sign in again/.test(ex.message)) show('pw-form'); }
   finally { $('m-code-go').disabled = false; }
 });
@@ -964,12 +971,22 @@ $('invite-form').addEventListener('submit', async (e) => {
   const a = $('i-pw').value, b = $('i-pw2').value;
   if (a !== b) return doorErr('The two passwords are not the same.');
   $('i-go').disabled = true;
-  try { const out = await post('/api/admin/invite/accept', { token: INVITE, password: a, device: device() }); INVITE = ''; await signedIn(out); }
+  try { const out = await post('/api/admin/invite/accept', { token: INVITE, password: a, device: device(), remember: $('i-remember').checked }); INVITE = ''; await signedIn(out); }
   catch (ex) { doorErr(ex.message); } finally { $('i-go').disabled = false; }
 });
 (async function fromInvitation() {
   const m = window.location.hash.match(/^#invite=([A-Za-z0-9_-]{20,})$/);
-  if (!m) return;
+  if (!m) {
+    // Kept signed in on this device: open the page by itself. A session that ended (30 days, Lock elsewhere,
+    // revoked) is forgotten here and the door shows as usual.
+    let kept = '';
+    try { kept = localStorage.getItem('offdays.master.session') || ''; } catch { /* private mode */ }
+    if (kept.startsWith('0ff_s')) {
+      KEY = kept;
+      try { await load(false); } catch { KEY = ''; try { localStorage.removeItem('offdays.master.session'); } catch { /* */ } }
+    }
+    return;
+  }
   INVITE = m[1];
   history.replaceState(null, '', window.location.pathname);  // the link is not left in the address bar or history
   show('invite-form');
