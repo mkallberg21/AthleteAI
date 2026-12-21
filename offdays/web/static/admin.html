@@ -664,6 +664,7 @@ const PR_SPORTS = [['lacrosse', 'Lacrosse'], ['soccer', 'Soccer'], ['basketball'
   ['cheer', 'Cheer'], ['gymnastics', 'Gymnastics'], ['swimming', 'Swimming'], ['track', 'Track & Field'], ['tennis', 'Tennis'],
   ['dance', 'Dance'], ['rugby', 'Rugby'], ['wrestling', 'Wrestling'], ['golf', 'Golf']];
 $('pr-sport').innerHTML = PR_SPORTS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+const PR_TICK = new Set();  // rows whose tick waits in the open form for a director to be added
 const isDue = (p) => p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status);
 function todayIso() { return new Date().toISOString().slice(0, 10); }
 
@@ -710,10 +711,23 @@ function renderPrList() {
     const id = Number(b.dataset.prSave), body = {};
     ['notes', 'last_contacted_on', 'follow_up_on', 'contact_name', 'contact_email', 'contact_phone', 'website', 'name', 'states', 'tier']
       .forEach((k) => { body[k] = $(`pr-${k}-${id}`).value; });
+    const tick = $(`pr-verify-form-${id}`);
+    if (tick) body.contact_verified = tick.checked;
+    PR_TICK.delete(id);
     savePr(id, body);
   }));
-  $('pr-list').querySelectorAll('input[data-pr-verify]').forEach((c) => c.addEventListener('change', () =>
-    savePr(Number(c.dataset.prVerify), { contact_verified: c.checked })));
+  $('pr-list').querySelectorAll('input[data-pr-verify]').forEach((c) => c.addEventListener('change', () => {
+    const id = Number(c.dataset.prVerify), p = PR.prospects.find((x) => x.id === id) || {};
+    if (c.checked && (!p.contact_name || !p.contact_email)) {
+      // Nothing to confirm yet: open the form, with the tick waiting in it, so the director goes in and is checked
+      // off in one save.
+      c.checked = false; PR_OPEN.add(id); PR_TICK.add(id); renderPrList();
+      const f = $(`pr-${p.contact_name ? 'contact_email' : 'contact_name'}-${id}`); if (f) f.focus();
+      const m = $(`pr-msg-${id}`); if (m) { m.textContent = 'Add the director\'s name and email, then Save.'; m.style.color = ''; }
+      return;
+    }
+    savePr(id, { contact_verified: c.checked });
+  }));
   $('pr-list').querySelectorAll('[data-pr-today]').forEach((b) => b.addEventListener('click', () => {
     const id = Number(b.dataset.prToday);
     savePr(id, { last_contacted_on: todayIso(), status: (PR.prospects.find((p) => p.id === id) || {}).status === 'new' ? 'contacted' : undefined });
@@ -741,9 +755,10 @@ function prRow(p) {
     ${p.size_note && open ? `<div class="small muted">Size means: ${esc(p.size_note)}</div>` : ''}
     <div class="small">${p.contact_name ? esc(p.contact_name) + ' ' : ''}${p.contact_email ? `<a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a>` : ''}${p.contact_phone ? ` \u00b7 <a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
       ${/^https?:\/\//i.test(p.website || '') ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a>` : ''}</div>
-    ${p.contact_name && p.contact_email ? `<label class="small" style="display:flex;align-items:center;gap:6px;margin:4px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
+    <label class="small" style="display:flex;align-items:center;gap:6px;margin:4px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
       <input type="checkbox" data-pr-verify="${id}" ${p.contact_verified ? 'checked' : ''} style="width:auto;margin:0">
-      Name and email checked${p.contact_verified ? ` <span class="muted">by ${esc(p.contact_verified_by || 'a master admin')} on ${esc((p.contact_verified_at || '').slice(0, 10))}</span>` : ''}</label>` : ''}
+      Name and email checked${p.contact_verified ? ` <span class="muted">by ${esc(p.contact_verified_by || 'a master admin')} on ${esc((p.contact_verified_at || '').slice(0, 10))}</span>`
+        : (!p.contact_name || !p.contact_email ? ' <span class="muted">(add the director first)</span>' : '')}</label>
     ${p.program ? `<div class="small" style="color:#2fbf71;margin-top:4px">Signed up as ${esc(p.program.name)}</div>` : ''}
     ${due ? `<div class="flag hot">Follow up was due ${esc(p.follow_up_on)}</div>` : (p.follow_up_on && !p.program ? `<div class="small muted">Follow up ${esc(p.follow_up_on)}</div>` : '')}
     ${p.notes && !open ? `<div class="small muted pr-note" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${linkify(p.notes)}</div>` : ''}
@@ -756,6 +771,9 @@ function prRow(p) {
       <div class="wire-grid">${field('name', 'Club name')}${field('states', 'States (e.g. MD, VA)')}${field('tier', 'Tier', 'number')}
         ${field('contact_name', 'Director name')}${field('contact_email', 'Email', 'email')}${field('contact_phone', 'Phone', 'tel')}
         ${field('website', 'Website', 'url')}${field('last_contacted_on', 'Last reached out', 'date')}${field('follow_up_on', 'Follow up on', 'date')}</div>
+      <label class="small" style="display:flex;align-items:center;gap:6px;margin:10px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
+        <input type="checkbox" id="pr-verify-form-${id}" ${p.contact_verified || PR_TICK.has(id) ? 'checked' : ''} style="width:auto;margin:0">
+        Name and email checked (saved with the rest)</label>
       <label style="display:block;margin:10px 0 4px;text-transform:none;letter-spacing:normal;font-size:.82rem">Notes</label>
       <textarea id="pr-notes-${id}" rows="4">${esc(p.notes || '')}</textarea>
       ${/https?:\/\//.test(p.notes || '') ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">Links in these notes: ${(p.notes.match(/https?:\/\/[^\s<>"']+?(?=[.,;:!?)\]]*(?:\s|$))/g) || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join(' ')}</div>` : ''}

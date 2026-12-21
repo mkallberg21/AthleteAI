@@ -315,3 +315,7 @@ class TestNameAndEmailChecked:
         for needle in ('data-pr-verify="${id}"', "contact_verified: c.checked", 'id="pr-verified"',
                        "Name and email checked", "'pr-verified'"):
             assert needle in page, needle
+        row = page.split("function prRow(p)")[1].split("function prErr")[0]
+        tick = row.index('data-pr-verify="${id}"')
+        assert "p.contact_name && p.contact_email ?" not in row[max(0, tick - 400):tick], "the tick is on every prospect"
+        assert 'id="pr-verify-form-${id}"' in row and "body.contact_verified = tick.checked" in page
