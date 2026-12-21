@@ -257,3 +257,61 @@ class TestTheLaunchWipeKeepsIt:
         assert len(left) == 7
         # the program is gone, so the club is a prospect again rather than linked to whoever gets its old id
         assert by_name(client, "Mad Dog Lacrosse")["program"] is None
+
+
+class TestNameAndEmailChecked:
+    """A tick that the director's name and email were checked by hand, before anyone is emailed."""
+
+    def put(self, client, pid, body):
+        return client.put(f"/api/admin/prospects/{pid}", headers=H, json=body)
+
+    def test_ticking_records_who_and_when_and_untick_clears(self, client):
+        load(client)
+        p = by_name(client, "Team 91")
+        assert p["contact_verified"] is False
+        got = self.put(client, p["id"], {"contact_verified": True}).json()
+        assert got["contact_verified"] is True and got["contact_verified_by"] == "Operator"
+        assert got["contact_verified_at"][:2] == "20"
+        assert listing(client)["totals"]["verified"] == 1
+        off = self.put(client, p["id"], {"contact_verified": False}).json()
+        assert off["contact_verified"] is False and off["contact_verified_by"] == ""
+
+    def test_it_needs_a_name_and_an_email(self, client):
+        load(client)
+        p = by_name(client, "Mad Dog Lacrosse")
+        assert self.put(client, p["id"], {"contact_verified": True}).status_code == 400
+        both = self.put(client, p["id"], {"contact_name": "Pat Doe", "contact_email": "pat@maddog.com",
+                                          "contact_verified": True}).json()
+        assert both["contact_verified"] is True
+
+    def test_changing_the_name_or_email_clears_the_tick(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"contact_verified": True})
+        same = self.put(client, pid, {"contact_email": "info@team91lacrosse.com", "notes": "called"}).json()
+        assert same["contact_verified"] is True, "saving the same email is not a change"
+        moved = self.put(client, pid, {"contact_email": "new@team91lacrosse.com"}).json()
+        assert moved["contact_verified"] is False
+        self.put(client, pid, {"contact_verified": True})
+        assert self.put(client, pid, {"contact_name": "Someone Else"}).json()["contact_verified"] is False
+
+    def test_a_reimport_keeps_the_tick(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"contact_verified": True})
+        load(client)
+        assert by_name(client, "Team 91")["contact_verified"] is True
+
+    def test_the_download_says_who_checked(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"contact_verified": True})
+        rows = list(csv.DictReader(io.StringIO(client.get("/api/admin/prospects.csv", headers=H).text)))
+        team = next(r for r in rows if r["club"] == "Team 91")
+        assert team["name_and_email_checked"].endswith("by Operator")
+
+    def test_the_page_has_the_tick_and_the_filter(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        for needle in ('data-pr-verify="${id}"', "contact_verified: c.checked", 'id="pr-verified"',
+                       "Name and email checked", "'pr-verified'"):
+            assert needle in page, needle

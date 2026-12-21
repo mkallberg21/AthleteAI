@@ -248,7 +248,9 @@ def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]]) -> dic
             "contact_phone": r["contact_phone"], "website": r["website"], "status": status,
             "status_label": STATUS_LABEL.get(status, status), "notes": r["notes"],
             "last_contacted_on": r["last_contacted_on"], "follow_up_on": r["follow_up_on"],
-            "program": prog, "source": r["source"]}
+            "program": prog, "source": r["source"],
+            "contact_verified": bool(r["contact_verified_at"]), "contact_verified_at": r["contact_verified_at"],
+            "contact_verified_by": r["contact_verified_by"]}
 
 
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -267,6 +269,7 @@ def listing(conn: sqlite3.Connection) -> dict[str, Any]:
                    for k, n in sorted(Counter(p["sport"] for p in rows).items(), key=lambda kv: -kv[1])],
         "states": sorted({s for p in rows for s in _states(p["states"])}),
         "totals": {"all": len(rows), "with_contact": sum(1 for p in rows if p["contact_email"]),
+                   "verified": sum(1 for p in rows if p["contact_verified"]),
                    "follow_up_due": sum(1 for p in rows if p["follow_up_on"] and p["follow_up_on"] <= today
                                         and p["status"] not in ("signed_up", "not_interested"))},
     }
@@ -276,9 +279,13 @@ EDITABLE = ("status", "notes", "last_contacted_on", "follow_up_on", "contact_nam
             "contact_phone", "website", "name", "states", "tier")
 
 
-def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any]) -> dict[str, Any] | None:
-    if conn.execute("SELECT 1 FROM prospects WHERE id = ?", (prospect_id,)).fetchone() is None:
+def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any], by: str = "") -> dict[str, Any] | None:
+    """Change what the operator typed. `contact_verified` True ticks "Name and email checked" (by this admin, now),
+    False clears it; changing the director's name or email clears it too, unless the same save ticks it again."""
+    before = conn.execute("SELECT contact_name, contact_email FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
+    if before is None:
         return None
+    verify = changes.pop("contact_verified", None)
     sets: dict[str, Any] = {}
     for k, v in changes.items():
         if k not in EDITABLE or v is None:
@@ -311,6 +318,17 @@ def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any]) 
             if not v:
                 raise ProspectError("That website address does not look right.")
         sets[k] = v[:4000] if k == "notes" else v[:300]
+    changed_contact = any(k in sets and sets[k] != before[k] for k in ("contact_name", "contact_email"))
+    if verify is True:
+        name = sets.get("contact_name", before["contact_name"])
+        email = sets.get("contact_email", before["contact_email"])
+        if not name or not email:
+            raise ProspectError("Add the director's name and email before checking them off.")
+        sets["contact_verified_at"] = clock.now_utc().isoformat(timespec="seconds")
+        sets["contact_verified_by"] = (by or "")[:120]
+    elif verify is False or changed_contact:
+        sets["contact_verified_at"] = ""
+        sets["contact_verified_by"] = ""
     if sets:
         sets["updated_at"] = clock.now_utc().isoformat()
         with conn:
@@ -325,7 +343,8 @@ def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
         return conn.execute("DELETE FROM prospects WHERE id = ?", (prospect_id,)).rowcount > 0
 
 
-CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email", "phone", "website", "status",
+CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email",
+               "name_and_email_checked", "phone", "website", "status",
                "last_contacted", "follow_up", "signed_up_as", "notes")
 
 
@@ -337,6 +356,8 @@ def to_csv(conn: sqlite3.Connection) -> str:
         w.writerow([csv_safe.cell(v) for v in (
             p["name"], p["sport_label"], p["gender"], p["tier"] or "", p["ranked_teams"], p["size_note"], p["states"],
             p["contact_name"],
-            p["contact_email"], p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
+            p["contact_email"],
+            (f"{p['contact_verified_at'][:10]} by {p['contact_verified_by']}".strip() if p["contact_verified"] else ""),
+            p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
             p["follow_up_on"], (p["program"] or {}).get("name", ""), p["notes"])])
     return buf.getvalue()

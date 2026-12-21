@@ -333,6 +333,7 @@ class ProspectEditRequest(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     states: str | None = Field(default=None, max_length=300)
     tier: str | None = Field(default=None, max_length=2)
+    contact_verified: bool | None = None
 
 
 class FollowUpRequest(BaseModel):
@@ -762,10 +763,10 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
                                  "Cache-Control": "no-store"})
 
     @router.put("/api/admin/prospects/{prospect_id}")
-    def admin_prospect_edit(prospect_id: int, body: ProspectEditRequest, _: dict = Depends(operator),
+    def admin_prospect_edit(prospect_id: int, body: ProspectEditRequest, who: dict = Depends(operator),
                             conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
         try:
-            got = prospects_mod.update(conn, prospect_id, body.model_dump(exclude_none=True))
+            got = prospects_mod.update(conn, prospect_id, body.model_dump(exclude_none=True), by=who["name"])
         except prospects_mod.ProspectError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if got is None:

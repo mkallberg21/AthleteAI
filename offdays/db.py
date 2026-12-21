@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 60
+SCHEMA_VERSION = 61
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1241,6 +1241,9 @@ CREATE TABLE IF NOT EXISTS prospects (
     notes             TEXT NOT NULL DEFAULT '',
     last_contacted_on TEXT NOT NULL DEFAULT '',
     follow_up_on      TEXT NOT NULL DEFAULT '',
+    -- A master admin ticked "Name and email checked" (offdays/prospects.py). Changing either clears it.
+    contact_verified_at TEXT NOT NULL DEFAULT '',
+    contact_verified_by TEXT NOT NULL DEFAULT '',
     created_at        TEXT NOT NULL,
     updated_at        TEXT NOT NULL
 );
@@ -1687,6 +1690,8 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "prospects": [
         ("size_note", "TEXT NOT NULL DEFAULT ''"),
         ("gender", "TEXT NOT NULL DEFAULT ''"),
+        ("contact_verified_at", "TEXT NOT NULL DEFAULT ''"),
+        ("contact_verified_by", "TEXT NOT NULL DEFAULT ''"),
     ],
     "org_invoices": [
         ("number", "TEXT NOT NULL DEFAULT ''"),
