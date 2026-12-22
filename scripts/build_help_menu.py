@@ -61,7 +61,7 @@ def build() -> str:
 def main() -> int:
     out = build()
     if "--check" in sys.argv:
-        ok = TARGET.exists() and TARGET.read_text(encoding="utf-8") == out
+        ok = TARGET.exists() and TARGET.read_text(encoding="utf-8").replace("\r\n", "\n") == out
         print("help-menu.json is up to date" if ok else "help-menu.json is out of date: run scripts/build_help_menu.py")
         return 0 if ok else 1
     TARGET.write_text(out, encoding="utf-8", newline="\n")
