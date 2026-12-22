@@ -1,0 +1,423 @@
+{
+ "start": "START",
+ "safe": "SAFE",
+ "help": "HELP",
+ "order": [
+  "START",
+  "ATH",
+  "PAR",
+  "COA",
+  "DIR",
+  "SAFE",
+  "S1",
+  "S2",
+  "S3",
+  "HELP",
+  "L1",
+  "L2",
+  "L3",
+  "L4",
+  "R1",
+  "P1",
+  "P2",
+  "P3",
+  "P4",
+  "P5",
+  "P6",
+  "P7",
+  "B1",
+  "D1",
+  "D2",
+  "D3",
+  "D4",
+  "V1",
+  "V2",
+  "V3"
+ ],
+ "screens": {
+  "START": {
+   "id": "START",
+   "title": "Who are you?",
+   "buttons": [
+    {
+     "label": "I'm an athlete",
+     "to": "ATH"
+    },
+    {
+     "label": "I'm a parent or guardian",
+     "to": "PAR"
+    },
+    {
+     "label": "I'm a coach",
+     "to": "COA"
+    },
+    {
+     "label": "I'm a program director",
+     "to": "DIR"
+    },
+    {
+     "label": "I'm hurt or feel unsafe",
+     "to": "SAFE"
+    }
+   ],
+   "body": "",
+   "kind": "menu"
+  },
+  "ATH": {
+   "id": "ATH",
+   "title": "Athlete menu",
+   "buttons": [
+    {
+     "label": "I can't sign in",
+     "to": "L1"
+    },
+    {
+     "label": "My reps aren't counting",
+     "to": "R1"
+    },
+    {
+     "label": "Can my coach see my videos?",
+     "to": "P1"
+    },
+    {
+     "label": "I'm hurt or feel unsafe",
+     "to": "SAFE"
+    }
+   ],
+   "body": "",
+   "kind": "menu"
+  },
+  "PAR": {
+   "id": "PAR",
+   "title": "Parent menu",
+   "buttons": [
+    {
+     "label": "I can't sign in / never got an invitation",
+     "to": "L2"
+    },
+    {
+     "label": "The invitation went to the wrong person or child",
+     "to": "L4"
+    },
+    {
+     "label": "Can anyone see my child's videos?",
+     "to": "P1"
+    },
+    {
+     "label": "What information do you collect?",
+     "to": "P2"
+    },
+    {
+     "label": "Who can see my child's results?",
+     "to": "P3"
+    },
+    {
+     "label": "Who decides if my child trains?",
+     "to": "P4"
+    },
+    {
+     "label": "Download or delete my child's data",
+     "to": "P5"
+    },
+    {
+     "label": "Leaderboards and my child's name",
+     "to": "B1"
+    },
+    {
+     "label": "My child's reps aren't counting",
+     "to": "R1"
+    },
+    {
+     "label": "Film clips from YouTube, Instagram or Facebook",
+     "to": "P7"
+    },
+    {
+     "label": "I'm hurt or feel unsafe",
+     "to": "SAFE"
+    }
+   ],
+   "body": "",
+   "kind": "menu"
+  },
+  "COA": {
+   "id": "COA",
+   "title": "Coach menu",
+   "buttons": [
+    {
+     "label": "I can't sign in",
+     "to": "L3"
+    },
+    {
+     "label": "How do I add or update a roster?",
+     "to": "D2"
+    },
+    {
+     "label": "Parent invitations didn't send",
+     "to": "D3"
+    },
+    {
+     "label": "An invitation went to the wrong person",
+     "to": "L4"
+    },
+    {
+     "label": "Reps aren't counting for an athlete",
+     "to": "R1"
+    },
+    {
+     "label": "Can I see athletes' videos?",
+     "to": "P1"
+    },
+    {
+     "label": "Delete my account",
+     "to": "P6"
+    },
+    {
+     "label": "I'm hurt or feel unsafe",
+     "to": "SAFE"
+    }
+   ],
+   "body": "",
+   "kind": "menu"
+  },
+  "DIR": {
+   "id": "DIR",
+   "title": "Director menu",
+   "buttons": [
+    {
+     "label": "I can't sign in",
+     "to": "L3"
+    },
+    {
+     "label": "How do I set up my program?",
+     "to": "D1"
+    },
+    {
+     "label": "How do I add or update a roster?",
+     "to": "D2"
+    },
+    {
+     "label": "Parent invitations didn't send",
+     "to": "D3"
+    },
+    {
+     "label": "Show or hide my program on the 0FFDAYS website",
+     "to": "D4"
+    },
+    {
+     "label": "How do invoices work?",
+     "to": "V1"
+    },
+    {
+     "label": "What happens if a payment is late?",
+     "to": "V2"
+    },
+    {
+     "label": "Invoice problems or changes",
+     "to": "V3"
+    },
+    {
+     "label": "Who can see athletes' data?",
+     "to": "P3"
+    },
+    {
+     "label": "Delete my account",
+     "to": "P6"
+    },
+    {
+     "label": "I'm hurt or feel unsafe",
+     "to": "SAFE"
+    }
+   ],
+   "body": "",
+   "kind": "menu"
+  },
+  "SAFE": {
+   "id": "SAFE",
+   "title": "I'm hurt or feel unsafe",
+   "buttons": [
+    {
+     "label": "Something hurts or I feel sick",
+     "to": "S1"
+    },
+    {
+     "label": "Someone is in danger right now",
+     "to": "S2"
+    },
+    {
+     "label": "Someone is hurting me or making me feel unsafe",
+     "to": "S3"
+    }
+   ],
+   "body": "",
+   "kind": "menu"
+  },
+  "S1": {
+   "id": "S1",
+   "title": "Something hurts or I feel sick",
+   "buttons": [],
+   "body": "Stop training now. Tell your parent and your coach. If it's serious or doesn't\ngo away, see a doctor.\n\nIf it's an emergency, call 911 right away.",
+   "kind": "answer"
+  },
+  "S2": {
+   "id": "S2",
+   "title": "Someone is in danger right now",
+   "buttons": [],
+   "body": "Call 911 or get a trusted adult immediately.",
+   "kind": "answer"
+  },
+  "S3": {
+   "id": "S3",
+   "title": "Someone is hurting me or making me feel unsafe",
+   "buttons": [],
+   "body": "I'm really sorry that's happening. It's not your fault, and you deserve to be\nsafe.\n\nPlease tell a trusted adult, like a parent, family member, teacher or school\ncounselor, as soon as you can.\n\nYou can call or text the Childhelp National Child Abuse Hotline at\n1-800-422-4453, any time, day or night.\n\nIf you're in danger right now, call 911.",
+   "kind": "answer"
+  },
+  "HELP": {
+   "id": "HELP",
+   "title": "Still need help?",
+   "buttons": [],
+   "body": "Email mkallberg@k6-labs.com with the name of your program and what you were trying\nto do. A person will reply within two business days.\n\nPlease don't send passwords, sign-in codes or sign-in links. We never need\nthem.\n\nIf you're an athlete, ask your parent or coach to email us for you.",
+   "kind": "answer"
+  },
+  "L1": {
+   "id": "L1",
+   "title": "I can't sign in (athlete)",
+   "buttons": [],
+   "body": "Athletes sign in with a link from their parent or guardian.\n1. Ask your parent to open their 0FFDAYS parent page and send you a new sign-in\n   link. A new link replaces the old one.\n2. If the sign-in page says your program has paused sign-in, talk to your\n   coach.",
+   "kind": "answer"
+  },
+  "L2": {
+   "id": "L2",
+   "title": "I can't sign in or never got an invitation (parent)",
+   "buttons": [],
+   "body": "1. Invitations come by email from your program. Check your junk or spam folder.\n2. Ask your coach or director to send the invitation again. Invitations can be\n   used once and expire after 14 days.\n3. If you made a password, use \"Forgot your password?\" on the sign-in page:\n   https://app.0ffdays.com/",
+   "kind": "answer"
+  },
+  "L3": {
+   "id": "L3",
+   "title": "I can't sign in (coach or director)",
+   "buttons": [],
+   "body": "1. Use \"Forgot your password?\" on the sign-in page: https://app.0ffdays.com/\n2. On a device you haven't used before, we email you a code to finish signing\n   in. It lasts 10 minutes. Check your junk or spam folder if it doesn't\n   arrive.",
+   "kind": "answer"
+  },
+  "L4": {
+   "id": "L4",
+   "title": "The invitation went to the wrong person or child",
+   "buttons": [],
+   "body": "Please don't use that invitation. Ask your coach or director to check the\nparent email on the roster and send a new one.\n\nIf someone has already signed in who shouldn't have, tap \"Still need help?\"\nand email us right away.",
+   "kind": "answer"
+  },
+  "R1": {
+   "id": "R1",
+   "title": "Reps aren't counting",
+   "buttons": [],
+   "body": "1. Allow the camera and microphone when the phone asks. If you said no, turn\n   them on in the phone's Settings for 0FFDAYS, then open the app again.\n2. Prop the phone up so it stays still and can see you.\n3. Train somewhere with good light, and avoid a bright window behind you.\n4. A noisy room can affect counting, because the microphone listens for the\n   ball.\n\nThe camera can miss reps, so treat the count as a close guide.",
+   "kind": "answer"
+  },
+  "P1": {
+   "id": "P1",
+   "title": "Can anyone see the videos?",
+   "buttons": [],
+   "body": "No. Training video never leaves the phone. The camera is only used on the phone\nto count reps. Video isn't uploaded, stored, or sent to us, a coach or anyone\nelse, and an athlete can't send video to a coach.",
+   "kind": "answer"
+  },
+  "P2": {
+   "id": "P2",
+   "title": "What information do you collect?",
+   "buttons": [],
+   "body": "- The athlete's name and birth year (not their full birthday)\n- The parent's name, email and mobile number\n- Training results: which drill, how many reps, which hand, how long and when\n- Soreness or pain an athlete reports, and how they feel on a check-in, so\n  training eases or stops when something hurts\n\nWe don't ask for a child's address, school, photo, precise location or social\nmedia. The camera picture, microphone sound and motion readings are processed\non the phone and not sent. There's no advertising, no selling of data, and no tracking across other\napps or sites.\n\nFull details are in our Privacy Policy: https://app.0ffdays.com/app/privacy.html",
+   "kind": "answer"
+  },
+  "P3": {
+   "id": "P3",
+   "title": "Who can see results?",
+   "buttons": [],
+   "body": "- An athlete sees their own results.\n- Parents see their child's results and everything sent to their child.\n- Coaches and the program director see results for athletes on their teams.\n  They never see video.\n- Other programs can't see anything about yours.\n- 0FFDAYS support staff can view a program, read-only, to keep it working, and\n  every view is recorded.",
+   "kind": "answer"
+  },
+  "P4": {
+   "id": "P4",
+   "title": "Who decides if my child trains?",
+   "buttons": [],
+   "body": "You do. A parent or guardian signs up first and decides whether their child may\ntrain. Nothing starts until you say yes, and you can take back that yes at any\ntime from your parent page.",
+   "kind": "answer"
+  },
+  "P5": {
+   "id": "P5",
+   "title": "Download or delete my child's data",
+   "buttons": [],
+   "body": "You can do this yourself, any time, from your parent page:\n- Download everything we hold about your child\n- Delete your child's data\n- Delete your own account\n\nDeleted data is removed from the live service right away. It may stay in\nnightly backups for up to 14 days, then it's gone.",
+   "kind": "answer"
+  },
+  "P6": {
+   "id": "P6",
+   "title": "Delete my account (coach or director)",
+   "buttons": [],
+   "body": "Instructions are here: https://app.0ffdays.com/app/delete-account.html",
+   "kind": "answer"
+  },
+  "P7": {
+   "id": "P7",
+   "title": "Film clips from YouTube, Instagram or Facebook",
+   "buttons": [],
+   "body": "Clips a coach adds from YouTube, Instagram or Facebook play in that site's own\nplayer, so the phone connects to that site while the clip plays. We don't send\nthem who your child is. Instagram and Facebook clips aren't shown to athletes\nunder 13.",
+   "kind": "answer"
+  },
+  "B1": {
+   "id": "B1",
+   "title": "Leaderboards and my child's name",
+   "buttons": [],
+   "body": "Team leaderboards only appear if the program director turns them on. Only the\nteam sees them (and the team's parents, if the director chooses).\n\nA child's full name only shows if a parent agreed to it. Otherwise it shows\ntheir first initial and jersey number.",
+   "kind": "answer"
+  },
+  "D1": {
+   "id": "D1",
+   "title": "How do I set up my program?",
+   "buttons": [],
+   "body": "1. Sign up with your program name, sport and your name. Your director code is\n   shown once, so save it.\n2. Add your teams. You can paste many names at once, one per line.\n3. Add a coach for each team with their name and email. They're emailed a\n   sign-in link.\n4. Upload each team's roster. Include a Parent Email column so parents get\n   invited.\n5. Set your season dates.\n6. Send the parent invitations.",
+   "kind": "answer"
+  },
+  "D2": {
+   "id": "D2",
+   "title": "How do I add or update a roster?",
+   "buttons": [],
+   "body": "Export your roster as a CSV or spreadsheet file (from TeamSnap, SportsEngine or\nany spreadsheet). Upload it on your dashboard, check the preview, then import.\nOnly a player name is required. Add a Parent Email column so parents are\ninvited.",
+   "kind": "answer"
+  },
+  "D3": {
+   "id": "D3",
+   "title": "Parent invitations didn't send",
+   "buttons": [],
+   "body": "If your program hasn't turned on automatic email yet, your dashboard shows a\n\"Send these from your own email\" box with a ready-made email for each parent.\nUse the Copy buttons and send them from your own email account.",
+   "kind": "answer"
+  },
+  "D4": {
+   "id": "D4",
+   "title": "Show or hide my program on the 0FFDAYS website",
+   "buttons": [],
+   "body": "In your director dashboard, under your badge, turn \"Show my program on the\n0FFDAYS website\" off. It comes off the list straight away. Only your program\nname, sport and badge are ever shown, never players or rosters.",
+   "kind": "answer"
+  },
+  "V1": {
+   "id": "V1",
+   "title": "How do invoices work?",
+   "buttons": [],
+   "body": "Nothing is billed until your program sets its season dates and we send an\ninvoice. You'll get one invoice per season by email, and you can pay by card or\nbank transfer. Athletes added later go on a separate catch-up invoice.",
+   "kind": "answer"
+  },
+  "V2": {
+   "id": "V2",
+   "title": "What happens if a payment is late?",
+   "buttons": [],
+   "body": "Your athletes keep training and your coaches keep their dashboards. Until the\ninvoice is paid, you just can't add new athletes, teams or staff.",
+   "kind": "answer"
+  },
+  "V3": {
+   "id": "V3",
+   "title": "Invoice problems or changes",
+   "buttons": [],
+   "body": "For invoice questions, a different billing email, tax forms or paying by check,\ntap \"Still need help?\" and email us with your program name.",
+   "kind": "answer"
+  }
+ }
+}
