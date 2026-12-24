@@ -123,9 +123,24 @@
   .trow .detail .actions{justify-content:flex-end}
   .trow .detail .actions button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;min-height:38px;padding:8px 18px;font-size:.88rem;border-radius:8px}
   .main .crm-filters input[type="search"]{flex:1 1 280px;max-width:none}
+  .main{--chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238FA3B8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
   .main select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238FA3B8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px 16px;padding-right:34px!important;cursor:pointer}
   .main select:hover{border-color:var(--accent)}
   .main select:disabled{cursor:default;opacity:.7}
+  /* Export CSV menus */
+  .export{position:relative;margin-left:auto}
+  .export summary{list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 34px 6px 14px;cursor:pointer;
+    font-size:.88rem;font-weight:600;border:1px solid var(--line-2);border-radius:8px;background:#0A1320 var(--chev) no-repeat right 10px center/16px 16px;color:var(--text);white-space:nowrap}
+  .export summary::-webkit-details-marker{display:none}
+  .export summary:hover,.export[open] summary{border-color:var(--accent)}
+  .export-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:250px;padding:6px;background:var(--panel-2);
+    border:1px solid var(--line-2);border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px}
+  .main .export-menu button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){justify-content:flex-start;width:100%;min-height:36px;margin:0;padding:8px 10px;
+    background:transparent;border:0;box-shadow:none;color:#DCE6F0;font-size:.88rem;font-weight:500;text-align:left;border-radius:7px}
+  .main .export-menu button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn):hover{background:#13202F;color:#fff}
+  .export-menu .sep{height:1px;background:var(--line-2);margin:4px 2px}
+  @media (max-width:820px){.export{margin-left:0;flex:1 1 100%}.export summary{width:100%;justify-content:center}.export-menu{left:0;right:auto;width:100%}}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
   /* other contacts at a club */
   .more-c{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
   .more-c div{margin-top:3px}
@@ -240,7 +255,7 @@
       </div>
 
       <div class="card card--wide">
-        <h2>By sport</h2>
+        <div class="card-head"><h2 style="margin:0">By sport</h2><details class="export" id="crm-sports-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="crm-sports">This table</button></div></details></div>
         <p class="small muted" style="margin:0 0 8px">The sport each director picked when starting the program. Tap a sport to show only its programs.</p>
         <div style="overflow-x:auto"><table class="sport-table" id="crm-sports"></table></div>
       </div>
@@ -253,7 +268,8 @@
           <input id="crm-search" type="search" placeholder="Search a program, person or email" aria-label="Search">
           <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
             <input type="checkbox" id="crm-needs" style="width:auto;margin-right:6px">Needs a call only</label>
-          <button type="button" class="secondary" id="crm-csv">Download contacts</button>
+<details class="export" id="crm-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="crm-programs">Programs shown (with filters)</button><button type="button" data-export="crm-programs-all">Every program</button><div class="sep"></div><button type="button" data-export="people-">Every person (directors, coaches, parents)</button><button type="button" data-export="people-director">Directors only</button><button type="button" data-export="people-coach">Coaches only</button><button type="button" data-export="people-parent">Parents only</button></div></details>
+          <button type="button" class="hidden" id="crm-csv" tabindex="-1" aria-hidden="true">Download contacts</button>
         </div>
         <div class="small muted" id="crm-count"></div>
         <div id="crm-list"></div>
@@ -285,7 +301,8 @@
             <option value="no">Not checked yet</option></select>
           <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
             <input type="checkbox" id="pr-due" style="width:auto;margin-right:6px">Follow up due</label>
-          <button type="button" class="secondary" id="pr-csv">Download the list</button>
+<details class="export" id="pr-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="pr-shown">Clubs shown (with filters)</button><button type="button" data-export="pr-all">Every club on the list</button></div></details>
+          <button type="button" class="hidden" id="pr-csv" tabindex="-1" aria-hidden="true">Download the list</button>
         </div>
         <div class="small muted" id="pr-count"></div>
         <div id="pr-list"></div>
@@ -349,9 +366,9 @@
     <div class="card card--wide">
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center">
         <h2 style="margin:0">Programs</h2>
-        <div class="tabs" id="filter"></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="tabs" id="filter"></div><details class="export" id="inv-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="inv-shown">Programs shown</button><button type="button" data-export="inv-all">Every program</button></div></details></div>
       </div>
-      <p class="small muted" style="margin:6px 0 0">Every program on the platform. <b>Look at this program</b> opens its dashboard in a new tab, as its director sees it. You can look at everything and change nothing, and each time is written in the list below.</p>
+      <p class="small muted" style="margin:6px 0 0">Every program on the platform. <b>Look at this program</b> opens its dashboard in a new tab, as its director sees it. You can look at everything and change nothing, and each time is recorded.</p>
       <div id="programs" style="margin-top:6px"></div>
       <div id="err" class="err hidden"></div>
     </div>
@@ -950,18 +967,19 @@ $('pr-csv').addEventListener('click', async () => {
     const res = await fetch('/api/admin/prospects.csv', { headers: { Authorization: `Bearer ${KEY}` } });
     if (!res.ok) throw new Error(`Error ${res.status}`);
     const url = URL.createObjectURL(await res.blob()), a = document.createElement('a');
-    a.href = url; a.download = '0ffdays-prospects.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    a.href = url; a.download = `0ffdays-prospects-${todayIso()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) { prErr(e.message); }
 });
 
-async function downloadContacts() {
+async function downloadContacts(role = '') {
   try {
     const sport = $('crm-sport').value;
-    const res = await fetch(`/api/admin/crm/contacts.csv${sport ? '?sport=' + encodeURIComponent(sport) : ''}`, { headers: { Authorization: `Bearer ${KEY}` } });
+    const qs = new URLSearchParams(Object.entries({ sport, role }).filter(([, v]) => v)).toString();
+    const res = await fetch(`/api/admin/crm/contacts.csv${qs ? '?' + qs : ''}`, { headers: { Authorization: `Bearer ${KEY}` } });
     if (!res.ok) throw new Error(`Error ${res.status}`);
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement('a');
-    a.href = url; a.download = `0ffdays-contacts${sport ? '-' + sport : ''}.csv`; a.click();
+    a.href = url; a.download = `0ffdays-${role ? role + 's' : 'people'}${sport ? '-' + sport : ''}-${todayIso()}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) { $('crm-err').textContent = e.message; $('crm-err').classList.remove('hidden'); }
 }
@@ -1004,7 +1022,70 @@ async function loadCrm() {
 }
 ['crm-sport', 'crm-stage', 'crm-needs'].forEach((id) => $(id).addEventListener('change', renderCrm));
 $('crm-search').addEventListener('input', renderCrmList);
-$('crm-csv').addEventListener('click', downloadContacts);
+$('crm-csv').addEventListener('click', () => downloadContacts());
+
+// ---------------------------------------------------------------- Export CSV
+// Lists already on the page are written here, exactly as filtered; "every person" and "every club" come from the
+// server. A cell a spreadsheet would run as a formula gets a leading apostrophe, as offdays/csv_safe.py does.
+function csvCell(v) {
+  if (v === null || v === undefined) return '';
+  let s = String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(?:[.,]\d+)?%?$/.test(s.trim())) s = "'" + s;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function saveCsv(name, header, rows) {
+  const text = '\ufeff' + [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = `0ffdays-${name}-${todayIso()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const dollars = (c) => (c ? (c / 100).toFixed(2) : '');
+function exportCrmPrograms(rows, name) {
+  saveCsv(name, ['program', 'sport', 'plan', 'stage', 'billing', 'director', 'director_email', 'director_phone', 'teams', 'coaches',
+    'athletes', 'trained_this_week', 'parents_on_rosters', 'parents_joined', 'all_teams_in', 'started', 'last_activity', 'needs_a_call',
+    'follow_up_on', 'follow_up_what'],
+  rows.map((p) => { const c = p.counts, d = p.director || {}; return [p.name, p.sport_label, p.kind === 'family' ? 'Family plan' : 'Program',
+    p.stage_label, p.billing ? (STATUS[p.billing.status] || [p.billing.status])[0] : '', d.name, d.email, d.phone, c.teams, c.coaches,
+    c.athletes, c.active_7d, c.parents, c.parent_accounts, p.teams_confirmed ? 'yes' : 'no', day(p.created_at), day(p.last_activity),
+    p.flags.map((f) => f.text).join('; '), (p.follow_up || {}).on, (p.follow_up || {}).what]; }));
+}
+function exportProspects(rows, name) {
+  const sideOf = (g) => ({ boys: 'Boys', girls: 'Girls', both: 'Boys and girls' }[g] || '');
+  const ready = Object.fromEntries((PR.readiness || []).map((r) => [r.key, r.label]));
+  saveCsv(name, ['club', 'sport', 'boys_girls', 'tier', 'size', 'size_means', 'states', 'director', 'email', 'phone', 'website',
+    'ready_to_email', 'ready_why', 'name_and_email_checked', 'status', 'last_reached_out', 'follow_up', 'signed_up_as', 'other_contacts', 'notes', 'source'],
+  rows.map((p) => [p.name, p.sport_label, sideOf(p.gender), p.tier || '', p.ranked_teams || '', p.size_note, p.states, p.contact_name,
+    p.contact_email, p.contact_phone, p.website, ready[p.readiness] || p.readiness, p.readiness_why,
+    p.contact_verified ? `${(p.contact_verified_at || '').slice(0, 10)} by ${p.contact_verified_by || ''}`.trim() : '',
+    p.status_label, p.last_contacted_on, p.follow_up_on, (p.program || {}).name,
+    (p.more_contacts || []).map((c) => [c.name, c.role && `(${c.role})`, c.email, c.phone].filter(Boolean).join(' ')).join('; '),
+    p.notes, p.source]));
+}
+function exportInvoices(rows, name) {
+  saveCsv(name, ['program', 'status', 'amount_due', 'invoiced', 'paid', 'director', 'director_email', 'athletes', 'season_starts',
+    'season_ends', 'season_days', 'athletes_added_since_invoice'],
+  rows.map((p) => [p.name, (STATUS[p.status] || [p.status])[0], dollars(p.amount_cents), dollars(p.invoiced_cents), dollars(p.paid_cents),
+    p.director, p.director_email, p.athletes, p.season_starts_on, p.season_ends_on, p.season_days, p.catch_up_athletes || '']));
+}
+const EXPORTS = {
+  'crm-sports': () => saveCsv('programs-by-sport', ['sport', 'programs', 'training', 'teams', 'coaches', 'athletes', 'trained_this_week',
+    'parents_on_rosters', 'parents_joined', 'paid'], CRM.sports.map((s) => [s.label, s.programs, s.training_programs, s.teams, s.coaches,
+    s.athletes, s.active_7d, s.parents, s.parent_accounts, dollars(s.paid_cents)])),
+  'crm-programs': () => exportCrmPrograms(crmFiltered(), 'programs-shown'),
+  'crm-programs-all': () => exportCrmPrograms(CRM.programs, 'programs'),
+  'pr-shown': () => exportProspects(prFiltered(), 'prospects-shown'),
+  'pr-all': () => $('pr-csv').click(),
+  'inv-shown': () => exportInvoices(DATA.programs.filter(inFilter), 'invoices-shown'),
+  'inv-all': () => exportInvoices(DATA.programs, 'invoices'),
+};
+document.querySelectorAll('details.export').forEach((d) => d.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-export]'); if (!b) return;
+  d.open = false;
+  const k = b.dataset.export;
+  if (k.startsWith('people-')) downloadContacts(k.slice(7)); else EXPORTS[k]();
+}));
+document.addEventListener('click', (e) => document.querySelectorAll('details.export[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
 const PAGE_SUB = {
   customers: 'Every program, as its director sets it up. Coaches, teams, rosters and parents roll up under it by themselves. You add the notes and follow-up dates; looking here changes nothing in any program.',
   prospects: 'Clubs that have not signed up yet: a status, a note and a follow-up day for each. Nothing here contacts anyone. A club that starts a program under the same name shows as signed up by itself.',

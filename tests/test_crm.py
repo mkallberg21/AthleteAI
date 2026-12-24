@@ -309,3 +309,20 @@ class TestThePage:
         # code is not asked again, and a session only when "Keep me signed in" is ticked (offdays/master_login.py).
         stored = set(re.findall(r"localStorage\.\w+\(([^,)]*)", page))
         assert stored <= {"'offdays.master.device'", "'offdays.master.session'"} and "sessionStorage" not in page, stored
+
+
+class TestExportCsv:
+    """Every list on the master admin page can be written out as a CSV."""
+
+    def test_each_list_has_an_export(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        for key in ("crm-sports", "crm-programs", "crm-programs-all", "people-", "people-director", "people-coach",
+                    "people-parent", "pr-shown", "pr-all", "inv-shown", "inv-all"):
+            assert f'data-export="{key}"' in page, key
+        # written exactly as filtered, and safe to open in a spreadsheet
+        assert "exportProspects(prFiltered()" in page and "exportCrmPrograms(crmFiltered()" in page
+        assert "DATA.programs.filter(inFilter)" in page and "function csvCell" in page
+
+    def test_the_people_download_takes_a_role(self, client):
+        for role in ("director", "coach", "parent"):
+            assert client.get(f"/api/admin/crm/contacts.csv?role={role}", headers=H).status_code == 200
