@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from collections import Counter
 import re
 import sqlite3
@@ -296,6 +297,42 @@ def _signed_up(conn: sqlite3.Connection) -> dict[tuple[str, str], dict[str, Any]
             for o in crm_mod._customers(conn)}
 
 
+MAX_MORE_CONTACTS = 10
+
+
+def _more(raw: str | None) -> list[dict[str, str]]:
+    """The other people at a club, as stored. A bad value reads as nobody rather than breaking the whole list."""
+    try:
+        got = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [{k: str(c.get(k) or "") for k in ("name", "role", "email", "phone")}
+            for c in got if isinstance(c, dict)] if isinstance(got, list) else []
+
+
+def clean_contacts(items: Any) -> list[dict[str, str]]:
+    """Check the other contacts a master admin typed. Rows left completely blank are dropped; each kept one needs a
+    name or an email, and an email or phone that is there has to look right."""
+    out: list[dict[str, str]] = []
+    for c in items or []:
+        if not isinstance(c, dict):
+            raise ProspectError("Each contact needs a name, an email or a phone.")
+        c = {k: re.sub(r"\s+", " ", str(c.get(k) or "")).strip() for k in ("name", "role", "email", "phone")}
+        c["email"] = c["email"].lower()
+        if not any(c.values()):
+            continue
+        if not c["name"] and not c["email"]:
+            raise ProspectError("Each extra contact needs a name or an email.")
+        if c["email"] and not _EMAIL.match(c["email"]):
+            raise ProspectError(f"The email for {c['name'] or 'the extra contact'} does not look complete.")
+        if c["phone"] and not re.fullmatch(r"[0-9+().\- x]{7,40}", c["phone"], re.I):
+            raise ProspectError(f"The phone for {c['name'] or c['email']} does not look right.")
+        out.append({"name": c["name"][:120], "role": c["role"][:80], "email": c["email"][:200], "phone": c["phone"][:40]})
+    if len(out) > MAX_MORE_CONTACTS:
+        raise ProspectError(f"Up to {MAX_MORE_CONTACTS} extra contacts per club.")
+    return out
+
+
 def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]], shared: Counter) -> dict[str, Any]:
     prog = programs.get((r["sport"], name_key(r["name"])))
     status = "signed_up" if prog else r["status"]
@@ -310,7 +347,8 @@ def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]], shared
             "last_contacted_on": r["last_contacted_on"], "follow_up_on": r["follow_up_on"],
             "program": prog, "source": r["source"],
             "contact_verified": bool(r["contact_verified_at"]), "contact_verified_at": r["contact_verified_at"],
-            "contact_verified_by": r["contact_verified_by"], "readiness": ready, "readiness_why": why}
+            "contact_verified_by": r["contact_verified_by"], "readiness": ready, "readiness_why": why,
+            "more_contacts": _more(r["more_contacts"])}
 
 
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -348,7 +386,10 @@ def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any], 
     if before is None:
         return None
     verify = changes.pop("contact_verified", None)
+    more = changes.pop("more_contacts", None)
     sets: dict[str, Any] = {}
+    if more is not None:
+        sets["more_contacts"] = json.dumps(clean_contacts(more))
     for k, v in changes.items():
         if k not in EDITABLE or v is None:
             continue
@@ -407,7 +448,7 @@ def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
 
 CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email",
                "ready_to_email", "name_and_email_checked", "phone", "website", "status",
-               "last_contacted", "follow_up", "signed_up_as", "notes")
+               "last_contacted", "follow_up", "signed_up_as", "other_contacts", "notes")
 
 
 def to_csv(conn: sqlite3.Connection) -> str:
@@ -422,5 +463,8 @@ def to_csv(conn: sqlite3.Connection) -> str:
             dict(READINESS)[p["readiness"]],
             (f"{p['contact_verified_at'][:10]} by {p['contact_verified_by']}".strip() if p["contact_verified"] else ""),
             p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
-            p["follow_up_on"], (p["program"] or {}).get("name", ""), p["notes"])])
+            p["follow_up_on"], (p["program"] or {}).get("name", ""),
+            "; ".join(" ".join(x for x in (c["name"], f"({c['role']})" if c["role"] else "", c["email"], c["phone"]) if x)
+                      for c in p["more_contacts"]),
+            p["notes"])])
     return buf.getvalue()

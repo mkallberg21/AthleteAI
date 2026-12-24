@@ -104,7 +104,7 @@
   .main .big[role="button"]:hover{border-color:var(--accent)}
   .main .big.good{box-shadow:inset 3px 0 0 #2fbf71} .main .big.bad{box-shadow:inset 3px 0 0 var(--danger)}
   .main .crm-filters{padding:10px;margin:12px 0 8px;background:var(--panel-2);border:1px solid var(--line);border-radius:10px}
-  .main .crm-filters select,.main .crm-filters input:not([type="checkbox"]){min-height:36px;padding:6px 10px;font-size:.88rem;background:#0A1320;border:1px solid var(--line-2);border-radius:8px}
+  .main .crm-filters select,.main .crm-filters input:not([type="checkbox"]){min-height:36px;padding:6px 10px;font-size:.88rem;background-color:#0A1320;border:1px solid var(--line-2);border-radius:8px}
   .main .crm-filters button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){min-height:36px;padding:6px 14px;font-size:.88rem;border-radius:8px;margin-left:auto}
   /* rows as a table */
   .grid-head,.trow{display:grid;gap:10px 14px;align-items:start}
@@ -124,6 +124,19 @@
   .trow .detail .actions{justify-content:flex-end}
   .trow .detail .actions button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;min-height:38px;padding:8px 18px;font-size:.88rem;border-radius:8px}
   .main .crm-filters input[type="search"]{flex:1 1 280px;max-width:none}
+  .main select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238FA3B8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px 16px;padding-right:34px!important;cursor:pointer}
+  .main select:hover{border-color:var(--accent)}
+  .main select:disabled{cursor:default;opacity:.7}
+  /* other contacts at a club */
+  .more-c{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
+  .more-c div{margin-top:3px}
+  .mc-edit{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0A1320}
+  .mc-edit h4{margin:0 0 8px;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:#DCE6F0}
+  .mc-row{display:grid;grid-template-columns:1.2fr 1fr 1.4fr 1fr 34px;gap:8px;align-items:center;margin-bottom:8px}
+  .mc-row input{margin:0!important;min-height:38px;padding:6px 10px!important;font-size:.88rem!important}
+  .trow .detail .mc-row button.mc-x:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:34px;min-height:34px;padding:0;font-size:1.1rem;line-height:1;border-radius:8px}
+  .trow .detail button.mc-add:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto!important;min-height:34px;padding:6px 14px;font-size:.85rem;border-radius:8px}
+  @media (max-width:820px){.mc-row{grid-template-columns:1fr 1fr;padding-bottom:8px;border-bottom:1px solid var(--line)}.mc-row .mc-x{grid-column:2;justify-self:end}}
   .rd{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;background:var(--surface-2);color:var(--muted)}
   .rd.ready{background:rgba(47,191,113,.16);color:#2fbf71} .rd.needs_look{background:rgba(232,163,58,.16);color:#E8A33A}
   .rd.general_inbox{background:rgba(143,163,184,.14);color:#B9C7D6}
@@ -770,7 +783,7 @@ function prFiltered() {
     && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email)
     && (!ver || (ver === 'yes' ? p.contact_verified : !p.contact_verified))
     && (!due || isDue(p))
-    && (!q || [p.name, p.contact_name, p.contact_email, p.notes].join(' ').toLowerCase().includes(q)));
+    && (!q || [p.name, p.contact_name, p.contact_email, p.notes, ...(p.more_contacts || []).map((c) => `${c.name} ${c.email} ${c.role}`)].join(' ').toLowerCase().includes(q)));
 }
 
 function renderPr() {
@@ -816,6 +829,8 @@ function renderPrList() {
       .forEach((k) => { body[k] = $(`pr-${k}-${id}`).value; });
     const tick = $(`pr-verify-form-${id}`);
     if (tick) body.contact_verified = tick.checked;
+    body.more_contacts = [...$(`pr-mc-${id}`).querySelectorAll('.mc-row')].map((r) =>
+      Object.fromEntries([...r.querySelectorAll('[data-mc]')].map((i) => [i.dataset.mc, i.value.trim()])));
     PR_TICK.delete(id);
     savePr(id, body);
   }));
@@ -831,6 +846,15 @@ function renderPrList() {
     }
     savePr(id, { contact_verified: c.checked });
   }));
+  $('pr-list').querySelectorAll('[data-pr-mc-add]').forEach((b) => b.addEventListener('click', () => {
+    const box = $(`pr-mc-${b.dataset.prMcAdd}`);
+    box.insertAdjacentHTML('beforeend', mcRow());
+    box.lastElementChild.querySelector('input').focus();
+  }));
+  if (!$('pr-list').dataset.mcBound) {  // once: the list is redrawn often, the remove buttons come and go
+    $('pr-list').dataset.mcBound = '1';
+    $('pr-list').addEventListener('click', (e) => { const x = e.target.closest('[data-mc-x]'); if (x) x.closest('.mc-row').remove(); });
+  }
   $('pr-list').querySelectorAll('[data-pr-today]').forEach((b) => b.addEventListener('click', () => {
     const id = Number(b.dataset.prToday);
     savePr(id, { last_contacted_on: todayIso(), status: (PR.prospects.find((p) => p.id === id) || {}).status === 'new' ? 'contacted' : undefined });
@@ -841,6 +865,12 @@ function renderPrList() {
     try { await call(`/api/admin/prospects/${id}`, { method: 'DELETE' }); PR_OPEN.delete(id); await loadPr(); }
     catch (e) { prErr(e.message); }
   }));
+}
+
+function mcRow(c = {}) {
+  const f = (k, ph, type) => `<input data-mc="${k}" type="${type}" placeholder="${ph}" aria-label="${ph}" value="${esc(c[k] || '')}">`;
+  return `<div class="mc-row">${f('name', 'Name', 'text')}${f('role', 'Role (e.g. Coach)', 'text')}${f('email', 'Email', 'email')}${f('phone', 'Phone', 'tel')}
+    <button type="button" class="secondary mc-x" data-mc-x title="Remove this contact" aria-label="Remove this contact">&times;</button></div>`;
 }
 
 function prRow(p) {
@@ -860,6 +890,7 @@ function prRow(p) {
     ${p.notes && !open ? `<div class="small muted pr-note" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${linkify(p.notes)}</div>` : ''}</div>
     <div class="small" style="min-width:0;overflow-wrap:anywhere"><span class="cell-label">Director</span>${p.contact_name ? `<div>${esc(p.contact_name)}</div>` : ''}${p.contact_email ? `<div><a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a></div>` : ''}${p.contact_phone ? `<div><a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a></div>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
       ${/^https?:\/\//i.test(p.website || '') ? `<div><a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a></div>` : ''}
+      ${(p.more_contacts || []).length ? `<div class="more-c" data-pr-more="${id}">${p.more_contacts.map((c) => `<div>${esc(c.name || c.email)}${c.role ? ` <span class="muted">(${esc(c.role)})</span>` : ''}${c.email && c.name ? `<br><a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}${c.phone ? `<br><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}</div>`).join('')}</div>` : ''}
     <label class="small" style="display:flex;align-items:center;gap:6px;margin:4px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
       <input type="checkbox" data-pr-verify="${id}" ${p.contact_verified ? 'checked' : ''} style="width:auto;margin:0">
       Name and email checked${p.contact_verified ? ` <span class="muted">by ${esc(p.contact_verified_by || 'a master admin')} on ${esc((p.contact_verified_at || '').slice(0, 10))}</span>`
@@ -879,6 +910,9 @@ function prRow(p) {
       <label class="small" style="display:flex;align-items:center;gap:6px;margin:10px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
         <input type="checkbox" id="pr-verify-form-${id}" ${p.contact_verified || PR_TICK.has(id) ? 'checked' : ''} style="width:auto;margin:0">
         Name and email checked (saved with the rest)</label>
+      <div class="mc-edit"><h4>Other contacts at this club</h4>
+        <div id="pr-mc-${id}">${(p.more_contacts || []).map(mcRow).join('')}</div>
+        <button type="button" class="secondary mc-add" data-pr-mc-add="${id}">+ Add a contact</button></div>
       <label style="display:block;margin:10px 0 4px;text-transform:none;letter-spacing:normal;font-size:.82rem">Notes</label>
       <textarea id="pr-notes-${id}" rows="4">${esc(p.notes || '')}</textarea>
       ${/https?:\/\//.test(p.notes || '') ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">Links in these notes: ${(p.notes.match(/https?:\/\/[^\s<>"']+?(?=[.,;:!?)\]]*(?:\s|$))/g) || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join(' ')}</div>` : ''}

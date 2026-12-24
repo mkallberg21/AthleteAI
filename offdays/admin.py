@@ -321,6 +321,13 @@ class ProspectImportRequest(BaseModel):
     size_note: str = Field(default="", max_length=300)
 
 
+class ProspectContact(BaseModel):
+    name: str = Field(default="", max_length=120)
+    role: str = Field(default="", max_length=80)
+    email: str = Field(default="", max_length=200)
+    phone: str = Field(default="", max_length=40)
+
+
 class ProspectEditRequest(BaseModel):
     status: str | None = Field(default=None, max_length=40)
     notes: str | None = Field(default=None, max_length=4000)
@@ -334,6 +341,7 @@ class ProspectEditRequest(BaseModel):
     states: str | None = Field(default=None, max_length=300)
     tier: str | None = Field(default=None, max_length=2)
     contact_verified: bool | None = None
+    more_contacts: list[ProspectContact] | None = Field(default=None, max_length=20)
 
 
 class FollowUpRequest(BaseModel):
