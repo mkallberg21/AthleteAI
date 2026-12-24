@@ -232,15 +232,75 @@ def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", sou
             "columns": got["columns"]}
 
 
+# "Ready to email": enough to write to the director today, decided from the row itself so nobody has to tick
+# thousands of clubs by hand. A person's tick ("Name and email checked") always counts as ready.
+READINESS = (("ready", "Ready to email"), ("needs_look", "Needs a look"), ("general_inbox", "General inbox only"),
+             ("no_contact", "No name and email yet"))
+_GENERIC_INBOX = re.compile(
+    r"^(info|contact|contactus|admin|office|hello|hi|support|registrar|registration|register|club|team|general|mail|"
+    r"inquir\w*|enquir\w*|questions|help|webmaster|board|staff|media|marketing|accounts?|billing|treasurer|"
+    r"secretary|events|tryouts?|director|directors|president|coach|coaches|members?|membership|programs?|sales|"
+    r"noreply|no-reply|donotreply)[0-9]*$")
+_FREE_MAIL = frozenset((
+    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.ca", "hotmail.com", "hotmail.ca", "outlook.com", "live.com",
+    "live.ca", "msn.com", "aol.com", "icloud.com", "me.com", "mac.com", "comcast.net", "verizon.net", "att.net",
+    "sbcglobal.net", "bellsouth.net", "charter.net", "cox.net", "protonmail.com", "proton.me", "ymail.com",
+    "rogers.com", "shaw.ca", "sympatico.ca", "telus.net", "videotron.ca"))
+_NOT_A_PERSON = re.compile(r"(?i)\b(director|president|coach|club|team|staff|board|contact|info|title|name|"
+                           r"association|league|academy|fc|sc|office|admin)\b|[@0-9]")
+
+
+def _host(url: str) -> str:
+    m = re.match(r"(?i)^(?:https?://)?([^/:?#]+)", (url or "").strip())
+    host = (m.group(1) if m else "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def readiness(name: str, email: str, website: str, verified: bool, shared: int) -> tuple[str, str]:
+    """(bucket, why) for one prospect. `shared` is how many clubs on the list carry this email."""
+    name, email = (name or "").strip(), (email or "").strip().lower()
+    if not name or not email:
+        return "no_contact", "Needs both a director's name and an email."
+    if verified:
+        return "ready", "Checked by a person."
+    if not _EMAIL.match(email) or any(c in email for c in ",; "):
+        return "needs_look", "The email does not look complete."
+    if shared >= 3:
+        return "needs_look", f"The same email is on {shared} clubs, so it may be a league or platform address."
+    local, domain = email.split("@", 1)
+    if _GENERIC_INBOX.match(local):
+        return "general_inbox", "The email is a club inbox, not the director's own."
+    if _NOT_A_PERSON.search(name) or len(name.split()) < 2 or len(name) > 40:
+        return "needs_look", "The name may be a title or first name only."
+    if domain in _FREE_MAIL:
+        return "ready", "The director's own address."
+    site = _host(website)
+    if site and (domain == site or domain.endswith("." + site) or site.endswith("." + domain)):
+        return "ready", "The email matches the club's website."
+    return "needs_look", ("The email is on a different domain from the club's website." if site
+                          else "No website on file to match the email against.")
+
+
+def _email_counts(conn: sqlite3.Connection, email: str | None = None) -> Counter:
+    if email is not None:
+        n = conn.execute("SELECT COUNT(*) FROM prospects WHERE LOWER(TRIM(contact_email)) = ?",
+                         ((email or "").strip().lower(),)).fetchone()[0]
+        return Counter({(email or "").strip().lower(): n})
+    return Counter((e or "").strip().lower() for (e,) in conn.execute(
+        "SELECT contact_email FROM prospects WHERE contact_email <> ''"))
+
+
 def _signed_up(conn: sqlite3.Connection) -> dict[tuple[str, str], dict[str, Any]]:
     """Programs on the customer list, by (sport, name): a soccer club that signs up is not the hockey prospect."""
     return {(o["sport"] or "", name_key(o["name"])): {"org_id": int(o["id"]), "name": o["name"]}
             for o in crm_mod._customers(conn)}
 
 
-def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]]) -> dict[str, Any]:
+def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]], shared: Counter) -> dict[str, Any]:
     prog = programs.get((r["sport"], name_key(r["name"])))
     status = "signed_up" if prog else r["status"]
+    ready, why = readiness(r["contact_name"], r["contact_email"], r["website"], bool(r["contact_verified_at"]),
+                           shared[(r["contact_email"] or "").strip().lower()])
     return {"id": r["id"], "name": r["name"], "sport": r["sport"], "sport_label": crm_mod.sport_label(r["sport"]),
             "tier": r["tier"], "ranked_teams": r["ranked_teams"], "size_note": r["size_note"],
             "gender": r["gender"], "states": r["states"],
@@ -250,12 +310,12 @@ def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]]) -> dic
             "last_contacted_on": r["last_contacted_on"], "follow_up_on": r["follow_up_on"],
             "program": prog, "source": r["source"],
             "contact_verified": bool(r["contact_verified_at"]), "contact_verified_at": r["contact_verified_at"],
-            "contact_verified_by": r["contact_verified_by"]}
+            "contact_verified_by": r["contact_verified_by"], "readiness": ready, "readiness_why": why}
 
 
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:
-    programs = _signed_up(conn)
-    rows = [_row(r, programs) for r in conn.execute(
+    programs, shared = _signed_up(conn), _email_counts(conn)
+    rows = [_row(r, programs, shared) for r in conn.execute(
         "SELECT * FROM prospects ORDER BY COALESCE(tier, 99), ranked_teams DESC, name COLLATE NOCASE, sport")]
     today = clock.now_utc().date().isoformat()
     counts = {k: 0 for k, _ in STATUSES}
@@ -268,8 +328,10 @@ def listing(conn: sqlite3.Connection) -> dict[str, Any]:
         "sports": [{"sport": k, "label": crm_mod.sport_label(k), "count": n}
                    for k, n in sorted(Counter(p["sport"] for p in rows).items(), key=lambda kv: -kv[1])],
         "states": sorted({s for p in rows for s in _states(p["states"])}),
+        "readiness": [{"key": k, "label": v} for k, v in READINESS],
         "totals": {"all": len(rows), "with_contact": sum(1 for p in rows if p["contact_email"]),
                    "verified": sum(1 for p in rows if p["contact_verified"]),
+                   **{k: sum(1 for p in rows if p["readiness"] == k) for k, _ in READINESS},
                    "follow_up_due": sum(1 for p in rows if p["follow_up_on"] and p["follow_up_on"] <= today
                                         and p["status"] not in ("signed_up", "not_interested"))},
     }
@@ -335,7 +397,7 @@ def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any], 
             conn.execute(f"UPDATE prospects SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?",  # noqa: S608 - keys from EDITABLE
                          (*sets.values(), prospect_id))
     r = conn.execute("SELECT * FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
-    return _row(r, _signed_up(conn))
+    return _row(r, _signed_up(conn), _email_counts(conn, r["contact_email"]))
 
 
 def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
@@ -344,7 +406,7 @@ def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
 
 
 CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email",
-               "name_and_email_checked", "phone", "website", "status",
+               "ready_to_email", "name_and_email_checked", "phone", "website", "status",
                "last_contacted", "follow_up", "signed_up_as", "notes")
 
 
@@ -357,6 +419,7 @@ def to_csv(conn: sqlite3.Connection) -> str:
             p["name"], p["sport_label"], p["gender"], p["tier"] or "", p["ranked_teams"], p["size_note"], p["states"],
             p["contact_name"],
             p["contact_email"],
+            dict(READINESS)[p["readiness"]],
             (f"{p['contact_verified_at'][:10]} by {p['contact_verified_by']}".strip() if p["contact_verified"] else ""),
             p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
             p["follow_up_on"], (p["program"] or {}).get("name", ""), p["notes"])])

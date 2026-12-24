@@ -177,6 +177,10 @@
           <input id="pr-search" type="search" placeholder="Search a club, person or email" aria-label="Search">
           <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
             <input type="checkbox" id="pr-has-email" style="width:auto;margin-right:6px">Has an email</label>
+          <select id="pr-ready" aria-label="Ready to email">
+            <option value="">Ready or not</option><option value="ready">Ready to email</option>
+            <option value="needs_look">Needs a look</option><option value="general_inbox">General inbox only</option>
+            <option value="no_contact">No name and email yet</option></select>
           <select id="pr-verified" aria-label="Name and email checked">
             <option value="">Checked or not</option><option value="yes">Name and email checked</option>
             <option value="no">Not checked yet</option></select>
@@ -671,8 +675,8 @@ function todayIso() { return new Date().toISOString().slice(0, 10); }
 function prFiltered() {
   const st = $('pr-status').value, tier = $('pr-tier').value, state = $('pr-state').value, sport = $('pr-sport-f').value;
   const q = $('pr-search').value.trim().toLowerCase(), em = $('pr-has-email').checked, due = $('pr-due').checked;
-  const ver = $('pr-verified').value;
-  return PR.prospects.filter((p) => (!sport || p.sport === sport) && (!st || p.status === st) && (!tier || String(p.tier) === tier)
+  const ver = $('pr-verified').value, ready = $('pr-ready').value;
+  return PR.prospects.filter((p) => (!sport || p.sport === sport) && (!ready || p.readiness === ready) && (!st || p.status === st) && (!tier || String(p.tier) === tier)
     && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email)
     && (!ver || (ver === 'yes' ? p.contact_verified : !p.contact_verified))
     && (!due || isDue(p))
@@ -684,15 +688,23 @@ function renderPr() {
   const sport = $('pr-sport-f').value, list = PR.prospects.filter((p) => !sport || p.sport === sport);
   const by = {}; list.forEach((p) => { by[p.status] = (by[p.status] || 0) + 1; });
   const t = { all: list.length, follow_up_due: list.filter(isDue).length, with_contact: list.filter((p) => p.contact_email).length,
-    verified: list.filter((p) => p.contact_verified).length };
+    verified: list.filter((p) => p.contact_verified).length, ready: list.filter((p) => p.readiness === 'ready').length,
+    needs_look: list.filter((p) => p.readiness === 'needs_look').length };
   const keepSt = $('pr-status').value;
   $('pr-status').innerHTML = '<option value="">Every status</option>' + PR.statuses.map((s) => `<option value="${s.key}">${esc(s.label)} (${by[s.key] || 0})</option>`).join('');
   $('pr-status').value = keepSt;
   $('pr-numbers').innerHTML = [
     [t.all, sport ? `${(PR.sports.find((s) => s.sport === sport) || {}).label || sport} clubs` : 'Clubs on the list'], [by.new || 0, 'Not contacted'], [(by.contacted || 0) + (by.talking || 0), 'Reached out or talking'],
     [by.signed_up || 0, 'Signed up', 'good'], [t.follow_up_due, 'Follow ups due', t.follow_up_due ? 'bad' : ''],
-    [t.with_contact, 'Have an email'], [t.verified, 'Name and email checked', t.verified ? 'good' : ''],
-  ].map(([n, l, c]) => `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
+    [t.with_contact, 'Have an email'], [t.ready, 'Ready to email', 'good', 'ready'], [t.needs_look, 'Needs a look', '', 'needs_look'],
+    [t.verified, 'Checked by a person'],
+  ].map(([n, l, c, f]) => f ? `<div role="button" tabindex="0" class="big ${c || ''}" data-pr-ready-tile="${f}" style="cursor:pointer" title="Show only these"><b>${n}</b><span>${esc(l)}</span></div>`
+    : `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
+  $('pr-numbers').querySelectorAll('[data-pr-ready-tile]').forEach((b) => {
+    const pick = () => { $('pr-ready').value = $('pr-ready').value === b.dataset.prReadyTile ? '' : b.dataset.prReadyTile; PR_SHOWN = PR_PAGE; renderPrList(); };
+    b.addEventListener('click', pick);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  });
   renderPrList();
 }
 
@@ -755,6 +767,7 @@ function prRow(p) {
     ${p.size_note && open ? `<div class="small muted">Size means: ${esc(p.size_note)}</div>` : ''}
     <div class="small">${p.contact_name ? esc(p.contact_name) + ' ' : ''}${p.contact_email ? `<a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a>` : ''}${p.contact_phone ? ` \u00b7 <a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
       ${/^https?:\/\//i.test(p.website || '') ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a>` : ''}</div>
+    ${p.readiness && p.readiness !== 'no_contact' ? `<div class="small" data-pr-readiness="${id}" style="margin-top:4px;color:${p.readiness === 'ready' ? '#2fbf71' : p.readiness === 'needs_look' ? '#e8a33a' : 'var(--muted)'}">${esc(({ ready: 'Ready to email', needs_look: 'Needs a look', general_inbox: 'General inbox only' })[p.readiness])}<span class="muted">: ${esc(p.readiness_why || '')}</span></div>` : ''}
     <label class="small" style="display:flex;align-items:center;gap:6px;margin:4px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
       <input type="checkbox" data-pr-verify="${id}" ${p.contact_verified ? 'checked' : ''} style="width:auto;margin:0">
       Name and email checked${p.contact_verified ? ` <span class="muted">by ${esc(p.contact_verified_by || 'a master admin')} on ${esc((p.contact_verified_at || '').slice(0, 10))}</span>`
@@ -808,7 +821,7 @@ async function loadPr(keepPage) {
     renderPr();
   } catch (e) { prErr(e.message); }
 }
-['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-verified', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
+['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-ready', 'pr-verified', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
 $('pr-sport-f').addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPr(); });
 $('pr-search').addEventListener('input', () => { PR_SHOWN = PR_PAGE; renderPrList(); });
 $('pr-more').addEventListener('click', () => { PR_SHOWN += PR_PAGE; renderPrList(); });

@@ -319,3 +319,64 @@ class TestNameAndEmailChecked:
         tick = row.index('data-pr-verify="${id}"')
         assert "p.contact_name && p.contact_email ?" not in row[max(0, tick - 400):tick], "the tick is on every prospect"
         assert 'id="pr-verify-form-${id}"' in row and "body.contact_verified = tick.checked" in page
+
+
+class TestReadyToEmail:
+    """'Ready to email' is decided from the row, so nobody ticks thousands of clubs by hand."""
+
+    @pytest.mark.parametrize("name,email,site,verified,shared,want", [
+        ("Pat Doe", "pat.doe@gmail.com", "", False, 1, "ready"),
+        ("Pat Doe", "pat@maddoglax.com", "https://www.maddoglax.com/about", False, 1, "ready"),
+        ("Pat Doe", "pat@mail.maddoglax.com", "maddoglax.com", False, 1, "ready"),
+        ("Pat Doe", "pat@otherleague.org", "https://maddoglax.com", False, 1, "needs_look"),
+        ("Pat Doe", "pat@maddoglax.com", "", False, 1, "needs_look"),
+        ("Pat Doe", "info@maddoglax.com", "https://maddoglax.com", False, 1, "general_inbox"),
+        ("Pat Doe", "Registrar2@maddoglax.com", "https://maddoglax.com", False, 1, "general_inbox"),
+        ("Pat Doe", "pat.doe@gmail.com", "", False, 3, "needs_look"),
+        ("Club Director", "pat.doe@gmail.com", "", False, 1, "needs_look"),
+        ("Pat", "pat.doe@gmail.com", "", False, 1, "needs_look"),
+        ("Pat Doe", "pat.doe@gmail", "", False, 1, "needs_look"),
+        ("", "pat.doe@gmail.com", "", False, 1, "no_contact"),
+        ("Pat Doe", "", "", True, 0, "no_contact"),
+        ("Pat Doe", "info@maddoglax.com", "", True, 5, "ready"),
+    ])
+    def test_buckets(self, name, email, site, verified, shared, want):
+        got, why = P.readiness(name, email, site, verified, shared)
+        assert got == want and why
+
+    def test_listing_counts_and_rows_carry_it(self, client):
+        load(client)
+        pid = by_name(client, "Mad Dog Lacrosse")["id"]
+        client.put(f"/api/admin/prospects/{pid}", headers=H,
+                   json={"contact_name": "Pat Doe", "contact_email": "pat.doe@gmail.com"})
+        got = listing(client)
+        assert by_name(client, "Mad Dog Lacrosse")["readiness"] == "ready"
+        assert by_name(client, "Team 91")["readiness"] == "general_inbox"
+        assert got["totals"]["ready"] == 1 and got["totals"]["general_inbox"] == 1
+        assert sum(got["totals"][k] for k, _ in P.READINESS) == got["totals"]["all"]
+
+    def test_a_person_can_make_any_row_ready_and_a_new_email_undoes_it(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        put = lambda body: client.put(f"/api/admin/prospects/{pid}", headers=H, json=body).json()
+        assert put({"contact_verified": True})["readiness"] == "ready"
+        assert put({"contact_email": "office@team91lacrosse.com"})["readiness"] == "general_inbox"
+
+    def test_one_email_on_three_clubs_needs_a_look(self, client):
+        load(client)
+        for club in ("Mad Dog Lacrosse", "Cityside", "Dawgs LC"):
+            pid = by_name(client, club)["id"]
+            client.put(f"/api/admin/prospects/{pid}", headers=H,
+                       json={"contact_name": "Pat Doe", "contact_email": "pat.doe@gmail.com"})
+        assert by_name(client, "Cityside")["readiness"] == "needs_look"
+
+    def test_the_download_has_the_column(self, client):
+        load(client)
+        rows = list(csv.DictReader(io.StringIO(client.get("/api/admin/prospects.csv", headers=H).text)))
+        assert next(r for r in rows if r["club"] == "Team 91")["ready_to_email"] == "General inbox only"
+
+    def test_the_page_has_the_tiles_and_the_filter(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        for needle in ('id="pr-ready"', "'Ready to email', 'good', 'ready'", "'Needs a look'", "data-pr-ready-tile",
+                       "p.readiness === ready", "'pr-ready'", "data-pr-readiness"):
+            assert needle in page, needle
