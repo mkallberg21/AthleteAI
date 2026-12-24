@@ -300,6 +300,10 @@ class TestThePage:
     def test_customers_is_the_first_tab_on_the_master_admin_page(self):
         page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
         assert '<button type="button" data-page="customers" class="on">Customers</button>' in page
+        # Three sections. The record of master admins opening a program is still kept and served (/api/admin/log);
+        # it is just not a tab.
+        assert re.findall(r'data-page="(\w+)"', page)[:3] == ["customers", "prospects", "money"]
+        assert 'data-page="log"' not in page and "Who opened what" not in page
         assert "/api/admin/crm" in page and 'id="crm-sports"' in page and 'id="crm-csv"' in page
         # A key stays in memory only. Stored: a random name for this browser, so a device that finished the emailed
         # code is not asked again, and a session only when "Keep me signed in" is ticked (offdays/master_login.py).

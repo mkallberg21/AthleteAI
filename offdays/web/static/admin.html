@@ -86,7 +86,6 @@
   .side .pagetabs [data-page="customers"]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5'/%3E%3Cpath d='M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2'/%3E%3C/svg%3E")}
   .side .pagetabs [data-page="prospects"]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Ccircle cx='12' cy='12' r='.8' fill='black'/%3E%3C/svg%3E")}
   .side .pagetabs [data-page="money"]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2.8h9l4 4V21H6z'/%3E%3Cpath d='M15 2.8v4h4M9.5 12h6M9.5 16h6'/%3E%3C/svg%3E")}
-  .side .pagetabs [data-page="log"]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
   .side-foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 8px 0;border-top:1px solid var(--line)}
   .side-foot #who{margin:0!important;color:#C7D4E2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .main{min-width:0;padding:22px 28px 60px}
@@ -217,7 +216,6 @@
       <button type="button" data-page="customers" class="on">Customers</button>
       <button type="button" data-page="prospects">Prospects</button>
       <button type="button" data-page="money">Invoices</button>
-      <button type="button" data-page="log">Who opened what</button>
       </nav>
       <div class="side-foot"><span class="small" id="who"></span><button class="secondary inline hidden" id="signout" type="button">Lock</button></div>
     </aside>
@@ -359,13 +357,6 @@
     </div>
     </div>
 
-    <div data-pane="log" class="hidden">
-    <div class="card card--wide">
-      <h2>Who opened what</h2>
-      <p class="small muted" style="margin:0 0 8px">Every time a master admin opened a program, newest first. "Refused" is something pressed while looking that would have changed the program; it did not go through.</p>
-      <div id="log"></div>
-    </div>
-    </div>
     </main>
   </div>
 
@@ -450,21 +441,10 @@ async function openProgram(btn) {
     const url = `/app/coach.html#master=${pass.token}`;
     if (tab) tab.location.replace(url); else window.location.href = url;
     msg.textContent = `Opened ${pass.program} to look. The view lasts ${pass.hours} hours, in that tab only.`;
-    loadLog();
   } catch (e) {
     if (tab) tab.close();
     msg.style.color = 'var(--danger)'; msg.textContent = e.message;
   }
-}
-
-async function loadLog() {
-  try {
-    const rows = (await call('/api/admin/log')).log;
-    $('log').innerHTML = rows.length ? rows.map((r) => `<div class="prog small" style="padding:8px 0">
-        <b>${esc(r.admin_name)}</b> ${r.action === 'refused' ? 'was refused a change in' : 'opened'} <b>${esc(r.org_name)}</b>
-        <span class="muted">${esc(new Date(r.at).toLocaleString())}${r.detail ? ' \u00b7 ' + esc(r.detail) : ''}</span></div>`).join('')
-      : '<p class="muted">Nobody has opened a program yet.</p>';
-  } catch (e) { $('log').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
 function funnelBar(f) {
@@ -1029,7 +1009,6 @@ const PAGE_SUB = {
   customers: 'Every program, as its director sets it up. Coaches, teams, rosters and parents roll up under it by themselves. You add the notes and follow-up dates; looking here changes nothing in any program.',
   prospects: 'Clubs that have not signed up yet: a status, a note and a follow-up day for each. Nothing here contacts anyone. A club that starts a program under the same name shows as signed up by itself.',
   money: 'Season invoices, the wire instructions printed on them and the website banner.',
-  log: 'Every time a master admin opened a program, newest first.',
 };
 function showPage(b) {
   $('pagetabs').querySelectorAll('[data-page]').forEach((x) => x.classList.toggle('on', x === b));
@@ -1047,7 +1026,6 @@ async function load(quiet) {
     loadCrm();
     loadPr();
     loadWall();
-    loadLog();
     call('/api/admin/me').then((m) => { $('who').textContent = m.name; }).catch(() => {});
     $('door').classList.add('hidden'); $('app').classList.remove('hidden'); $('signout').classList.remove('hidden');
     render();
