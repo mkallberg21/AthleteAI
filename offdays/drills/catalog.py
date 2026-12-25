@@ -3569,6 +3569,100 @@ BB_CATCHER_STANCE = DrillSpec(
     tracks_handedness=False,
 )
 
+SB_SLAP_FOOTWORK = DrillSpec(
+    key="sb_slap_footwork",
+    name="Slap Footwork",
+    sport="softball",
+    category=Category.SKILL,
+    stimulus=Stimulus.QUICKNESS,
+    metric=Metric.REPS,
+    description=(
+        "The slapper's crossover: from your stance, the back foot steps across "
+        "in front of the front foot towards the pitcher, then you reset. It "
+        "counts the moment your feet cross, which is the step the whole slap "
+        "is built on. It cannot see the bat or where the ball would have gone."
+    ),
+    # The only signal here that goes negative when the feet cross. A slapper's
+    # crossover is exactly that, which is why it is countable at all: a normal
+    # stride never crosses, so it never reaches this drill's firing end.
+    signal=SignalSpec(kind=SignalKind.STANCE_WIDTH, smoothing=0.4),
+    counter=CounterSpec(
+        # Fires at the cross. Set a little deeper than a soccer step-over on
+        # purpose, so neither drill's band swallows the other's.
+        down_threshold=-0.25,
+        up_threshold=0.95,
+        min_rep_ms=1_200,
+        max_rep_ms=8_000,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.0, daily_rep_cap=200, diminishing_after_reps=100),
+    validation=ValidationSpec(
+        max_reps_per_second=0.8, min_reps_per_second=0.03,
+        min_reps=10, min_duration_ms=30_000,
+    ),
+    setup_hint=(
+        "Phone facing you at hip height, far enough back to see both feet. "
+        "Take your stance square to it, step across, then walk back to your "
+        "stance before the next one."
+    ),
+    quality=QualitySpec(
+        target_rom=1.40,
+        consistency_target=0.18,
+        consistency_ceiling=0.50,
+        tempo_min_ms=1_200,
+        tempo_max_ms=4_000,
+        w_consistency=0.40, w_depth=0.30, w_tempo=0.10, w_endurance=0.20,
+        min_reps=10,
+    ),
+    load=LoadSpec(load_per_rep=0.3, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=False,
+)
+
+SB_LEAP_DRAG = DrillSpec(
+    key="sb_leap_drag",
+    name="Leap and Drag",
+    sport="softball",
+    category=Category.SPEED,
+    stimulus=Stimulus.POWER,
+    metric=Metric.REPS,
+    description=(
+        "The pitcher's push off the rubber with no arm: drive out into a long "
+        "stride, land, drag the back toe through, then reset. It counts how far "
+        "your feet travel apart, so a short step does not register. No throw, "
+        "so nothing goes on the day's arm total."
+    ),
+    signal=SignalSpec(kind=SignalKind.STANCE_WIDTH, smoothing=0.35),
+    counter=CounterSpec(
+        # Feet together on the rubber out to a full stride. The widest band on
+        # this signal: the defensive shuffles every sport uses sit inside it,
+        # which the subsumption guard allows only because this pays more.
+        down_threshold=0.70,
+        up_threshold=2.05,
+        min_rep_ms=1_500,
+        max_rep_ms=12_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.4, daily_rep_cap=120, diminishing_after_reps=60),
+    validation=ValidationSpec(
+        max_reps_per_second=0.6, min_reps_per_second=0.02,
+        min_reps=8, min_duration_ms=30_000,
+    ),
+    setup_hint=(
+        "Phone side-on to your stride, far enough back to see both feet at full "
+        "stretch. Same starting spot every rep, and walk back to it."
+    ),
+    quality=QualitySpec(
+        target_rom=1.60,
+        consistency_target=0.12,
+        consistency_ceiling=0.36,
+        tempo_min_ms=1_500,
+        tempo_max_ms=6_000,
+        w_consistency=0.35, w_depth=0.35, w_tempo=0.10, w_endurance=0.20,
+        min_reps=8,
+    ),
+    load=LoadSpec(load_per_rep=1.0, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=False,
+)
+
 
 # --------------------------------------------------------------------------
 # Tennis
@@ -5472,6 +5566,8 @@ SOC_STEP_OVER = DrillSpec(
 ALL_DRILLS: tuple[DrillSpec, ...] = (
     SOC_KEEPER_SET,
     SOC_STEP_OVER,
+    SB_SLAP_FOOTWORK,
+    SB_LEAP_DRAG,
     GEN_JUMP_ROPE,
     GEN_DOUBLE_UNDER,
     GEN_HIP_HINGE,

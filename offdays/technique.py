@@ -64,6 +64,32 @@ class Cue:
 # The fix has to name the body part and the feeling, which is the part a
 # template cannot do.
 CUES: dict[str, tuple[Cue, ...]] = {
+    "sb_slap_footwork": (
+        Cue("depth", "Get the back foot all the way across the front one, "
+                     "pointing at the pitcher. A half step is a normal swing.",
+            "the app counts the moment your feet cross"),
+        Cue("tempo", "Same rhythm every time: stance, cross, reset. Rushing the "
+                     "cross is how slappers get out in front of the ball.",
+            "the timing is what the pitcher reads"),
+        Cue("consistency", "Same length of crossover every rep. Long one, short "
+                           "one, and your bat path changes with it.",
+            "a repeatable step is a repeatable slap"),
+        Cue("endurance", "Stop when the step starts drifting back out of the box.",
+            "a step out of the box is an out in a game"),
+    ),
+    "sb_leap_drag": (
+        Cue("depth", "Push off hard enough to land long. Most young pitchers "
+                     "step when they should drive.",
+            "the app measures how far apart your feet get"),
+        Cue("tempo", "Explode out, land, drag, and only then reset. No hopping "
+                     "back to the start.",
+            "the drive is the part that makes speed"),
+        Cue("consistency", "Land in the same spot every time. A stride that "
+                           "wanders left and right takes the pitch with it.",
+            "same landing, same release"),
+        Cue("endurance", "Stop when the stride starts getting shorter.",
+            "a short tired stride is the habit you do not want"),
+    ),
     "soc_keeper_set": (
         Cue("depth", "Drive both hands all the way to the spot. A half reach "
                      "is a goal in a game and it does not register here.",

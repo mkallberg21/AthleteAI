@@ -475,15 +475,34 @@ BASEBALL: tuple[Position, ...] = tuple(
 SOFTBALL_PITCHER = mix(
     # The push off the rubber is the pitch. Same correction the baseball
     # pitcher needed, and for the same reason.
-    sb_windmill=5, bb_fielding=2, bb_tee_swing=2, bb_wall_throw=1,
-    gen_glute_bridge=4, gen_squat_jump=4, gen_side_plank=4, gen_skater_bound=3,
+    sb_windmill=5, sb_leap_drag=3, bb_fielding=2, bb_tee_swing=2, bb_wall_throw=1,
+    gen_glute_bridge=4, gen_squat_jump=3, gen_side_plank=4, gen_skater_bound=3,
     gen_lunge=3, gen_dead_bug=3, gen_squat=2, gen_plank=2,
 )
+
+def _plus(emphasis: dict[str, float], **shares: float) -> dict[str, float]:
+    """An existing plan with some drills given fixed shares on top: the rest
+    shrinks in proportion, so it still sums to 1 and keeps its own shape."""
+    rest = 1.0 - sum(shares.values())
+    out = {k: v * rest for k, v in emphasis.items()}
+    for k, v in shares.items():
+        out[k] = out.get(k, 0.0) + v
+    return out
+
+
+#: Softball-only work in the fielders' plans. The slapper's crossover is a
+#: batting skill, so every position that bats gets a little of it; the pitcher
+#: gets the drive off the rubber instead, which the windmill drill leaves out.
+SOFTBALL_EXTRA: dict[str, dict[str, float]] = {
+    "catcher": {"sb_slap_footwork": 0.04},
+    "infield": {"sb_slap_footwork": 0.07},
+    "outfield": {"sb_slap_footwork": 0.08},
+}
 
 SOFTBALL: tuple[Position, ...] = tuple(
     _pos(k, label, "softball", "field" if k in ("infield", "outfield") else k,
          aliases,
-         SOFTBALL_PITCHER if k == "pitcher" else emphasis,
+         SOFTBALL_PITCHER if k == "pitcher" else _plus(emphasis, **SOFTBALL_EXTRA.get(k, {})),
          focus, plural)
     for k, label, aliases, emphasis, focus, plural in BASEBALL_POSITIONS
 )

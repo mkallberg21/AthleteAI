@@ -45,6 +45,16 @@ class Transfer:
 
 
 TRANSFERS: dict[str, tuple[Transfer, ...]] = {
+    "sb_slap_footwork": (
+        Transfer("Basketball", "a crossover step that gets you going before the defender"),
+        Transfer("Soccer", "feet that cross cleanly instead of tangling"),
+        Transfer("Track & Field", "a first step that is already moving forward"),
+    ),
+    "sb_leap_drag": (
+        Transfer("Baseball", "a pitcher's drive off the rubber"),
+        Transfer("Track & Field", "the push-off of a long jump approach"),
+        Transfer("Volleyball", "a long last step into the approach"),
+    ),
     "soc_keeper_set": (
         Transfer("Handball", "the same job with bigger hands"),
         Transfer("Hockey", "a goalie's job is the same job: get the body part "

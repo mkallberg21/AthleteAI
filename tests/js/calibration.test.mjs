@@ -96,6 +96,12 @@ const SWEEP = {
   // The pitching hand below the hip, up over the head and back down. By far
   // the largest vertical excursion of any drill in the catalogue.
   sb_windmill:       { lo: -1.00, hi: 0.90, kind: 'wrist' },
+  // Stance width out to the crossover and back: the feet cross, so it goes
+  // negative, a little deeper than a step-over.
+  sb_slap_footwork:  { lo: -0.40, hi: 1.10, kind: 'stance' },
+  // Feet together on the rubber out to a full stride. The widest stance
+  // sweep in the catalogue.
+  sb_leap_drag:      { lo: 0.55,  hi: 2.25, kind: 'stance' },
   // The hands crossing the body and back, in torso lengths either side of the
   // middle of the chest. Three drills on one signal, deliberately nested: a
   // tight handle physically cannot reach the wide one's thresholds, and

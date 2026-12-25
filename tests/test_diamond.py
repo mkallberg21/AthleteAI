@@ -25,7 +25,7 @@ DIAMOND_KEYS = [d.key for d in DIAMOND]
 
 class TestTheDrillSet:
     def test_there_are_enough_to_be_a_programme(self):
-        assert len(DIAMOND) >= 6, DIAMOND_KEYS
+        assert len(DIAMOND) >= 8, DIAMOND_KEYS
 
     def test_it_covers_hitting_fielding_and_throwing(self):
         # A catalogue of throwing drills for the sport whose main risk is
@@ -163,12 +163,31 @@ class TestThePositionPlans:
     def _plans(self, sport):
         return [p for p in ALL_POSITIONS if p.sport == sport]
 
-    def test_the_two_sports_share_everything_except_the_mound(self):
+    def test_the_two_sports_share_everything_except_softballs_own_work(self):
+        # Same positions, and every baseball drill in a plan is in the softball
+        # one too. What softball adds is only its own motions: the windmill and
+        # the drive off the rubber for the pitcher, the slapper's crossover for
+        # everyone who bats.
+        by = {d.key: d for d in ALL_DRILLS}
         bb = {p.key: p.emphasis for p in self._plans("baseball")}
         sb = {p.key: p.emphasis for p in self._plans("softball")}
         assert set(bb) == set(sb)
-        differing = [k for k in bb if bb[k] != sb[k]]
-        assert differing == ["pitcher"], differing
+        for key in bb:
+            if key == "pitcher":
+                continue
+            assert set(bb[key]) <= set(sb[key]), key
+            added = set(sb[key]) - set(bb[key])
+            assert added and all(by[k].sport == "softball" for k in added), (key, added)
+            # The baseball part keeps its shape: same ratios, just scaled down.
+            scale = sum(sb[key][k] for k in bb[key])
+            for k, v in bb[key].items():
+                assert abs(sb[key][k] - v * scale) < 1e-9, (key, k)
+
+    def test_softball_only_motions_have_a_home(self):
+        sb = {p.key: p.emphasis for p in self._plans("softball")}
+        assert sb["pitcher"].get("sb_leap_drag", 0) > 0
+        for key in ("catcher", "infield", "outfield"):
+            assert sb[key].get("sb_slap_footwork", 0) > 0, key
 
     def test_the_softball_pitcher_gets_the_windmill(self):
         sb = next(p for p in self._plans("softball") if p.key == "pitcher")
