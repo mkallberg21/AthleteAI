@@ -45,6 +45,36 @@ class Transfer:
 
 
 TRANSFERS: dict[str, tuple[Transfer, ...]] = {
+    "chr_toe_touch": (
+        Transfer("Gymnastics", "the same straddle shape in the air"),
+        Transfer("Dance", "height and a quick open-and-close in a jump"),
+        Transfer("Volleyball", "a jump you can repeat without losing height"),
+    ),
+    "chr_motions": (
+        Transfer("Dance", "arms that hit a shape and stop"),
+        Transfer("Swimming", "shoulders that keep working when they are tired"),
+        Transfer("Volleyball", "arms that get up fast for a block"),
+    ),
+    "dnc_straddle_jump": (
+        Transfer("Cheer", "the toe-touch is the same jump"),
+        Transfer("Gymnastics", "the same straddle shape in the air"),
+        Transfer("Track & Field", "pop off the floor, again and again"),
+    ),
+    "dnc_kick": (
+        Transfer("Cheer", "kicks in a routine and a high leg in stunts"),
+        Transfer("Martial Arts", "a high kick with control on the way down"),
+        Transfer("Soccer", "hamstrings that can take a big swing"),
+    ),
+    "gym_straddle_jump": (
+        Transfer("Cheer", "the toe-touch is the same jump"),
+        Transfer("Dance", "a straddle or a split in the air"),
+        Transfer("Diving", "a shape held tight in the air"),
+    ),
+    "gym_leg_raise": (
+        Transfer("Climbing", "pulling your feet up onto a hold"),
+        Transfer("Cheer", "a tight middle for a flyer's body position"),
+        Transfer("Swimming", "a hollow body that holds its line"),
+    ),
     "swm_wall_slide": (
         Transfer("Volleyball", "a shoulder that keeps working overhead"),
         Transfer("Baseball", "the shoulder care a throwing arm needs"),

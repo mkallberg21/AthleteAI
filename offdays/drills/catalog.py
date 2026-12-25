@@ -3967,6 +3967,255 @@ SWM_WALL_SLIDE = DrillSpec(
     load=LoadSpec(load_per_rep=0.2, throws_per_rep=0.0, tissue=Tissue.THROWING),
     tracks_handedness=False,
 )
+CHR_TOE_TOUCH = DrillSpec(
+    key="chr_toe_touch",
+    name="Toe-Touch Jumps",
+    sport="cheer",
+    category=Category.SKILL,
+    stimulus=Stimulus.POWER,
+    metric=Metric.REPS,
+    description=(
+        "Jump and get your legs out wide to the sides at the top, then land "
+        "together. It counts a rep when your feet get far enough apart, and "
+        "it has no opinion about how the jump looked, which is your coach's job, not the app's. It "
+        "cannot tell a jump from a wide stand, so jump every one."
+    ),
+    signal=SignalSpec(kind=SignalKind.STANCE_WIDTH, smoothing=0.35),
+    counter=CounterSpec(
+        # Feet together out past the widest stride any other drill asks for.
+        # The softball stride sits inside this band, which the subsumption
+        # guard allows because this pays the same.
+        down_threshold=0.70,
+        up_threshold=2.60,
+        min_rep_ms=1_200,
+        max_rep_ms=10_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.4, daily_rep_cap=100, diminishing_after_reps=50),
+    validation=ValidationSpec(
+        max_reps_per_second=0.8, min_reps_per_second=0.02,
+        min_reps=6, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone facing you, far enough back to see your feet at full width in the air. Soft floor or mat, and land with your knees bent."
+    ),
+    # Counted, never form-scored: in a judged sport a number about how the
+    # body looked is the thing this product will not produce.
+    quality=None,
+    load=LoadSpec(load_per_rep=1.2, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    # It cannot see whether you left the ground, so it pays no more than the
+    # verified drill on its own signal.
+    pattern_verified=False,
+    tracks_handedness=False,
+)
+
+CHR_MOTIONS = DrillSpec(
+    key="chr_motions",
+    name="Sharp Motions",
+    sport="cheer",
+    category=Category.SKILL,
+    stimulus=Stimulus.ENDURANCE,
+    metric=Metric.REPS,
+    description=(
+        "Arms from low to high and back, motion after motion: low V, high V, "
+        "touchdown, back to the hips. It counts each time your hands travel "
+        "from below your shoulders to above them. Whether a motion was sharp "
+        "or placed right is for your coach to say."
+    ),
+    signal=SignalSpec(
+        kind=SignalKind.RELATIVE_HEIGHT,
+        landmark="left_wrist",
+        reference="left_shoulder",
+        smoothing=0.25,
+    ),
+    counter=CounterSpec(
+        # Hands at the hips to above the head. Wider at both ends than a
+        # jumping jack's arms, so a jack cannot be passed off as motions.
+        down_threshold=-0.70,
+        up_threshold=0.45,
+        min_rep_ms=500,
+        max_rep_ms=6_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=0.5, daily_rep_cap=400, diminishing_after_reps=200),
+    validation=ValidationSpec(
+        max_reps_per_second=2.0, min_reps=16, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone facing you at chest height, far enough back to see your hands "
+        "above your head. Count it out loud like you would in a routine."
+    ),
+    quality=None,
+    load=LoadSpec(load_per_rep=0.1, throws_per_rep=0.0, tissue=Tissue.UPPER_BODY),
+    tracks_handedness=False,
+)
+
+DNC_STRADDLE_JUMP = DrillSpec(
+    key="dnc_straddle_jump",
+    name="Dance Straddle Jumps",
+    sport="dance",
+    category=Category.SKILL,
+    stimulus=Stimulus.POWER,
+    metric=Metric.REPS,
+    description=(
+        "Jump and get your legs out wide to the sides at the top, then land "
+        "together. It counts a rep when your feet get far enough apart, and "
+        "it has no opinion about how the jump looked, which is your teacher's job, not the app's. It "
+        "cannot tell a jump from a wide stand, so jump every one."
+    ),
+    signal=SignalSpec(kind=SignalKind.STANCE_WIDTH, smoothing=0.35),
+    counter=CounterSpec(
+        # Feet together out past the widest stride any other drill asks for.
+        # The softball stride sits inside this band, which the subsumption
+        # guard allows because this pays the same.
+        down_threshold=0.70,
+        up_threshold=2.60,
+        min_rep_ms=1_200,
+        max_rep_ms=10_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.4, daily_rep_cap=100, diminishing_after_reps=50),
+    validation=ValidationSpec(
+        max_reps_per_second=0.8, min_reps_per_second=0.02,
+        min_reps=6, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone facing you, far enough back to see your feet at full width in the air. Sprung or soft floor, and land through your feet."
+    ),
+    # Counted, never form-scored: in a judged sport a number about how the
+    # body looked is the thing this product will not produce.
+    quality=None,
+    load=LoadSpec(load_per_rep=1.2, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    # It cannot see whether you left the ground, so it pays no more than the
+    # verified drill on its own signal.
+    pattern_verified=False,
+    tracks_handedness=False,
+)
+
+DNC_KICK = DrillSpec(
+    key="dnc_kick",
+    name="Kicks",
+    sport="dance",
+    category=Category.SKILL,
+    stimulus=Stimulus.POWER,
+    metric=Metric.REPS,
+    description=(
+        "Straight-leg kicks up in front of you and back down, one leg for a "
+        "whole set. It counts a kick when your left foot gets above your hip, "
+        "so face the phone with your left side and kick your left leg, then "
+        "turn round for the right-leg set. Height is counted, not how it looked."
+    ),
+    signal=SignalSpec(
+        kind=SignalKind.RELATIVE_HEIGHT,
+        landmark="left_ankle",
+        reference="left_hip",
+        smoothing=0.25,
+    ),
+    counter=CounterSpec(
+        # Foot on the floor to above the hip, on the LEFT leg: right ankle
+        # against right hip belongs to the football punt alone.
+        down_threshold=-1.00,
+        up_threshold=0.45,
+        min_rep_ms=700,
+        max_rep_ms=6_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.0, daily_rep_cap=160, diminishing_after_reps=80),
+    validation=ValidationSpec(
+        max_reps_per_second=1.4, min_reps=10, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone side-on, far enough back to see from your foot to above your "
+        "head. Warm up first, and stand tall rather than leaning back to get "
+        "the leg higher."
+    ),
+    quality=None,
+    load=LoadSpec(load_per_rep=0.5, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=False,
+)
+
+GYM_STRADDLE_JUMP = DrillSpec(
+    key="gym_straddle_jump",
+    name="Straddle Jumps",
+    sport="gymnastics",
+    category=Category.SKILL,
+    stimulus=Stimulus.POWER,
+    metric=Metric.REPS,
+    description=(
+        "Jump and get your legs out wide to the sides at the top, then land "
+        "together. It counts a rep when your feet get far enough apart, and "
+        "it has no opinion about how the jump looked, which is your coach's and a judge's job, not the app's. It "
+        "cannot tell a jump from a wide stand, so jump every one."
+    ),
+    signal=SignalSpec(kind=SignalKind.STANCE_WIDTH, smoothing=0.35),
+    counter=CounterSpec(
+        # Feet together out past the widest stride any other drill asks for.
+        # The softball stride sits inside this band, which the subsumption
+        # guard allows because this pays the same.
+        down_threshold=0.70,
+        up_threshold=2.60,
+        min_rep_ms=1_200,
+        max_rep_ms=10_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.4, daily_rep_cap=100, diminishing_after_reps=50),
+    validation=ValidationSpec(
+        max_reps_per_second=0.8, min_reps_per_second=0.02,
+        min_reps=6, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone facing you, far enough back to see your feet at full width in the air. Mat or sprung floor, and stick the landing."
+    ),
+    # Counted, never form-scored: in a judged sport a number about how the
+    # body looked is the thing this product will not produce.
+    quality=None,
+    load=LoadSpec(load_per_rep=1.2, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    # It cannot see whether you left the ground, so it pays no more than the
+    # verified drill on its own signal.
+    pattern_verified=False,
+    tracks_handedness=False,
+)
+
+GYM_LEG_RAISE = DrillSpec(
+    key="gym_leg_raise",
+    name="Hanging Leg Raises",
+    sport="gymnastics",
+    category=Category.STRENGTH,
+    stimulus=Stimulus.STRENGTH,
+    metric=Metric.REPS,
+    description=(
+        "Hang from a bar, lift both straight legs up in front of you to at "
+        "least hip height, then lower them under control. It counts each "
+        "time your feet come up past your hips. No swinging, if your whole "
+        "body is moving, slow down. How the shape looked is for your coach to say."
+    ),
+    signal=SignalSpec(
+        kind=SignalKind.RELATIVE_HEIGHT,
+        landmark="left_ankle",
+        reference="left_hip",
+        smoothing=0.3,
+    ),
+    counter=CounterSpec(
+        # Hanging straight down to feet level with the hips.
+        down_threshold=-1.30,
+        up_threshold=0.00,
+        min_rep_ms=1_500,
+        max_rep_ms=12_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.5, daily_rep_cap=80, diminishing_after_reps=40),
+    validation=ValidationSpec(
+        max_reps_per_second=0.6, min_reps=5, min_duration_ms=15_000,
+    ),
+    setup_hint=(
+        "Phone side-on, far enough back to see you from the bar to your feet. "
+        "A bar you can hang from with straight arms and your feet clear of "
+        "the floor."
+    ),
+    quality=None,
+    load=LoadSpec(load_per_rep=1.0, throws_per_rep=0.0, tissue=Tissue.CORE),
+    tracks_handedness=False,
+)
 
 
 # --------------------------------------------------------------------------
@@ -5877,6 +6126,12 @@ ALL_DRILLS: tuple[DrillSpec, ...] = (
     VB_READY_HOLD,
     HOC_CROSSOVER,
     SWM_WALL_SLIDE,
+    CHR_TOE_TOUCH,
+    CHR_MOTIONS,
+    DNC_STRADDLE_JUMP,
+    DNC_KICK,
+    GYM_STRADDLE_JUMP,
+    GYM_LEG_RAISE,
     GEN_ARM_DRIVE,
     GEN_WALL_DRIVE,
     FB_STANCE_HOLD,

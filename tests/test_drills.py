@@ -201,6 +201,10 @@ class TestNoDrillOutEarnsOneItCannotBeToldApartFrom:
             # The same, twice over: neither the camera nor the ear can tell
             # the rope went round twice, so it pays what a single under does.
             "gen_double_under",
+            # A straddle in the air and a wide stand on the floor put the feet
+            # the same distance apart. The camera sees the width, not the jump,
+            # so these pay what the softball stride on the same signal pays.
+            "chr_toe_touch", "dnc_straddle_jump", "gym_straddle_jump",
         }, unverified
 
     def test_the_off_hand_premium_survives_and_is_measured(self):

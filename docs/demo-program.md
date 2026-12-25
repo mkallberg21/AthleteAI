@@ -60,7 +60,7 @@ name-masking is visible rather than merely claimed.
 
 ## Drills
 
-A lacrosse program is offered **50** of the 113 shipped drills: its own 13 plus
+A lacrosse program is offered **50** of the 119 shipped drills: its own 13 plus
 the 37 general conditioning drills, its own sport first. Other sports' work is
 not offered at all. See `drills.for_sport()`.
 

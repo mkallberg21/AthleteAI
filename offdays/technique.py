@@ -64,6 +64,87 @@ class Cue:
 # The fix has to name the body part and the feeling, which is the part a
 # template cannot do.
 CUES: dict[str, tuple[Cue, ...]] = {
+    "chr_toe_touch": (
+        Cue("depth", "Get your feet all the way out to the sides at the top. "
+                     "Half-wide is a tuck jump with ideas.",
+            "the app counts how far apart your feet get"),
+        Cue("tempo", "Jump, open, close, land. Close your legs before you land "
+                     "every time, never land wide.",
+            "landing with your legs apart is how knees get hurt"),
+        Cue("consistency", "Same height every jump. Ten good ones beat thirty "
+                           "that get lower and lower.",
+            "judges want the last one to look like the first"),
+        Cue("endurance", "Stop when your landings get loud or your knees "
+                         "start falling in.",
+            "tired landings are the risky part of jumping"),
+    ),
+    "chr_motions": (
+        Cue("depth", "Hands all the way down to your hips and all the way up. "
+                     "Motions that stop at your chest do not count here.",
+            "the app counts your hands passing your shoulders"),
+        Cue("tempo", "Hit and stop. Move fast into each motion, then freeze "
+                     "for a beat before the next.",
+            "sharp is fast then still, not just fast"),
+        Cue("consistency", "Same height on every high V. One arm creeping "
+                           "lower is the first thing a crowd sees.",
+            "matching arms is what makes a squad look like one"),
+        Cue("endurance", "Stop when your arms start to drop between motions.",
+            "a tired arm learns a lazy motion"),
+    ),
+    "dnc_straddle_jump": (
+        Cue("depth", "Get your feet all the way out to the sides at the top. "
+                     "Half-wide is a tuck jump with ideas.",
+            "the app counts how far apart your feet get"),
+        Cue("tempo", "Jump, open, close, land. Close your legs before you land "
+                     "every time, never land wide.",
+            "landing with your legs apart is how knees get hurt"),
+        Cue("consistency", "Same height every jump. Ten good ones beat thirty "
+                           "that get lower and lower.",
+            "teachers want the last one to look like the first"),
+        Cue("endurance", "Stop when your landings get loud or your knees "
+                         "start falling in.",
+            "tired landings are the risky part of jumping"),
+    ),
+    "dnc_kick": (
+        Cue("depth", "Kick through to above your hip with a straight knee. A "
+                     "bent knee lifts the foot without lifting the leg.",
+            "the app counts your foot passing your hip"),
+        Cue("tempo", "Up fast, down slow. Control on the way down is the "
+                     "strength half of a kick.",
+            "dropping the leg is how hamstrings get pulled"),
+        Cue("consistency", "Same height every kick. Stand tall instead of "
+                           "leaning back to cheat a few inches.",
+            "leaning back is where height comes from when it should not"),
+        Cue("endurance", "Stop when the kicks start getting lower.",
+            "a tired kick teaches a low kick"),
+    ),
+    "gym_straddle_jump": (
+        Cue("depth", "Get your feet all the way out to the sides at the top. "
+                     "Half-wide is a tuck jump with ideas.",
+            "the app counts how far apart your feet get"),
+        Cue("tempo", "Jump, open, close, land. Close your legs before you land "
+                     "every time, never land wide.",
+            "landing with your legs apart is how knees get hurt"),
+        Cue("consistency", "Same height every jump. Ten good ones beat thirty "
+                           "that get lower and lower.",
+            "judges want the last one to look like the first"),
+        Cue("endurance", "Stop when your landings get loud or your knees "
+                         "start falling in.",
+            "tired landings are the risky part of jumping"),
+    ),
+    "gym_leg_raise": (
+        Cue("depth", "Bring your feet up to at least hip height with straight "
+                     "legs. Toes to the bar is the goal later on.",
+            "the app counts your feet passing your hips"),
+        Cue("tempo", "Two counts up, two counts down. Fast is swinging, and "
+                     "swinging is your hip flexors doing your abs' job.",
+            "slow is where the strength is"),
+        Cue("consistency", "Hollow body the whole time. Same shape at the "
+                           "bottom of every rep, no arching.",
+            "that hollow shape is the one every skill on bars needs"),
+        Cue("endurance", "Stop when you start swinging to get the legs up.",
+            "a swung rep teaches the wrong muscles"),
+    ),
     "swm_wall_slide": (
         Cue("depth", "Slide all the way up until your arms are nearly straight "
                      "over your head. Stopping at your ears skips the part "

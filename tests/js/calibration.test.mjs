@@ -112,6 +112,16 @@ const SWEEP = {
   gen_arm_drive:     { lo: -1.00, hi: 0.08, kind: 'shoulderarm' },
   // Knee from hanging down to just above hip height.
   gen_wall_drive:    { lo: -0.50, hi: 0.18, kind: 'knee_h' },
+  // Feet together out to a full straddle in the air, wider than any stride.
+  chr_toe_touch:     { lo: 0.55,  hi: 2.85, kind: 'stance' },
+  dnc_straddle_jump: { lo: 0.55,  hi: 2.85, kind: 'stance' },
+  gym_straddle_jump: { lo: 0.55,  hi: 2.85, kind: 'stance' },
+  // Hands at the hips to a high V, in torso lengths above the shoulder.
+  chr_motions:       { lo: -0.85, hi: 0.60, kind: 'jack' },
+  // Foot on the floor to above the hip, measured on the kicking leg.
+  dnc_kick:          { lo: -1.25, hi: 0.70, kind: 'kick_left' },
+  // Hanging straight down to feet just past hip height.
+  gym_leg_raise:     { lo: -1.50, hi: 0.15, kind: 'kick_left' },
   // The hands crossing the body and back, in torso lengths either side of the
   // middle of the chest. Three drills on one signal, deliberately nested: a
   // tight handle physically cannot reach the wide one's thresholds, and
@@ -241,6 +251,9 @@ function frame(kind, v) {
   } else if (kind === 'kick') {
     // Kicking foot swinging from the floor up past the hip.
     pts[IDX.right_ankle] = { x: 0.58, y: 0.60 - v * TORSO, z: 0, visibility: 0.95 };
+  } else if (kind === 'kick_left') {
+    // The same swing on the left leg (dance kicks, hanging leg raises).
+    pts[IDX.left_ankle] = { x: 0.44, y: 0.60 - v * TORSO, z: 0, visibility: 0.95 };
   } else if (kind === 'shoulderarm') {
     // One wrist tracked against the shoulder on the same side. The other arm
     // is left low so nothing else claims to be the working one.
