@@ -9,7 +9,8 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=4">
 <link rel="stylesheet" href="styles.css?v=43">
 <style>
-  .legal { max-width: 46rem; margin: 0 auto; padding: 1.25rem 1.25rem 4rem; line-height: 1.6; }
+  /* In the phone app the page runs under the status bar (viewport-fit=cover); the inset is 0 in a browser tab. */
+  .legal { max-width: 46rem; margin: 0 auto; padding: calc(1.25rem + env(safe-area-inset-top, 0px)) calc(1.25rem + env(safe-area-inset-right, 0px)) 4rem calc(1.25rem + env(safe-area-inset-left, 0px)); line-height: 1.6; }
   .legal h1 { margin: 1rem 0 .25rem; }
   .legal h2 { margin: 2rem 0 .5rem; font-size: 1.25rem; }
   .legal p, .legal li { color: var(--text); }
@@ -25,13 +26,6 @@
   <a href="index.html"><img src="offdays-lockup.png" alt="0FFDAYS" style="height:34px"></a>
   <h1>Privacy Policy</h1>
   <p class="muted">Last updated: December 22, 2026</p>
-
-  <div class="draft">
-    <b>Draft for legal review.</b> This describes what the product does today,
-    checked against the code. Before the app goes to a store, a lawyer who
-    handles children&rsquo;s privacy (COPPA and state law) should read it, and
-    the contact block below (K6 Labs LLC, Nashville, Tennessee, with an email) should be confirmed, and a street address added if they ask.
-  </div>
 
   <p>0FFDAYS helps young athletes train on their own between practices. A
   phone counts their reps, and their coach sees that the work was done. This

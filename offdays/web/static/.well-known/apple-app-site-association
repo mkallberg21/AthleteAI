@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.offdays.app"],
+        "components": [
+          {
+            "/": "/app/*",
+            "comment": "Matches any URL path beginning with /app/"
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["TEAMID.com.offdays.app"]
+  }
+}
