@@ -3914,6 +3914,60 @@ HOC_CROSSOVER = DrillSpec(
     tracks_handedness=True,
 )
 
+SWM_WALL_SLIDE = DrillSpec(
+    key="swm_wall_slide",
+    name="Wall Slides",
+    sport="swimming",
+    category=Category.STRENGTH,
+    stimulus=Stimulus.STRENGTH,
+    metric=Metric.REPS,
+    description=(
+        "Back, head and arms against a wall, elbows bent in a W at shoulder "
+        "height. Slide your arms up the wall towards a streamline without "
+        "your back or wrists coming off it, then back down. It counts each "
+        "time your hands rise from shoulder height to over your head. This "
+        "is the shoulder care the pool cannot give you."
+    ),
+    signal=SignalSpec(
+        kind=SignalKind.RELATIVE_HEIGHT,
+        landmark="left_wrist",
+        reference="left_shoulder",
+        smoothing=0.3,
+    ),
+    counter=CounterSpec(
+        # Hands at shoulder height up to well overhead. Starts above where a
+        # jumping jack's hands spend most of their time and finishes far past
+        # its top, so the two bands overlap without either containing the other.
+        down_threshold=0.05,
+        up_threshold=0.85,
+        min_rep_ms=1_500,
+        max_rep_ms=10_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=0.6, daily_rep_cap=150, diminishing_after_reps=60),
+    validation=ValidationSpec(
+        max_reps_per_second=0.6, min_reps=8, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Stand with your back flat against a wall and the phone facing you, "
+        "far enough back to see your hands above your head. Feet a small step "
+        "out from the wall."
+    ),
+    quality=QualitySpec(
+        target_rom=1.00,
+        consistency_target=0.14,
+        consistency_ceiling=0.40,
+        tempo_min_ms=1_500,
+        tempo_max_ms=5_000,
+        w_consistency=0.25, w_depth=0.40, w_tempo=0.20, w_endurance=0.15,
+        min_reps=8,
+    ),
+    # The swimmer's shoulder, so it goes on the throwing tissue the way the
+    # band pull and the streamline do; a slide up a wall is not a throw.
+    load=LoadSpec(load_per_rep=0.2, throws_per_rep=0.0, tissue=Tissue.THROWING),
+    tracks_handedness=False,
+)
+
 
 # --------------------------------------------------------------------------
 # Tennis
@@ -5822,6 +5876,7 @@ ALL_DRILLS: tuple[DrillSpec, ...] = (
     VB_SHUFFLE,
     VB_READY_HOLD,
     HOC_CROSSOVER,
+    SWM_WALL_SLIDE,
     GEN_ARM_DRIVE,
     GEN_WALL_DRIVE,
     FB_STANCE_HOLD,

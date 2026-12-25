@@ -104,6 +104,8 @@ const SWEEP = {
   sb_leap_drag:      { lo: 0.55,  hi: 2.25, kind: 'stance' },
   // The shuffle every sport shares, measured the same way.
   vb_shuffle:        { lo: 1.22,  hi: 2.00, kind: 'stance' },
+  // Hands at shoulder height up the wall to overhead.
+  swm_wall_slide:    { lo: -0.05, hi: 0.98, kind: 'jack' },
   // Feet crossing, the same sweep as a soccer step-over.
   hoc_crossover:     { lo: -0.35, hi: 1.75, kind: 'stance' },
   // Hand from the hip pocket to the chin, all below the shoulder.

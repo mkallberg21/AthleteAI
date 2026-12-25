@@ -940,6 +940,11 @@ EXTRA: dict[str, dict[str, dict[str, float]]] = {
         "jumps": {"gen_wall_drive": 0.06, "gen_arm_drive": 0.03},
         "throws": {"gen_wall_drive": 0.04},
     },
+    "swimming": {
+        "sprint": {"swm_wall_slide": 0.06},
+        "distance": {"swm_wall_slide": 0.08},
+        "stroke": {"swm_wall_slide": 0.08},
+    },
     "volleyball": {
         "setter": {"vb_shuffle": 0.05, "vb_ready_hold": 0.04},
         "hitter": {"vb_shuffle": 0.04},
@@ -967,6 +972,7 @@ def _extended(sport: str, plans: tuple[Position, ...]) -> tuple[Position, ...]:
 
 TRACK = _extended("track", TRACK)
 VOLLEYBALL = _extended("volleyball", VOLLEYBALL)
+SWIMMING = _extended("swimming", SWIMMING)
 HOCKEY = _extended("hockey", HOCKEY)
 FOOTBALL = _extended("football", FOOTBALL)
 

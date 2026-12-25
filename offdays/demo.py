@@ -1600,6 +1600,22 @@ DEMOS: dict[str, Demo] = {
                   stick_butt=(38, 52), stick_head=(28, 88)),
         ),
     ),
+    "swm_wall_slide": Demo(
+        caption='Back flat on the wall, arms in a W. Slide your hands up the wall over your head and back down, slowly.',
+        view="front",
+        frames=(
+            _pose(head=(50, 16), neck=(50, 27), hip=(50, 54),
+                  elbow_near=(38, 30), wrist_near=(36, 18),
+                  elbow_far=(62, 30), wrist_far=(64, 18),
+                  knee_near=(46, 72), ankle_near=(45, 90), toe_near=(42, 90),
+                  knee_far=(54, 72), ankle_far=(55, 90), toe_far=(58, 90)),
+            _pose(head=(50, 16), neck=(50, 27), hip=(50, 54),
+                  elbow_near=(42, 12), wrist_near=(44, 2),
+                  elbow_far=(58, 12), wrist_far=(56, 2),
+                  knee_near=(46, 72), ankle_near=(45, 90), toe_near=(42, 90),
+                  knee_far=(54, 72), ankle_far=(55, 90), toe_far=(58, 90)),
+        ),
+    ),
     "bb_catcher_stance": Demo(
         caption='Down in the crouch with your hips low and your chest up. Hold it, because standing up stops the clock.',
         mirror=False,

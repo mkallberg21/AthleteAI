@@ -45,6 +45,11 @@ class Transfer:
 
 
 TRANSFERS: dict[str, tuple[Transfer, ...]] = {
+    "swm_wall_slide": (
+        Transfer("Volleyball", "a shoulder that keeps working overhead"),
+        Transfer("Baseball", "the shoulder care a throwing arm needs"),
+        Transfer("Gymnastics", "reaching overhead with a flat back"),
+    ),
     "vb_shuffle": (
         Transfer("Basketball", "the same defensive slide"),
         Transfer("Tennis", "getting behind the ball instead of reaching"),

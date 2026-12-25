@@ -37,7 +37,8 @@ def athlete(tmp_path):
 
 class TestEveryDrillIsDryland:
     def test_there_are_some(self):
-        assert {d.key for d in SWIMMING} == {"swm_streamline", "swm_pull"}
+        # Three dryland drills, all of them shoulder work out of the water.
+        assert {d.key for d in SWIMMING} == {"swm_streamline", "swm_pull", "swm_wall_slide"}
 
     @pytest.mark.parametrize("drill", SWIMMING, ids=lambda d: d.key)
     def test_it_has_cues_and_transfers(self, drill):
@@ -66,11 +67,11 @@ class TestTheShoulderIsOnTheRightAxis:
     ceiling is derived from pitch guidance and a band pull is not a pitch.
     """
 
-    @pytest.mark.parametrize("key", ["swm_streamline", "swm_pull"])
+    @pytest.mark.parametrize("key", ["swm_streamline", "swm_pull", "swm_wall_slide"])
     def test_the_tissue_is_the_shoulder(self, key):
         assert get_drill(key).load.tissue is Tissue.THROWING
 
-    @pytest.mark.parametrize("key", ["swm_streamline", "swm_pull"])
+    @pytest.mark.parametrize("key", ["swm_streamline", "swm_pull", "swm_wall_slide"])
     def test_but_neither_counts_as_a_throw(self, key):
         assert get_drill(key).load.throws_per_rep == 0.0
 

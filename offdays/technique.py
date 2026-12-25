@@ -64,6 +64,20 @@ class Cue:
 # The fix has to name the body part and the feeling, which is the part a
 # template cannot do.
 CUES: dict[str, tuple[Cue, ...]] = {
+    "swm_wall_slide": (
+        Cue("depth", "Slide all the way up until your arms are nearly straight "
+                     "over your head. Stopping at your ears skips the part "
+                     "your streamline needs.",
+            "the app counts your hands going over your head"),
+        Cue("tempo", "Slow, three counts up and three down. Fast slides let "
+                     "your back peel off the wall.",
+            "slow is where the shoulder control is built"),
+        Cue("consistency", "Keep your lower back, head and wrists touching the "
+                           "wall every rep. The rep that peels off does not help.",
+            "that flat back is your streamline on land"),
+        Cue("endurance", "Stop when your wrists start lifting off the wall.",
+            "a tired shoulder cheats by arching your back"),
+    ),
     "vb_shuffle": (
         Cue("depth", "Push off the far foot and get a real step in. Little "
                      "shuffles leave you reaching for the ball.",
