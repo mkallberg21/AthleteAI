@@ -25,7 +25,7 @@ import pytest
 
 from offdays import curriculum, film, load, technique, transfer
 from offdays.drills import ALL_DRILLS, get_drill
-from offdays.drills.base import SignalKind, Tissue
+from offdays.drills.base import Metric, SignalKind, Tissue
 from offdays.positions import BY_SPORT
 
 FOOTBALL = [d for d in ALL_DRILLS if d.sport == "football"]
@@ -55,8 +55,11 @@ class TestTheDrillSet:
     def test_there_is_no_get_off_drill(self):
         # Absent rather than approximated. A lineman's start is horizontal and
         # the camera measures vertical hip travel; a drill for it would be a
-        # squat jump wearing a football name.
-        assert not [d for d in FOOTBALL if d.signal.kind is SignalKind.BODY_HEIGHT]
+        # squat jump wearing a football name. A stance HOLD is a different
+        # thing -- it times a position the camera can see, the same way the
+        # hockey and catcher stances do -- so only counted reps are barred.
+        assert not [d for d in FOOTBALL if d.signal.kind is SignalKind.BODY_HEIGHT
+                    and d.metric is not Metric.HOLD_SECONDS]
 
 
 class TestTheArmLedger:

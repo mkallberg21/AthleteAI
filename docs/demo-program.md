@@ -60,8 +60,8 @@ name-masking is visible rather than merely claimed.
 
 ## Drills
 
-A lacrosse program is offered **48** of the 106 shipped drills: its own 13 plus
-the 35 general conditioning drills, its own sport first. Other sports' work is
+A lacrosse program is offered **50** of the 109 shipped drills: its own 13 plus
+the 37 general conditioning drills, its own sport first. Other sports' work is
 not offered at all. See `drills.for_sport()`.
 
 ## Film — "Lacrosse IQ"

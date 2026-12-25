@@ -64,6 +64,40 @@ class Cue:
 # The fix has to name the body part and the feeling, which is the part a
 # template cannot do.
 CUES: dict[str, tuple[Cue, ...]] = {
+    "gen_arm_drive": (
+        Cue("depth", "Hand all the way back to your hip pocket and all the way "
+                     "up to your chin. Short arms make short strides.",
+            "the app counts your hand coming up from your hip"),
+        Cue("tempo", "Fast, and the same speed as your legs would go. Your "
+                     "arms set the rhythm your feet follow.",
+            "legs follow arms in a sprint"),
+        Cue("consistency", "Elbows stay bent at about a right angle. Arms "
+                           "that swing across your body steal speed.",
+            "forward and back, never side to side"),
+        Cue("endurance", "Stop when your shoulders start creeping up to your ears.",
+            "tense shoulders are slow shoulders"),
+    ),
+    "gen_wall_drive": (
+        Cue("depth", "Knee all the way up to hip height, toe pulled up. Half a "
+                     "lift is not a sprint stride.",
+            "the app counts your knee passing your hip"),
+        Cue("tempo", "Drive up fast and punch the foot back down under you.",
+            "the push down is where the speed comes from"),
+        Cue("consistency", "Keep the same lean the whole set. Standing up "
+                           "straighter makes it easier and teaches nothing.",
+            "the lean is the start position"),
+        Cue("endurance", "Stop when the knee stops getting to hip height.",
+            "tired reps teach a short stride"),
+    ),
+    "fb_stance_hold": (
+        Cue("position", "Flat back, hips level with your shoulders, weight on "
+                        "the balls of your feet. If you could fall forward, you "
+                        "are leaning on the hand.",
+            "a stance you lean on is a stance a defender reads"),
+        Cue("endurance", "Stop when your hips start rising, not when your legs "
+                         "give out.",
+            "the last seconds standing up teach the wrong stance"),
+    ),
     "sb_slap_footwork": (
         Cue("depth", "Get the back foot all the way across the front one, "
                      "pointing at the pitcher. A half step is a normal swing.",

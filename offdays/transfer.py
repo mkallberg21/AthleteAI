@@ -45,6 +45,21 @@ class Transfer:
 
 
 TRANSFERS: dict[str, tuple[Transfer, ...]] = {
+    "gen_arm_drive": (
+        Transfer("Soccer", "faster first steps to the ball"),
+        Transfer("Football", "acceleration out of a break"),
+        Transfer("Basketball", "a fast break that does not slow down"),
+    ),
+    "gen_wall_drive": (
+        Transfer("Football", "the first three steps of every play"),
+        Transfer("Lacrosse", "a dodge that gets away on the first step"),
+        Transfer("Rugby", "acceleration onto the ball"),
+    ),
+    "fb_stance_hold": (
+        Transfer("Rugby", "the low body height a scrum needs"),
+        Transfer("Wrestling", "a stance you can move out of"),
+        Transfer("Hockey", "legs that stay bent all shift"),
+    ),
     "sb_slap_footwork": (
         Transfer("Basketball", "a crossover step that gets you going before the defender"),
         Transfer("Soccer", "feet that cross cleanly instead of tangling"),

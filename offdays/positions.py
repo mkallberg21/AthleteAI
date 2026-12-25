@@ -930,6 +930,33 @@ RUGBY: tuple[Position, ...] = (
 )
 
 
+#: Each sport's own work added to its plans after the fact, at a fixed share,
+#: so the hand-tuned general mix underneath keeps its shape (see `_plus`).
+EXTRA: dict[str, dict[str, dict[str, float]]] = {
+    "track": {
+        "sprints": {"gen_wall_drive": 0.08, "gen_arm_drive": 0.06},
+        "middle_distance": {"gen_arm_drive": 0.05, "gen_wall_drive": 0.05},
+        "distance": {"gen_arm_drive": 0.04, "gen_wall_drive": 0.03},
+        "jumps": {"gen_wall_drive": 0.06, "gen_arm_drive": 0.03},
+        "throws": {"gen_wall_drive": 0.04},
+    },
+    "football": {
+        "line": {"fb_stance_hold": 0.10},
+        "linebacker": {"fb_stance_hold": 0.05},
+    },
+}
+
+
+def _extended(sport: str, plans: tuple[Position, ...]) -> tuple[Position, ...]:
+    from dataclasses import replace as _replace
+    extra = EXTRA.get(sport, {})
+    return tuple(_replace(p, emphasis=_plus(p.emphasis, **extra[p.key])) if p.key in extra else p
+                 for p in plans)
+
+
+TRACK = _extended("track", TRACK)
+FOOTBALL = _extended("football", FOOTBALL)
+
 BY_SPORT: dict[str, tuple[Position, ...]] = {
     "lacrosse": LACROSSE,
     "basketball": BASKETBALL,

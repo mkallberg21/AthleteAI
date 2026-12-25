@@ -3663,6 +3663,132 @@ SB_LEAP_DRAG = DrillSpec(
     tracks_handedness=False,
 )
 
+GEN_ARM_DRIVE = DrillSpec(
+    key="gen_arm_drive",
+    name="Sprint Arm Drive",
+    sport="general",
+    category=Category.SPEED,
+    stimulus=Stimulus.QUICKNESS,
+    metric=Metric.REPS,
+    description=(
+        "Standing tall, drive your arms like you are sprinting: hand from your "
+        "hip pocket up to your chin and back, elbows at a right angle. It "
+        "counts each time your right hand comes up from your hip, so both "
+        "arms work and the right one is the one it watches."
+    ),
+    signal=SignalSpec(
+        kind=SignalKind.RELATIVE_HEIGHT,
+        landmark="right_wrist",
+        reference="right_shoulder",
+        smoothing=0.25,
+    ),
+    counter=CounterSpec(
+        # Hip pocket to chin. Entirely below the shoulder, which is what keeps
+        # it clear of every throwing drill on the same measurement.
+        down_threshold=-0.85,
+        up_threshold=-0.05,
+        min_rep_ms=300,
+        max_rep_ms=3_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=0.3, daily_rep_cap=600, diminishing_after_reps=300),
+    validation=ValidationSpec(max_reps_per_second=3.0, min_reps=20, min_duration_ms=15_000),
+    setup_hint=(
+        "Phone side-on at chest height so it can see your right arm from the "
+        "hip to above the shoulder. Stand tall, or kneel on one knee."
+    ),
+    quality=QualitySpec(
+        target_rom=0.90,
+        consistency_target=0.14,
+        consistency_ceiling=0.40,
+        tempo_min_ms=300,
+        tempo_max_ms=1_200,
+        w_consistency=0.35, w_depth=0.30, w_tempo=0.20, w_endurance=0.15,
+        min_reps=20,
+    ),
+    load=LoadSpec(load_per_rep=0.05, throws_per_rep=0.0, tissue=Tissue.UPPER_BODY),
+    tracks_handedness=False,
+)
+
+GEN_WALL_DRIVE = DrillSpec(
+    key="gen_wall_drive",
+    name="Wall Drives",
+    sport="general",
+    category=Category.SPEED,
+    stimulus=Stimulus.QUICKNESS,
+    metric=Metric.REPS,
+    description=(
+        "Hands on a wall, body leaning in at a sprint start angle, and drive "
+        "one knee up to hip height and back down, fast. A set on one leg, "
+        "then the other. It counts the knee coming up past where a high knee "
+        "stops, so a lazy lift does not count."
+    ),
+    signal=SignalSpec(
+        kind=SignalKind.RELATIVE_HEIGHT,
+        landmark="left_knee",
+        reference="left_hip",
+        smoothing=0.25,
+    ),
+    counter=CounterSpec(
+        # Foot down to the knee above hip height. Contains the high-knee band,
+        # so it pays more than a high knee does.
+        down_threshold=-0.40,
+        up_threshold=0.08,
+        min_rep_ms=400,
+        max_rep_ms=4_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=0.5, daily_rep_cap=300, diminishing_after_reps=150),
+    validation=ValidationSpec(max_reps_per_second=2.2, min_reps=12, min_duration_ms=15_000),
+    setup_hint=(
+        "Phone side-on, far enough back to see you and the wall. Your left "
+        "side to the phone for the left-leg set, then turn round for the right."
+    ),
+    quality=QualitySpec(
+        target_rom=0.60,
+        consistency_target=0.14,
+        consistency_ceiling=0.40,
+        tempo_min_ms=400,
+        tempo_max_ms=1_500,
+        w_consistency=0.30, w_depth=0.35, w_tempo=0.20, w_endurance=0.15,
+        min_reps=12,
+    ),
+    load=LoadSpec(load_per_rep=0.15, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=False,
+)
+
+FB_STANCE_HOLD = DrillSpec(
+    key="fb_stance_hold",
+    name="Three-Point Stance Hold",
+    sport="football",
+    category=Category.CONDITIONING,
+    stimulus=Stimulus.STRENGTH,
+    metric=Metric.HOLD_SECONDS,
+    description=(
+        "Down in your three-point stance, flat back, weight on the balls of your "
+        "feet, and stay there. The clock only runs while your hips are down at "
+        "stance height. It cannot see the get-off, which is horizontal, so it "
+        "does not pretend to."
+    ),
+    signal=SignalSpec(kind=SignalKind.BODY_HEIGHT, smoothing=0.35),
+    counter=CounterSpec(
+        # A lineman's stance: hips around the height of a skater's, never a sit.
+        down_threshold=0.45, up_threshold=0.75, min_rep_ms=400, max_rep_ms=60_000,
+    ),
+    scoring=ScoringSpec(xp_per_rep=0.0, xp_per_minute=28.0, daily_rep_cap=1_000),
+    validation=ValidationSpec(
+        max_reps_per_second=1.0, min_reps=0, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone side-on at knee height so it can see how low your hips are. One "
+        "hand down, back flat, eyes up."
+    ),
+    quality=None,
+    load=LoadSpec(load_per_rep=0.0, load_per_minute=3.4, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=False,
+)
+
+
 
 # --------------------------------------------------------------------------
 # Tennis
@@ -5568,6 +5694,9 @@ ALL_DRILLS: tuple[DrillSpec, ...] = (
     SOC_STEP_OVER,
     SB_SLAP_FOOTWORK,
     SB_LEAP_DRAG,
+    GEN_ARM_DRIVE,
+    GEN_WALL_DRIVE,
+    FB_STANCE_HOLD,
     GEN_JUMP_ROPE,
     GEN_DOUBLE_UNDER,
     GEN_HIP_HINGE,

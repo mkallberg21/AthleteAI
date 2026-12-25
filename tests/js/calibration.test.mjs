@@ -102,6 +102,10 @@ const SWEEP = {
   // Feet together on the rubber out to a full stride. The widest stance
   // sweep in the catalogue.
   sb_leap_drag:      { lo: 0.55,  hi: 2.25, kind: 'stance' },
+  // Hand from the hip pocket to the chin, all below the shoulder.
+  gen_arm_drive:     { lo: -1.00, hi: 0.08, kind: 'shoulderarm' },
+  // Knee from hanging down to just above hip height.
+  gen_wall_drive:    { lo: -0.50, hi: 0.18, kind: 'knee_h' },
   // The hands crossing the body and back, in torso lengths either side of the
   // middle of the chest. Three drills on one signal, deliberately nested: a
   // tight handle physically cannot reach the wide one's thresholds, and
