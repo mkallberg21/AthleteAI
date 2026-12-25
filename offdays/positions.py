@@ -940,6 +940,17 @@ EXTRA: dict[str, dict[str, dict[str, float]]] = {
         "jumps": {"gen_wall_drive": 0.06, "gen_arm_drive": 0.03},
         "throws": {"gen_wall_drive": 0.04},
     },
+    "volleyball": {
+        "setter": {"vb_shuffle": 0.05, "vb_ready_hold": 0.04},
+        "hitter": {"vb_shuffle": 0.04},
+        "middle": {"vb_shuffle": 0.05},
+        "libero": {"vb_ready_hold": 0.08, "vb_shuffle": 0.06},
+    },
+    "hockey": {
+        "centre": {"hoc_crossover": 0.06},
+        "winger": {"hoc_crossover": 0.06},
+        "defence": {"hoc_crossover": 0.05},
+    },
     "football": {
         "line": {"fb_stance_hold": 0.10},
         "linebacker": {"fb_stance_hold": 0.05},
@@ -955,6 +966,8 @@ def _extended(sport: str, plans: tuple[Position, ...]) -> tuple[Position, ...]:
 
 
 TRACK = _extended("track", TRACK)
+VOLLEYBALL = _extended("volleyball", VOLLEYBALL)
+HOCKEY = _extended("hockey", HOCKEY)
 FOOTBALL = _extended("football", FOOTBALL)
 
 BY_SPORT: dict[str, tuple[Position, ...]] = {

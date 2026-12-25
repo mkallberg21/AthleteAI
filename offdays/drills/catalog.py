@@ -3789,6 +3789,131 @@ FB_STANCE_HOLD = DrillSpec(
 )
 
 
+VB_SHUFFLE = DrillSpec(
+    key="vb_shuffle",
+    name="Passer's Shuffle",
+    sport="volleyball",
+    category=Category.AGILITY,
+    stimulus=Stimulus.QUICKNESS,
+    metric=Metric.REPS,
+    description=(
+        "Low in your passing stance, shuffle across to where the ball would be "
+        "and back, without crossing your feet. One rep is one push. It measures "
+        "how far apart your feet get, and it can see when they cross, which is "
+        "when a passer ends up reaching instead of getting behind the ball."
+    ),
+    signal=SignalSpec(kind=SignalKind.STANCE_WIDTH, smoothing=0.45),
+    counter=CounterSpec(
+        # Deliberately identical to every other sport's shuffle. Same movement,
+        # measured the same way, so it pays the same whatever it is called.
+        down_threshold=1.30,
+        up_threshold=1.80,
+        min_rep_ms=280,
+        max_rep_ms=3_000,
+        rising_completes=True,
+    ),
+    scoring=ScoringSpec(xp_per_rep=1.0, daily_rep_cap=300, diminishing_after_reps=140),
+    validation=ValidationSpec(
+        max_reps_per_second=3.0, min_reps_per_second=0.15,
+        min_reps=10, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone square in front of you, far enough back to see both feet. Stay "
+        "low with your arms out in front, and keep your feet from crossing."
+    ),
+    quality=QualitySpec(
+        target_rom=0.70,
+        consistency_target=0.18,
+        tempo_min_ms=280,
+        tempo_max_ms=1_400,
+        w_consistency=0.30,
+        w_depth=0.35,
+        w_tempo=0.20,
+        w_endurance=0.15,
+        min_reps=12,
+    ),
+    load=LoadSpec(load_per_rep=1.1, throws_per_rep=0.0, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=True,
+)
+
+VB_READY_HOLD = DrillSpec(
+    key="vb_ready_hold",
+    name="Ready Position Hold",
+    sport="volleyball",
+    category=Category.CONDITIONING,
+    stimulus=Stimulus.STRENGTH,
+    metric=Metric.HOLD_SECONDS,
+    description=(
+        "Feet wider than your shoulders, knees bent, weight forward on the "
+        "balls of your feet, arms out in front, and stay there. The clock only "
+        "runs while your hips are actually low. A passer who stands up between "
+        "serves is a passer who is late."
+    ),
+    signal=SignalSpec(kind=SignalKind.BODY_HEIGHT, smoothing=0.35),
+    counter=CounterSpec(
+        # A passing stance: a little higher than a basketball defensive stance,
+        # never a sit.
+        down_threshold=0.55, up_threshold=0.82, min_rep_ms=400, max_rep_ms=60_000,
+    ),
+    scoring=ScoringSpec(xp_per_rep=0.0, xp_per_minute=26.0, daily_rep_cap=1_000),
+    validation=ValidationSpec(
+        max_reps_per_second=1.0, min_reps=0, min_duration_ms=20_000,
+    ),
+    setup_hint=(
+        "Phone side-on at about knee height so it can see how low you really "
+        "are. Chest up, heels just light, and nothing to lean on."
+    ),
+    quality=None,
+    load=LoadSpec(load_per_rep=0.0, load_per_minute=3.0, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=False,
+)
+
+HOC_CROSSOVER = DrillSpec(
+    key="hoc_crossover",
+    name="Dryland Crossovers",
+    sport="hockey",
+    category=Category.AGILITY,
+    stimulus=Stimulus.QUICKNESS,
+    metric=Metric.REPS,
+    description=(
+        "Low in your skating stance, step the outside foot over the inside one "
+        "and push off it, the way you cross over on a turn, then reset. A set "
+        "leading with each foot. It counts the moment your feet cross. It "
+        "cannot see your edges, and there is no ice."
+    ),
+    signal=SignalSpec(kind=SignalKind.STANCE_WIDTH, smoothing=0.45),
+    counter=CounterSpec(
+        # The same measurement and band as a soccer step-over: feet crossing
+        # is feet crossing, so it pays the same as one.
+        down_threshold=-0.20,
+        up_threshold=1.45,
+        min_rep_ms=280,
+        max_rep_ms=2_500,
+    ),
+    scoring=ScoringSpec(
+        xp_per_rep=0.8,
+        daily_rep_cap=500,
+        diminishing_after_reps=200,
+        diminishing_rate=0.35,
+    ),
+    validation=ValidationSpec(max_reps_per_second=3.0, min_reps=15, min_duration_ms=12_000),
+    setup_hint=(
+        "Phone facing you at hip height, far enough back to see both feet. "
+        "Stay down in your stance the whole set, standing up is skating tall."
+    ),
+    quality=QualitySpec(
+        target_rom=1.98,
+        consistency_target=0.26,
+        consistency_ceiling=0.60,
+        tempo_min_ms=280,
+        tempo_max_ms=1_000,
+        w_consistency=0.35, w_depth=0.25, w_tempo=0.25, w_endurance=0.15,
+        min_reps=15,
+    ),
+    load=LoadSpec(load_per_rep=0.15, tissue=Tissue.LOWER_BODY),
+    tracks_handedness=True,
+)
+
 
 # --------------------------------------------------------------------------
 # Tennis
@@ -5694,6 +5819,9 @@ ALL_DRILLS: tuple[DrillSpec, ...] = (
     SOC_STEP_OVER,
     SB_SLAP_FOOTWORK,
     SB_LEAP_DRAG,
+    VB_SHUFFLE,
+    VB_READY_HOLD,
+    HOC_CROSSOVER,
     GEN_ARM_DRIVE,
     GEN_WALL_DRIVE,
     FB_STANCE_HOLD,

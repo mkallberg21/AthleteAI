@@ -64,6 +64,47 @@ class Cue:
 # The fix has to name the body part and the feeling, which is the part a
 # template cannot do.
 CUES: dict[str, tuple[Cue, ...]] = {
+    "vb_shuffle": (
+        Cue("depth", "Push off the far foot and get a real step in. Little "
+                     "shuffles leave you reaching for the ball.",
+            "the app measures how far apart your feet get"),
+        Cue("tempo", "Quick feet, then stop and set your platform before the "
+                     "ball would arrive.",
+            "a passer still moving at contact shanks it"),
+        Cue("consistency", "Same height the whole set. Bobbing up and down "
+                           "moves your arms with you.",
+            "a level head is a level platform"),
+        Cue("endurance", "Stop when your feet start to cross.",
+            "crossed feet are the moment you can't change direction"),
+        Cue("offhand", "Shuffle just as far to your weaker side. Most passers "
+                       "have one side they get behind and one they reach for.",
+            "servers aim at the side you reach for"),
+    ),
+    "vb_ready_hold": (
+        Cue("position", "Feet wide, knees in front of your toes, weight "
+                        "forward, arms out. If your heels are heavy, you are "
+                        "sitting back.",
+            "weight on your heels is a step late"),
+        Cue("endurance", "Stop when your hips start creeping up, not when your "
+                         "legs give out.",
+            "standing up a little at a time teaches you to stand up in a game"),
+    ),
+    "hoc_crossover": (
+        Cue("depth", "Bring the outside foot all the way over the inside one. "
+                     "A small step is a stride, not a crossover.",
+            "the app counts the moment your feet cross"),
+        Cue("tempo", "Cross and push, cross and push. The push off the under "
+                     "foot is where the speed is on the ice.",
+            "a crossover without the push is just a step"),
+        Cue("consistency", "Stay at the same height the whole set. Popping "
+                           "up on each step is skating tall.",
+            "low skaters turn faster"),
+        Cue("endurance", "Stop when your feet start dragging instead of crossing.",
+            "a dragged crossover is how edges catch"),
+        Cue("offhand", "Do as many leading with each foot. Nearly everybody "
+                       "turns one way better than the other.",
+            "the side you avoid is the turn you lose the race on"),
+    ),
     "gen_arm_drive": (
         Cue("depth", "Hand all the way back to your hip pocket and all the way "
                      "up to your chin. Short arms make short strides.",

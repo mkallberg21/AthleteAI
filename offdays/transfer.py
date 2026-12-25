@@ -45,6 +45,21 @@ class Transfer:
 
 
 TRANSFERS: dict[str, tuple[Transfer, ...]] = {
+    "vb_shuffle": (
+        Transfer("Basketball", "the same defensive slide"),
+        Transfer("Tennis", "getting behind the ball instead of reaching"),
+        Transfer("Soccer", "jockeying without crossing your feet"),
+    ),
+    "vb_ready_hold": (
+        Transfer("Basketball", "a defensive stance that holds"),
+        Transfer("Tennis", "a ready position between points"),
+        Transfer("Baseball", "an infielder's set before the pitch"),
+    ),
+    "hoc_crossover": (
+        Transfer("Soccer", "the same feet as a step-over"),
+        Transfer("Basketball", "a crossover step that gets you going first"),
+        Transfer("Lacrosse", "quick feet around a defender"),
+    ),
     "gen_arm_drive": (
         Transfer("Soccer", "faster first steps to the ball"),
         Transfer("Football", "acceleration out of a break"),
