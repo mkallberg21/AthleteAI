@@ -35,7 +35,7 @@ async function shot(p, name, selector) {
   if (selector) {
     const el = p.locator(selector).first();
     if (!(await el.count())) { console.log('missing', selector); return; }
-    await el.evaluate((n) => { const y = n.getBoundingClientRect().top + window.scrollY - 112; window.scrollTo(0, Math.max(0, y)); });
+    await el.evaluate((n) => { const y = n.getBoundingClientRect().top + window.scrollY - 100; window.scrollTo(0, Math.max(0, y)); });
     await p.waitForTimeout(500);
   } else {
     await p.evaluate(() => window.scrollTo(0, 0));

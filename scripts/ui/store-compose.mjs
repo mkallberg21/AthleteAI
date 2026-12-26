@@ -28,7 +28,7 @@ const SHOTS = [
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
 const p = await ctx.newPage();
-const top = Math.round(h * 0.225);
+const top = Math.round(Math.min(h * 0.225, w * 0.40));
 const shotH = h - top - Math.round(h * 0.035);
 for (const [i, [sport, name, tag, head]] of SHOTS.entries()) {
   const img = `data:image/png;base64,${b64(`${raw}/${sport}/${name}.png`)}`;
