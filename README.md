@@ -2839,14 +2839,16 @@ what.
 | Season | 150 days |
 | Per athlete | 150 × $0.50 = **$75** |
 | We invoice the club | **$37,500** |
-| Club adds to dues (recommended) | $85 / player → collects $42,500 |
-| **Club margin, theirs to keep** | **$5,000** |
+| Club adds to dues (recommended) | $150 / player → collects $75,000 |
+| **Club margin, theirs to keep** | **$37,500** |
 | **Out of the club's own budget** | **$0** |
 
 A director is not being asked to find budget. They are shown a line on dues
-that covers the invoice with a margin left over. The recommended add is the per-athlete cost plus a
-$10 margin, rounded up to the next $5 so it reads like a line on a fee
-schedule; the club sets its own number.
+that covers the invoice with a margin left over. The recommended add is at
+least twice the per-athlete cost, rounded up to the next $5 so it reads like a
+line on a fee schedule: every athlete gets a training plan for every day
+between practices, and half the line stays with the program. The club sets its
+own number.
 
 ### The sponsorship rebate is granted, never automatic
 
@@ -4572,8 +4574,8 @@ contact with a real driveway:
     asking a family to prove poverty to their child's sports club, which is a
     worse outcome than some families taking it who could have paid.
 51. **The roster plan is priced against club dues, not against costs.** $0.50
-    a day works because a club can add $85 to a four-figure season fee
-    without a parent noticing. It has never been tested against a club that
+    a day works because a club can add $150 (twice the cost, the
+    recommended line) to a four-figure season fee. It has never been tested against a club that
     negotiates, against a rec league whose season fee is $200 rather than
     $1,800, or against a competitor undercutting it. The seat tiers it
     replaces are retired rather than deleted, so reversing this is possible.

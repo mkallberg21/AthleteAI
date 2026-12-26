@@ -987,18 +987,20 @@ def prorated_cents(plan: Plan, days_left: int) -> int:
     return max(0, days_left) * plan.per_athlete_day_cents
 
 
-#: What the club is told to add to each player's season fee, over and above
+#: What the club is told to put on each player's season fee, as a multiple of
 #: what it owes us per athlete. Their number to set, not ours -- but a
 #: recommendation is worth making, because a director who has to invent it
-#: will either under-recover or not bother. The margin is what funds the
-#: sponsorship story below.
-RECOMMENDED_DUES_MARGIN_CENTS = 1000
+#: will either under-recover or not bother. The owner's rule (2026-12): the
+#: program charges at least double, because every athlete gets a training plan
+#: for every day between practices. Half the line covers the invoice; the
+#: other half stays with the program.
+RECOMMENDED_DUES_MULTIPLE = 2
 
 
 def recommended_dues_add_cents(per_athlete_cents: int) -> int:
-    """Per-athlete cost plus the margin, rounded up to a whole five dollars
-    so it reads like a line on a fee schedule rather than a calculation."""
-    raw = per_athlete_cents + RECOMMENDED_DUES_MARGIN_CENTS
+    """Twice the per-athlete cost, rounded up to a whole five dollars so it
+    reads like a line on a fee schedule rather than a calculation."""
+    raw = per_athlete_cents * RECOMMENDED_DUES_MULTIPLE
     return -(-raw // 500) * 500
 
 

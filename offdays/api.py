@@ -7144,7 +7144,7 @@ def pricing() -> dict[str, Any]:
                 "per_athlete_cents": 150 * billing_mod.PLANS_BY_CODE["club_roster"].per_athlete_day_cents,
                 "total_cents": 500 * 150 * billing_mod.PLANS_BY_CODE["club_roster"].per_athlete_day_cents,
             },
-            "recommended_dues_margin_cents": billing_mod.RECOMMENDED_DUES_MARGIN_CENTS,
+            "recommended_dues_multiple": billing_mod.RECOMMENDED_DUES_MULTIPLE,
             # No automatic rebate. One may be granted per club by the operator.
             "rebate_rate": 0.0,
             "note": (

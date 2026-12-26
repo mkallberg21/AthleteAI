@@ -77,7 +77,7 @@ class TestTheClubIsOutNothing:
             assert invoice.club_margin_cents == size * (
                 invoice.dues_add_cents - invoice.per_athlete_cents
             )
-            assert invoice.club_margin_cents >= size * billing.RECOMMENDED_DUES_MARGIN_CENTS
+            assert invoice.club_margin_cents >= size * invoice.per_athlete_cents
 
     def test_a_roster_plan_is_never_seat_blocked(self, store):
         """You cannot exceed a seat allowance when every athlete is a seat.
@@ -95,11 +95,13 @@ class TestTheClubIsOutNothing:
         assert billing.roster_invoice(
             store.conn, program["org"]).to_dict()["costs_the_club_directly"] == 0
 
-    def test_the_recommended_add_is_the_cost_plus_a_round_margin(self):
-        """Reads like a line on a fee schedule, not a calculation."""
-        assert billing.recommended_dues_add_cents(7500) == 8500
-        assert billing.recommended_dues_add_cents(7501) == 9000
-        assert billing.recommended_dues_add_cents(0) == 1000
+    def test_the_recommended_add_is_double_the_cost_rounded(self):
+        """At least twice the cost (the owner's rule), rounded up to $5 so it
+        reads like a line on a fee schedule, not a calculation."""
+        assert billing.RECOMMENDED_DUES_MULTIPLE == 2
+        assert billing.recommended_dues_add_cents(7500) == 15000
+        assert billing.recommended_dues_add_cents(7501) == 15500
+        assert billing.recommended_dues_add_cents(0) == 0
 
 
 class TestTheSponsorshipRebate:
@@ -187,13 +189,14 @@ class TestTheSponsorshipRebate:
         """The number that makes it an easy yes."""
         program = club(store)
         invoice = billing.roster_invoice(store.conn, program["org"])
-        # 200 athletes, no rebate granted: the $2,000 margin and nothing else.
-        assert invoice.club_margin_cents == 200 * billing.RECOMMENDED_DUES_MARGIN_CENTS
-        assert invoice.returned_cents == 200_000
+        # 200 athletes, no rebate granted: dues at double, so the margin
+        # equals the invoice ($15,000) and nothing else is returned.
+        assert invoice.club_margin_cents == invoice.total_cents == 1_500_000
+        assert invoice.returned_cents == 1_500_000
         billing.set_rebate_rate(store.conn, program["org"], 0.075)
         invoice = billing.roster_invoice(store.conn, program["org"])
         assert invoice.rebate_cents == round(1_500_000 * 0.075)
-        assert invoice.returned_cents == 200_000 + 112_500
+        assert invoice.returned_cents == 1_500_000 + 112_500
 
 
 class TestNothingInThePriceListUndercutsIt:
@@ -361,7 +364,8 @@ class TestOverTheWire:
         body = client.get("/api/org/invoice", headers=wired["director"]).json()
         assert body["athletes"] == 20
         assert body["costs_the_club_directly"] == 0
-        assert body["returned_cents"] > 0
+        # No season dates in this fixture, so the invoice and the double are both zero.
+        assert body["returned_cents"] == body["club_margin_cents"] >= 0
         assert body["rebate_rate"] == 0.0 and body["has_rebate"] is False
         assert "rebate_balance_cents" in body
 

@@ -1559,7 +1559,7 @@ function renderRosterBilling(b, inv) {
     </div>
     <p class="small muted" style="margin:10px 0 0"><b>Never shown to coaches, parents or athletes.</b> The cost of the program, the per-athlete figure and the per-team daily numbers are yours; nobody else in the program sees a dollar figure or a number to beat.</p>
     <p class="small muted" style="margin:6px 0 0">${inv.season_set
-      ? `${esc(inv.per_athlete_display)} per athlete for the whole season. Most programs add that to team dues at the start of the season; a late joiner is billed from the day they are added. Change the dates on the Season card.`
+      ? `${esc(inv.per_athlete_display)} per athlete for the whole season. We suggest putting at least twice that on team dues at the start of the season, so half the line stays with the program; a late joiner is billed from the day they are added. Change the dates on the Season card.`
       : 'Set the season start and end dates on the Season card. The invoice is the number of days between them, times fifty cents, per rostered athlete. Example: 100 athletes for a 150-day season is $7,500, or $75 a head.'}</p>`;
   $('seatbar-fill').parentElement.classList.add('hidden');
   $('seat-text').textContent = '';
