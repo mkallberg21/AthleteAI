@@ -135,7 +135,8 @@ No "kids", "children" or "youth" anywhere in it (guideline 2.3.8, see section 1)
 - **Name:** 0FFDAYS
 - **Subtitle:** Count your reps. Get credit.
 - **Category:** Sports. Secondary: Health & Fitness.
-- **Keywords:** lacrosse,wall ball,training,reps,drills,team,coach,club,practice,shooting,workout,counter
+- **Keywords:** lacrosse,soccer,basketball,volleyball,softball,baseball,hockey,football,cheer,dance,reps,drills
+  (95 of Apple's 100 characters. Every sport in the app has drills; the listing should not read as lacrosse only.)
 - **Promotional text:** Prop your phone up, pick a drill, and it counts your reps. Your coach sees the work. Your
   video never leaves your phone.
 - **Description:**
@@ -168,22 +169,36 @@ Character limits were not checked against the form; it will say if something is 
 
 ## 5. Screenshots
 
-`scripts/ui/store-shots.mjs` makes both sets from a generated demo program (no real family in it).
+Made from generated demo programs, one per sport, with no real family, club or club logo in them. Only the 0FFDAYS
+logo appears in anything for the store (the owner's rule, 2026-12-07); `store-raw.mjs` stops if a real club's logo
+or name is on a page.
 
-**Only the 0FFDAYS logo appears in anything for the store** (the owner's rule, 2026-12-07). No club's logo or
-name. Seed the demo with `python scripts/seed_demo.py --db <file> --club "Riverside Lacrosse"`: a made-up club
-with no logo, whose name shows as plain text. The script stops if a real club's logo or name is on a page.
+```
+# one made-up program per sport (any sport the app offers; lacrosse and soccer take --club for a made-up name)
+python scripts/seed_demo.py --db <dir>/basketball.db --sport basketball
+python scripts/seed_demo.py --db <dir>/lacrosse.db --sport lacrosse --club "Riverside Lacrosse"
+# serve each one in turn (OFFDAYS_DB_PATH=<db> uvicorn offdays.api:app --port 8751), then the raw phone shots:
+node scripts/ui/store-raw.mjs http://127.0.0.1:8751 <tokens.json> <raw>/<sport> <width> <height>
+# captioned store images (and the Play feature graphic with FEATURE=1):
+node scripts/ui/store-compose.mjs <raw> <out> <W> <H>
+```
 
-- `medium/` 1206 x 2622: "iPhone with Dynamic Island (medium display)". Apple's page lists this as the required
-  iPhone set.
-- `large/` 1290 x 2796: "iPhone with Dynamic Island (large display)".
+The tokens file is `{"athlete": ..., "parent": ...}` from the seeder's printout (first athlete, who has the parent).
 
-PNG, no transparency. iPad screenshots are not needed (`supportsTablet` is false).
+Eight images, each a sport: lacrosse, soccer, basketball, volleyball, softball, hockey, cheer, and the parent page
+(football). The Play feature graphic lists fourteen sports by name and "and more".
 
-Before using them:
+| Set | Raw viewport | Composed size | Store |
+|---|---|---|---|
+| Google Play phone | 360 x 640 | 1080 x 1920 (9:16) | Play. Apple's sizes are too tall for Play, which refuses anything over 2:1. |
+| Apple medium | 402 x 874 | 1206 x 2622 | "iPhone with Dynamic Island (medium display)", the required set |
+| Apple large | 430 x 932 | 1290 x 2796 | "iPhone with Dynamic Island (large display)" |
+| Play feature graphic | | 1024 x 500 | Play, required |
 
-- [ ] Screenshots must show the app as it runs on a phone. These are the web pages at phone size, which is what
-      the app displays, but compare them with the real thing once a build exists.
+PNG with no transparency. iPad screenshots are not needed (`supportsTablet` is false). The finished files live
+outside the repository (`Documents/0FFDAYS store images`), because they are build output.
+
+- [ ] Compare them with the real app on a phone once a build exists.
 
 ## 6. Still needed before pressing Submit
 

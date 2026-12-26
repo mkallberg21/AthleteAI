@@ -70,6 +70,8 @@ def revoke(conn: sqlite3.Connection, admin_id: int) -> bool:
     cur = conn.execute("UPDATE master_admins SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
                        (_iso(_now()), admin_id))
     conn.execute("DELETE FROM master_passes WHERE admin_id = ?", (admin_id,))
+    for table in ("master_sessions", "master_codes", "master_devices"):
+        conn.execute(f"DELETE FROM {table} WHERE admin_id = ?", (admin_id,))
     conn.commit()
     return cur.rowcount > 0
 
@@ -91,7 +93,12 @@ def who(conn: sqlite3.Connection, key: str | None) -> dict[str, Any] | None:
     row = conn.execute("SELECT id, name FROM master_admins WHERE key_hash = ? AND revoked_at IS NULL",
                        (_digest(key),)).fetchone()
     if row is None:
-        return None
+        # A session from signing in with an email and password (offdays/master_login.py).
+        from . import master_login
+        found = master_login.session_admin(conn, key)
+        if found is None:
+            return None
+        row = found
     conn.execute("UPDATE master_admins SET last_used_at = ? WHERE id = ?", (_iso(_now()), row["id"]))
     conn.commit()
     return {"id": int(row["id"]), "name": row["name"]}

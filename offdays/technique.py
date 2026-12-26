@@ -64,6 +64,202 @@ class Cue:
 # The fix has to name the body part and the feeling, which is the part a
 # template cannot do.
 CUES: dict[str, tuple[Cue, ...]] = {
+    "chr_toe_touch": (
+        Cue("depth", "Get your feet all the way out to the sides at the top. "
+                     "Half-wide is a tuck jump with ideas.",
+            "the app counts how far apart your feet get"),
+        Cue("tempo", "Jump, open, close, land. Close your legs before you land "
+                     "every time, never land wide.",
+            "landing with your legs apart is how knees get hurt"),
+        Cue("consistency", "Same height every jump. Ten good ones beat thirty "
+                           "that get lower and lower.",
+            "judges want the last one to look like the first"),
+        Cue("endurance", "Stop when your landings get loud or your knees "
+                         "start falling in.",
+            "tired landings are the risky part of jumping"),
+    ),
+    "chr_motions": (
+        Cue("depth", "Hands all the way down to your hips and all the way up. "
+                     "Motions that stop at your chest do not count here.",
+            "the app counts your hands passing your shoulders"),
+        Cue("tempo", "Hit and stop. Move fast into each motion, then freeze "
+                     "for a beat before the next.",
+            "sharp is fast then still, not just fast"),
+        Cue("consistency", "Same height on every high V. One arm creeping "
+                           "lower is the first thing a crowd sees.",
+            "matching arms is what makes a squad look like one"),
+        Cue("endurance", "Stop when your arms start to drop between motions.",
+            "a tired arm learns a lazy motion"),
+    ),
+    "dnc_straddle_jump": (
+        Cue("depth", "Get your feet all the way out to the sides at the top. "
+                     "Half-wide is a tuck jump with ideas.",
+            "the app counts how far apart your feet get"),
+        Cue("tempo", "Jump, open, close, land. Close your legs before you land "
+                     "every time, never land wide.",
+            "landing with your legs apart is how knees get hurt"),
+        Cue("consistency", "Same height every jump. Ten good ones beat thirty "
+                           "that get lower and lower.",
+            "teachers want the last one to look like the first"),
+        Cue("endurance", "Stop when your landings get loud or your knees "
+                         "start falling in.",
+            "tired landings are the risky part of jumping"),
+    ),
+    "dnc_kick": (
+        Cue("depth", "Kick through to above your hip with a straight knee. A "
+                     "bent knee lifts the foot without lifting the leg.",
+            "the app counts your foot passing your hip"),
+        Cue("tempo", "Up fast, down slow. Control on the way down is the "
+                     "strength half of a kick.",
+            "dropping the leg is how hamstrings get pulled"),
+        Cue("consistency", "Same height every kick. Stand tall instead of "
+                           "leaning back to cheat a few inches.",
+            "leaning back is where height comes from when it should not"),
+        Cue("endurance", "Stop when the kicks start getting lower.",
+            "a tired kick teaches a low kick"),
+    ),
+    "gym_straddle_jump": (
+        Cue("depth", "Get your feet all the way out to the sides at the top. "
+                     "Half-wide is a tuck jump with ideas.",
+            "the app counts how far apart your feet get"),
+        Cue("tempo", "Jump, open, close, land. Close your legs before you land "
+                     "every time, never land wide.",
+            "landing with your legs apart is how knees get hurt"),
+        Cue("consistency", "Same height every jump. Ten good ones beat thirty "
+                           "that get lower and lower.",
+            "judges want the last one to look like the first"),
+        Cue("endurance", "Stop when your landings get loud or your knees "
+                         "start falling in.",
+            "tired landings are the risky part of jumping"),
+    ),
+    "gym_leg_raise": (
+        Cue("depth", "Bring your feet up to at least hip height with straight "
+                     "legs. Toes to the bar is the goal later on.",
+            "the app counts your feet passing your hips"),
+        Cue("tempo", "Two counts up, two counts down. Fast is swinging, and "
+                     "swinging is your hip flexors doing your abs' job.",
+            "slow is where the strength is"),
+        Cue("consistency", "Hollow body the whole time. Same shape at the "
+                           "bottom of every rep, no arching.",
+            "that hollow shape is the one every skill on bars needs"),
+        Cue("endurance", "Stop when you start swinging to get the legs up.",
+            "a swung rep teaches the wrong muscles"),
+    ),
+    "swm_wall_slide": (
+        Cue("depth", "Slide all the way up until your arms are nearly straight "
+                     "over your head. Stopping at your ears skips the part "
+                     "your streamline needs.",
+            "the app counts your hands going over your head"),
+        Cue("tempo", "Slow, three counts up and three down. Fast slides let "
+                     "your back peel off the wall.",
+            "slow is where the shoulder control is built"),
+        Cue("consistency", "Keep your lower back, head and wrists touching the "
+                           "wall every rep. The rep that peels off does not help.",
+            "that flat back is your streamline on land"),
+        Cue("endurance", "Stop when your wrists start lifting off the wall.",
+            "a tired shoulder cheats by arching your back"),
+    ),
+    "vb_shuffle": (
+        Cue("depth", "Push off the far foot and get a real step in. Little "
+                     "shuffles leave you reaching for the ball.",
+            "the app measures how far apart your feet get"),
+        Cue("tempo", "Quick feet, then stop and set your platform before the "
+                     "ball would arrive.",
+            "a passer still moving at contact shanks it"),
+        Cue("consistency", "Same height the whole set. Bobbing up and down "
+                           "moves your arms with you.",
+            "a level head is a level platform"),
+        Cue("endurance", "Stop when your feet start to cross.",
+            "crossed feet are the moment you can't change direction"),
+        Cue("offhand", "Shuffle just as far to your weaker side. Most passers "
+                       "have one side they get behind and one they reach for.",
+            "servers aim at the side you reach for"),
+    ),
+    "vb_ready_hold": (
+        Cue("position", "Feet wide, knees in front of your toes, weight "
+                        "forward, arms out. If your heels are heavy, you are "
+                        "sitting back.",
+            "weight on your heels is a step late"),
+        Cue("endurance", "Stop when your hips start creeping up, not when your "
+                         "legs give out.",
+            "standing up a little at a time teaches you to stand up in a game"),
+    ),
+    "hoc_crossover": (
+        Cue("depth", "Bring the outside foot all the way over the inside one. "
+                     "A small step is a stride, not a crossover.",
+            "the app counts the moment your feet cross"),
+        Cue("tempo", "Cross and push, cross and push. The push off the under "
+                     "foot is where the speed is on the ice.",
+            "a crossover without the push is just a step"),
+        Cue("consistency", "Stay at the same height the whole set. Popping "
+                           "up on each step is skating tall.",
+            "low skaters turn faster"),
+        Cue("endurance", "Stop when your feet start dragging instead of crossing.",
+            "a dragged crossover is how edges catch"),
+        Cue("offhand", "Do as many leading with each foot. Nearly everybody "
+                       "turns one way better than the other.",
+            "the side you avoid is the turn you lose the race on"),
+    ),
+    "gen_arm_drive": (
+        Cue("depth", "Hand all the way back to your hip pocket and all the way "
+                     "up to your chin. Short arms make short strides.",
+            "the app counts your hand coming up from your hip"),
+        Cue("tempo", "Fast, and the same speed as your legs would go. Your "
+                     "arms set the rhythm your feet follow.",
+            "legs follow arms in a sprint"),
+        Cue("consistency", "Elbows stay bent at about a right angle. Arms "
+                           "that swing across your body steal speed.",
+            "forward and back, never side to side"),
+        Cue("endurance", "Stop when your shoulders start creeping up to your ears.",
+            "tense shoulders are slow shoulders"),
+    ),
+    "gen_wall_drive": (
+        Cue("depth", "Knee all the way up to hip height, toe pulled up. Half a "
+                     "lift is not a sprint stride.",
+            "the app counts your knee passing your hip"),
+        Cue("tempo", "Drive up fast and punch the foot back down under you.",
+            "the push down is where the speed comes from"),
+        Cue("consistency", "Keep the same lean the whole set. Standing up "
+                           "straighter makes it easier and teaches nothing.",
+            "the lean is the start position"),
+        Cue("endurance", "Stop when the knee stops getting to hip height.",
+            "tired reps teach a short stride"),
+    ),
+    "fb_stance_hold": (
+        Cue("position", "Flat back, hips level with your shoulders, weight on "
+                        "the balls of your feet. If you could fall forward, you "
+                        "are leaning on the hand.",
+            "a stance you lean on is a stance a defender reads"),
+        Cue("endurance", "Stop when your hips start rising, not when your legs "
+                         "give out.",
+            "the last seconds standing up teach the wrong stance"),
+    ),
+    "sb_slap_footwork": (
+        Cue("depth", "Get the back foot all the way across the front one, "
+                     "pointing at the pitcher. A half step is a normal swing.",
+            "the app counts the moment your feet cross"),
+        Cue("tempo", "Same rhythm every time: stance, cross, reset. Rushing the "
+                     "cross is how slappers get out in front of the ball.",
+            "the timing is what the pitcher reads"),
+        Cue("consistency", "Same length of crossover every rep. Long one, short "
+                           "one, and your bat path changes with it.",
+            "a repeatable step is a repeatable slap"),
+        Cue("endurance", "Stop when the step starts drifting back out of the box.",
+            "a step out of the box is an out in a game"),
+    ),
+    "sb_leap_drag": (
+        Cue("depth", "Push off hard enough to land long. Most young pitchers "
+                     "step when they should drive.",
+            "the app measures how far apart your feet get"),
+        Cue("tempo", "Explode out, land, drag, and only then reset. No hopping "
+                     "back to the start.",
+            "the drive is the part that makes speed"),
+        Cue("consistency", "Land in the same spot every time. A stride that "
+                           "wanders left and right takes the pitch with it.",
+            "same landing, same release"),
+        Cue("endurance", "Stop when the stride starts getting shorter.",
+            "a short tired stride is the habit you do not want"),
+    ),
     "soc_keeper_set": (
         Cue("depth", "Drive both hands all the way to the spot. A half reach "
                      "is a goal in a game and it does not register here.",

@@ -18,7 +18,7 @@ from typing import Iterator
 from . import clock
 from .config import CONFIG
 
-SCHEMA_VERSION = 59
+SCHEMA_VERSION = 62
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -1241,6 +1241,12 @@ CREATE TABLE IF NOT EXISTS prospects (
     notes             TEXT NOT NULL DEFAULT '',
     last_contacted_on TEXT NOT NULL DEFAULT '',
     follow_up_on      TEXT NOT NULL DEFAULT '',
+    -- A master admin ticked "Name and email checked" (offdays/prospects.py). Changing either clears it.
+    contact_verified_at TEXT NOT NULL DEFAULT '',
+    contact_verified_by TEXT NOT NULL DEFAULT '',
+    -- Other people at the club (offdays/prospects.py): a JSON list of {name, role, email, phone}. The director above
+    -- stays the one contact that "Ready to email" and "Name and email checked" are about.
+    more_contacts     TEXT NOT NULL DEFAULT '[]',
     created_at        TEXT NOT NULL,
     updated_at        TEXT NOT NULL
 );
@@ -1480,6 +1486,40 @@ CREATE TABLE IF NOT EXISTS master_passes (
     created_at  TEXT NOT NULL,
     expires_at  TEXT NOT NULL
 );
+-- A master admin who signs in with an email and password instead of a key (offdays/master_login.py). Only hashes
+-- are kept: of the password (scrypt), of the one-time invitation, of each session, code and remembered device.
+CREATE TABLE IF NOT EXISTS master_logins (
+    admin_id          INTEGER PRIMARY KEY REFERENCES master_admins(id) ON DELETE CASCADE,
+    email             TEXT NOT NULL UNIQUE,
+    pw_hash           TEXT NOT NULL DEFAULT '',
+    invite_hash       TEXT UNIQUE,
+    invite_expires_at TEXT,
+    created_at        TEXT NOT NULL,
+    updated_at        TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS master_sessions (
+    id          INTEGER PRIMARY KEY,
+    token_hash  TEXT NOT NULL UNIQUE,
+    admin_id    INTEGER NOT NULL REFERENCES master_admins(id) ON DELETE CASCADE,
+    created_at  TEXT NOT NULL,
+    expires_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS master_codes (
+    id             INTEGER PRIMARY KEY,
+    challenge_hash TEXT NOT NULL UNIQUE,
+    admin_id       INTEGER NOT NULL REFERENCES master_admins(id) ON DELETE CASCADE,
+    code_hash      TEXT NOT NULL,
+    device_hash    TEXT NOT NULL,
+    tries          INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL,
+    expires_at     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS master_devices (
+    admin_id     INTEGER NOT NULL REFERENCES master_admins(id) ON DELETE CASCADE,
+    device_hash  TEXT NOT NULL,
+    last_used_at TEXT NOT NULL,
+    PRIMARY KEY (admin_id, device_hash)
+);
 -- Every time a master admin opened a program, and anything they tried to change while looking (refused).
 -- Names are copied in so the record outlives the program and the admin.
 CREATE TABLE IF NOT EXISTS master_log (
@@ -1653,6 +1693,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "prospects": [
         ("size_note", "TEXT NOT NULL DEFAULT ''"),
         ("gender", "TEXT NOT NULL DEFAULT ''"),
+        ("contact_verified_at", "TEXT NOT NULL DEFAULT ''"),
+        ("contact_verified_by", "TEXT NOT NULL DEFAULT ''"),
+        ("more_contacts", "TEXT NOT NULL DEFAULT '[]'"),
     ],
     "org_invoices": [
         ("number", "TEXT NOT NULL DEFAULT ''"),

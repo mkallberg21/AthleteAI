@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 from collections import Counter
 import re
 import sqlite3
@@ -232,15 +233,111 @@ def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", sou
             "columns": got["columns"]}
 
 
+# "Ready to email": enough to write to the director today, decided from the row itself so nobody has to tick
+# thousands of clubs by hand. A person's tick ("Name and email checked") always counts as ready.
+READINESS = (("ready", "Ready to email"), ("needs_look", "Needs a look"), ("general_inbox", "General inbox only"),
+             ("no_contact", "No name and email yet"))
+_GENERIC_INBOX = re.compile(
+    r"^(info|contact|contactus|admin|office|hello|hi|support|registrar|registration|register|club|team|general|mail|"
+    r"inquir\w*|enquir\w*|questions|help|webmaster|board|staff|media|marketing|accounts?|billing|treasurer|"
+    r"secretary|events|tryouts?|director|directors|president|coach|coaches|members?|membership|programs?|sales|"
+    r"noreply|no-reply|donotreply)[0-9]*$")
+_FREE_MAIL = frozenset((
+    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.ca", "hotmail.com", "hotmail.ca", "outlook.com", "live.com",
+    "live.ca", "msn.com", "aol.com", "icloud.com", "me.com", "mac.com", "comcast.net", "verizon.net", "att.net",
+    "sbcglobal.net", "bellsouth.net", "charter.net", "cox.net", "protonmail.com", "proton.me", "ymail.com",
+    "rogers.com", "shaw.ca", "sympatico.ca", "telus.net", "videotron.ca"))
+_NOT_A_PERSON = re.compile(r"(?i)\b(director|president|coach|club|team|staff|board|contact|info|title|name|"
+                           r"association|league|academy|fc|sc|office|admin)\b|[@0-9]")
+
+
+def _host(url: str) -> str:
+    m = re.match(r"(?i)^(?:https?://)?([^/:?#]+)", (url or "").strip())
+    host = (m.group(1) if m else "").lower()
+    return host[4:] if host.startswith("www.") else host
+
+
+def readiness(name: str, email: str, website: str, verified: bool, shared: int) -> tuple[str, str]:
+    """(bucket, why) for one prospect. `shared` is how many clubs on the list carry this email."""
+    name, email = (name or "").strip(), (email or "").strip().lower()
+    if not name or not email:
+        return "no_contact", "Needs both a director's name and an email."
+    if verified:
+        return "ready", "Checked by a person."
+    if not _EMAIL.match(email) or any(c in email for c in ",; "):
+        return "needs_look", "The email does not look complete."
+    if shared >= 3:
+        return "needs_look", f"The same email is on {shared} clubs, so it may be a league or platform address."
+    local, domain = email.split("@", 1)
+    if _GENERIC_INBOX.match(local):
+        return "general_inbox", "The email is a club inbox, not the director's own."
+    if _NOT_A_PERSON.search(name) or len(name.split()) < 2 or len(name) > 40:
+        return "needs_look", "The name may be a title or first name only."
+    if domain in _FREE_MAIL:
+        return "ready", "The director's own address."
+    site = _host(website)
+    if site and (domain == site or domain.endswith("." + site) or site.endswith("." + domain)):
+        return "ready", "The email matches the club's website."
+    return "needs_look", ("The email is on a different domain from the club's website." if site
+                          else "No website on file to match the email against.")
+
+
+def _email_counts(conn: sqlite3.Connection, email: str | None = None) -> Counter:
+    if email is not None:
+        n = conn.execute("SELECT COUNT(*) FROM prospects WHERE LOWER(TRIM(contact_email)) = ?",
+                         ((email or "").strip().lower(),)).fetchone()[0]
+        return Counter({(email or "").strip().lower(): n})
+    return Counter((e or "").strip().lower() for (e,) in conn.execute(
+        "SELECT contact_email FROM prospects WHERE contact_email <> ''"))
+
+
 def _signed_up(conn: sqlite3.Connection) -> dict[tuple[str, str], dict[str, Any]]:
     """Programs on the customer list, by (sport, name): a soccer club that signs up is not the hockey prospect."""
     return {(o["sport"] or "", name_key(o["name"])): {"org_id": int(o["id"]), "name": o["name"]}
             for o in crm_mod._customers(conn)}
 
 
-def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]]) -> dict[str, Any]:
+MAX_MORE_CONTACTS = 10
+
+
+def _more(raw: str | None) -> list[dict[str, str]]:
+    """The other people at a club, as stored. A bad value reads as nobody rather than breaking the whole list."""
+    try:
+        got = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [{k: str(c.get(k) or "") for k in ("name", "role", "email", "phone")}
+            for c in got if isinstance(c, dict)] if isinstance(got, list) else []
+
+
+def clean_contacts(items: Any) -> list[dict[str, str]]:
+    """Check the other contacts a master admin typed. Rows left completely blank are dropped; each kept one needs a
+    name or an email, and an email or phone that is there has to look right."""
+    out: list[dict[str, str]] = []
+    for c in items or []:
+        if not isinstance(c, dict):
+            raise ProspectError("Each contact needs a name, an email or a phone.")
+        c = {k: re.sub(r"\s+", " ", str(c.get(k) or "")).strip() for k in ("name", "role", "email", "phone")}
+        c["email"] = c["email"].lower()
+        if not any(c.values()):
+            continue
+        if not c["name"] and not c["email"]:
+            raise ProspectError("Each extra contact needs a name or an email.")
+        if c["email"] and not _EMAIL.match(c["email"]):
+            raise ProspectError(f"The email for {c['name'] or 'the extra contact'} does not look complete.")
+        if c["phone"] and not re.fullmatch(r"[0-9+().\- x]{7,40}", c["phone"], re.I):
+            raise ProspectError(f"The phone for {c['name'] or c['email']} does not look right.")
+        out.append({"name": c["name"][:120], "role": c["role"][:80], "email": c["email"][:200], "phone": c["phone"][:40]})
+    if len(out) > MAX_MORE_CONTACTS:
+        raise ProspectError(f"Up to {MAX_MORE_CONTACTS} extra contacts per club.")
+    return out
+
+
+def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]], shared: Counter) -> dict[str, Any]:
     prog = programs.get((r["sport"], name_key(r["name"])))
     status = "signed_up" if prog else r["status"]
+    ready, why = readiness(r["contact_name"], r["contact_email"], r["website"], bool(r["contact_verified_at"]),
+                           shared[(r["contact_email"] or "").strip().lower()])
     return {"id": r["id"], "name": r["name"], "sport": r["sport"], "sport_label": crm_mod.sport_label(r["sport"]),
             "tier": r["tier"], "ranked_teams": r["ranked_teams"], "size_note": r["size_note"],
             "gender": r["gender"], "states": r["states"],
@@ -248,12 +345,15 @@ def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]]) -> dic
             "contact_phone": r["contact_phone"], "website": r["website"], "status": status,
             "status_label": STATUS_LABEL.get(status, status), "notes": r["notes"],
             "last_contacted_on": r["last_contacted_on"], "follow_up_on": r["follow_up_on"],
-            "program": prog, "source": r["source"]}
+            "program": prog, "source": r["source"],
+            "contact_verified": bool(r["contact_verified_at"]), "contact_verified_at": r["contact_verified_at"],
+            "contact_verified_by": r["contact_verified_by"], "readiness": ready, "readiness_why": why,
+            "more_contacts": _more(r["more_contacts"])}
 
 
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:
-    programs = _signed_up(conn)
-    rows = [_row(r, programs) for r in conn.execute(
+    programs, shared = _signed_up(conn), _email_counts(conn)
+    rows = [_row(r, programs, shared) for r in conn.execute(
         "SELECT * FROM prospects ORDER BY COALESCE(tier, 99), ranked_teams DESC, name COLLATE NOCASE, sport")]
     today = clock.now_utc().date().isoformat()
     counts = {k: 0 for k, _ in STATUSES}
@@ -266,7 +366,10 @@ def listing(conn: sqlite3.Connection) -> dict[str, Any]:
         "sports": [{"sport": k, "label": crm_mod.sport_label(k), "count": n}
                    for k, n in sorted(Counter(p["sport"] for p in rows).items(), key=lambda kv: -kv[1])],
         "states": sorted({s for p in rows for s in _states(p["states"])}),
+        "readiness": [{"key": k, "label": v} for k, v in READINESS],
         "totals": {"all": len(rows), "with_contact": sum(1 for p in rows if p["contact_email"]),
+                   "verified": sum(1 for p in rows if p["contact_verified"]),
+                   **{k: sum(1 for p in rows if p["readiness"] == k) for k, _ in READINESS},
                    "follow_up_due": sum(1 for p in rows if p["follow_up_on"] and p["follow_up_on"] <= today
                                         and p["status"] not in ("signed_up", "not_interested"))},
     }
@@ -276,10 +379,17 @@ EDITABLE = ("status", "notes", "last_contacted_on", "follow_up_on", "contact_nam
             "contact_phone", "website", "name", "states", "tier")
 
 
-def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any]) -> dict[str, Any] | None:
-    if conn.execute("SELECT 1 FROM prospects WHERE id = ?", (prospect_id,)).fetchone() is None:
+def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any], by: str = "") -> dict[str, Any] | None:
+    """Change what the operator typed. `contact_verified` True ticks "Name and email checked" (by this admin, now),
+    False clears it; changing the director's name or email clears it too, unless the same save ticks it again."""
+    before = conn.execute("SELECT contact_name, contact_email FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
+    if before is None:
         return None
+    verify = changes.pop("contact_verified", None)
+    more = changes.pop("more_contacts", None)
     sets: dict[str, Any] = {}
+    if more is not None:
+        sets["more_contacts"] = json.dumps(clean_contacts(more))
     for k, v in changes.items():
         if k not in EDITABLE or v is None:
             continue
@@ -311,13 +421,24 @@ def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any]) 
             if not v:
                 raise ProspectError("That website address does not look right.")
         sets[k] = v[:4000] if k == "notes" else v[:300]
+    changed_contact = any(k in sets and sets[k] != before[k] for k in ("contact_name", "contact_email"))
+    if verify is True:
+        name = sets.get("contact_name", before["contact_name"])
+        email = sets.get("contact_email", before["contact_email"])
+        if not name or not email:
+            raise ProspectError("Add the director's name and email before checking them off.")
+        sets["contact_verified_at"] = clock.now_utc().isoformat(timespec="seconds")
+        sets["contact_verified_by"] = (by or "")[:120]
+    elif verify is False or changed_contact:
+        sets["contact_verified_at"] = ""
+        sets["contact_verified_by"] = ""
     if sets:
         sets["updated_at"] = clock.now_utc().isoformat()
         with conn:
             conn.execute(f"UPDATE prospects SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?",  # noqa: S608 - keys from EDITABLE
                          (*sets.values(), prospect_id))
     r = conn.execute("SELECT * FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
-    return _row(r, _signed_up(conn))
+    return _row(r, _signed_up(conn), _email_counts(conn, r["contact_email"]))
 
 
 def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
@@ -325,8 +446,9 @@ def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
         return conn.execute("DELETE FROM prospects WHERE id = ?", (prospect_id,)).rowcount > 0
 
 
-CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email", "phone", "website", "status",
-               "last_contacted", "follow_up", "signed_up_as", "notes")
+CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email",
+               "ready_to_email", "name_and_email_checked", "phone", "website", "status",
+               "last_contacted", "follow_up", "signed_up_as", "other_contacts", "notes")
 
 
 def to_csv(conn: sqlite3.Connection) -> str:
@@ -337,6 +459,12 @@ def to_csv(conn: sqlite3.Connection) -> str:
         w.writerow([csv_safe.cell(v) for v in (
             p["name"], p["sport_label"], p["gender"], p["tier"] or "", p["ranked_teams"], p["size_note"], p["states"],
             p["contact_name"],
-            p["contact_email"], p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
-            p["follow_up_on"], (p["program"] or {}).get("name", ""), p["notes"])])
+            p["contact_email"],
+            dict(READINESS)[p["readiness"]],
+            (f"{p['contact_verified_at'][:10]} by {p['contact_verified_by']}".strip() if p["contact_verified"] else ""),
+            p["contact_phone"], p["website"], p["status_label"], p["last_contacted_on"],
+            p["follow_up_on"], (p["program"] or {}).get("name", ""),
+            "; ".join(" ".join(x for x in (c["name"], f"({c['role']})" if c["role"] else "", c["email"], c["phone"]) if x)
+                      for c in p["more_contacts"]),
+            p["notes"])])
     return buf.getvalue()

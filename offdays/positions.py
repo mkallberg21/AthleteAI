@@ -475,15 +475,34 @@ BASEBALL: tuple[Position, ...] = tuple(
 SOFTBALL_PITCHER = mix(
     # The push off the rubber is the pitch. Same correction the baseball
     # pitcher needed, and for the same reason.
-    sb_windmill=5, bb_fielding=2, bb_tee_swing=2, bb_wall_throw=1,
-    gen_glute_bridge=4, gen_squat_jump=4, gen_side_plank=4, gen_skater_bound=3,
+    sb_windmill=5, sb_leap_drag=3, bb_fielding=2, bb_tee_swing=2, bb_wall_throw=1,
+    gen_glute_bridge=4, gen_squat_jump=3, gen_side_plank=4, gen_skater_bound=3,
     gen_lunge=3, gen_dead_bug=3, gen_squat=2, gen_plank=2,
 )
+
+def _plus(emphasis: dict[str, float], **shares: float) -> dict[str, float]:
+    """An existing plan with some drills given fixed shares on top: the rest
+    shrinks in proportion, so it still sums to 1 and keeps its own shape."""
+    rest = 1.0 - sum(shares.values())
+    out = {k: v * rest for k, v in emphasis.items()}
+    for k, v in shares.items():
+        out[k] = out.get(k, 0.0) + v
+    return out
+
+
+#: Softball-only work in the fielders' plans. The slapper's crossover is a
+#: batting skill, so every position that bats gets a little of it; the pitcher
+#: gets the drive off the rubber instead, which the windmill drill leaves out.
+SOFTBALL_EXTRA: dict[str, dict[str, float]] = {
+    "catcher": {"sb_slap_footwork": 0.04},
+    "infield": {"sb_slap_footwork": 0.07},
+    "outfield": {"sb_slap_footwork": 0.08},
+}
 
 SOFTBALL: tuple[Position, ...] = tuple(
     _pos(k, label, "softball", "field" if k in ("infield", "outfield") else k,
          aliases,
-         SOFTBALL_PITCHER if k == "pitcher" else emphasis,
+         SOFTBALL_PITCHER if k == "pitcher" else _plus(emphasis, **SOFTBALL_EXTRA.get(k, {})),
          focus, plural)
     for k, label, aliases, emphasis, focus, plural in BASEBALL_POSITIONS
 )
@@ -503,6 +522,7 @@ CHEER: tuple[Position, ...] = (
          # A base's dip and drive is a jump with somebody standing on it.
          mix(gen_squat=5, gen_handstand_hold=4, gen_squat_jump=3, gen_dead_hang=3,
              gen_wall_sit=3, gen_lunge=3, gen_push_up=3, gen_side_plank=3,
+             chr_motions=2, chr_toe_touch=2,
              gen_pogo=2, gen_calf_raise=2, gen_glute_bridge=2, gen_plank=2),
          "Someone else's safety is your legs, your shoulders and your grip.",
          "bases"),
@@ -510,6 +530,7 @@ CHEER: tuple[Position, ...] = (
          ("flyer", "flier", "top girl", "top"),
          # A flyer is thrown and has to land. Both ends of that are explosive.
          mix(gen_hollow_hold=5, gen_side_plank=4, gen_pogo=3, gen_calf_raise=3,
+             chr_toe_touch=3, chr_motions=2,
              gen_dead_bug=3, gen_plank=3, gen_tuck_jump=2, gen_lunge=2,
              gen_glute_bridge=2, gen_wall_sit=2),
          "Stay tight and still. Core control, and ankles that do not wobble.",
@@ -519,6 +540,7 @@ CHEER: tuple[Position, ...] = (
          # You have to get under a falling flyer faster than they are falling.
          mix(gen_squat=4, gen_squat_jump=3, gen_dead_hang=3, gen_glute_bridge=3,
              gen_side_plank=3, gen_push_up=3, gen_plank=3, gen_lunge=3,
+             chr_motions=2, chr_toe_touch=2,
              gen_pogo=2, gen_calf_raise=2, gen_dead_bug=2, gen_wall_sit=2),
          "You catch what goes wrong. Strong back, strong middle, strong hands.",
          "backspots"),
@@ -526,6 +548,7 @@ CHEER: tuple[Position, ...] = (
          ("tumbler", "tumbling", "tumble"),
          # A round-off is reactive feet before it is anything else.
          mix(gen_hollow_hold=4, gen_tuck_jump=4, gen_handstand_hold=3,
+             chr_toe_touch=3, chr_motions=1,
              gen_squat_jump=3, gen_calf_raise=3, gen_push_up=3, gen_dead_bug=2,
              gen_lunge=2, gen_glute_bridge=2, gen_side_plank=2, gen_pogo=3),
          "Pop off the floor, hold a shape in the air, land on ankles that hold.",
@@ -541,6 +564,7 @@ DANCE: tuple[Position, ...] = (
          # Petit allegro is pogo hops with better feet, and until now there
          # was nothing in the catalogue that trained it.
          mix(gen_calf_raise=6, gen_lunge=4, gen_pogo=4, gen_hollow_hold=3,
+             dnc_kick=3, dnc_straddle_jump=2,
              gen_glute_bridge=3, gen_dead_bug=3, gen_side_plank=3,
              gen_tuck_jump=2, gen_wall_sit=2, gen_plank=2, gen_squat=2),
          "Single-leg control, and ankles strong enough to hold it all night.",
@@ -549,6 +573,7 @@ DANCE: tuple[Position, ...] = (
          ("contemporary", "modern", "lyrical", "jazz"),
          # Travelling off one leg and landing on the other, over and over.
          mix(gen_lunge=4, gen_calf_raise=4, gen_skater_bound=3, gen_glute_bridge=3,
+             dnc_kick=3, dnc_straddle_jump=2,
              gen_hollow_hold=3, gen_side_plank=3, gen_pogo=2, gen_squat_jump=2,
              gen_dead_bug=2, gen_push_up=2, gen_plank=2, gen_handstand_hold=1),
          "Getting to the floor and back up without it costing you anything.",
@@ -558,6 +583,7 @@ DANCE: tuple[Position, ...] = (
          # The one dance style that spends real time on its hands, so the
          # inverted hold and the hang both earn a place here.
          mix(gen_squat_jump=4, gen_push_up=4, gen_handstand_hold=3,
+             dnc_straddle_jump=2,
              gen_mountain_climber=3, gen_plank=3, gen_dead_hang=2, gen_burpee=2,
              gen_calf_raise=2, gen_lunge=2, gen_hollow_hold=2, gen_side_plank=1),
          "Power off the floor, and weight through your hands without a wobble.",
@@ -566,6 +592,7 @@ DANCE: tuple[Position, ...] = (
          ("pom", "poms", "dance team", "kickline", "drill team"),
          # Sharp is a foot speed problem, not a power problem.
          mix(gen_tuck_jump=4, gen_calf_raise=4, gen_lunge=3, gen_hollow_hold=3,
+             dnc_kick=4, dnc_straddle_jump=3,
              gen_squat_jump=3, gen_glute_bridge=3, gen_dead_bug=2,
              gen_side_plank=2, gen_squat=1, gen_high_knees=3, gen_pogo=2),
          "Sharp, high, and still sharp in the fourth minute.",
@@ -735,6 +762,7 @@ GYMNASTICS: tuple[Position, ...] = (
           "level 6", "level 7", "level 8"),
          # Every tumbling pass starts with feet that leave the floor fast.
          mix(gen_pull_up=5, gen_hollow_hold=5, gen_handstand_hold=4,
+             gym_straddle_jump=3, gym_leg_raise=3,
              gen_push_up=3, gen_tuck_jump=3, gen_calf_raise=3, gen_dead_hang=2,
              gen_side_plank=2, gen_dead_bug=2, gen_lunge=2, gen_squat_jump=2, gen_pogo=3),
          "Everything at once. Hollow shape, pulling strength, and a pop off the floor.",
@@ -746,6 +774,7 @@ GYMNASTICS: tuple[Position, ...] = (
          # Every routine on this apparatus ends with a landing, and the plan
          # had nothing in it that landed.
          mix(gen_pull_up=6, gen_dead_hang=5, gen_hollow_hold=4,
+             gym_leg_raise=2, gym_straddle_jump=1,
              gen_handstand_hold=4, gen_push_up=3, gen_squat_jump=2,
              gen_pogo=2, gen_dead_bug=2, gen_side_plank=2, gen_plank=2,
              gen_glute_bridge=1),
@@ -755,6 +784,7 @@ GYMNASTICS: tuple[Position, ...] = (
          ("floor", "vault", "tumbling", "fx", "vt"),
          # The vault run-up is a sprint, and it was untrained here.
          mix(gen_tuck_jump=5, gen_squat_jump=4, gen_calf_raise=4,
+             gym_straddle_jump=3, gym_leg_raise=2,
              gen_hollow_hold=3, gen_handstand_hold=3, gen_lunge=3, gen_push_up=2,
              gen_glute_bridge=2, gen_dead_bug=2, gen_side_plank=1, gen_high_knees=3, gen_pogo=2),
          "Speed into power, a shape held tight in the air, and a landing that holds.",
@@ -763,6 +793,7 @@ GYMNASTICS: tuple[Position, ...] = (
          ("beam", "balance beam", "bb"),
          # Bouncing on a line is the event. Reactive feet are the event.
          mix(gen_calf_raise=5, gen_lunge=4, gen_hollow_hold=4, gen_pogo=3,
+             gym_straddle_jump=3, gym_leg_raise=2,
              gen_dead_bug=3, gen_side_plank=3, gen_glute_bridge=3,
              gen_tuck_jump=3, gen_handstand_hold=2, gen_plank=2, gen_wall_sit=1),
          "Single-leg control, a middle that does not wobble, and feet that grip.",
@@ -910,6 +941,52 @@ RUGBY: tuple[Position, ...] = (
          "backs"),
 )
 
+
+#: Each sport's own work added to its plans after the fact, at a fixed share,
+#: so the hand-tuned general mix underneath keeps its shape (see `_plus`).
+EXTRA: dict[str, dict[str, dict[str, float]]] = {
+    "track": {
+        "sprints": {"gen_wall_drive": 0.08, "gen_arm_drive": 0.06},
+        "middle_distance": {"gen_arm_drive": 0.05, "gen_wall_drive": 0.05},
+        "distance": {"gen_arm_drive": 0.04, "gen_wall_drive": 0.03},
+        "jumps": {"gen_wall_drive": 0.06, "gen_arm_drive": 0.03},
+        "throws": {"gen_wall_drive": 0.04},
+    },
+    "swimming": {
+        "sprint": {"swm_wall_slide": 0.06},
+        "distance": {"swm_wall_slide": 0.08},
+        "stroke": {"swm_wall_slide": 0.08},
+    },
+    "volleyball": {
+        "setter": {"vb_shuffle": 0.05, "vb_ready_hold": 0.04},
+        "hitter": {"vb_shuffle": 0.04},
+        "middle": {"vb_shuffle": 0.05},
+        "libero": {"vb_ready_hold": 0.08, "vb_shuffle": 0.06},
+    },
+    "hockey": {
+        "centre": {"hoc_crossover": 0.06},
+        "winger": {"hoc_crossover": 0.06},
+        "defence": {"hoc_crossover": 0.05},
+    },
+    "football": {
+        "line": {"fb_stance_hold": 0.10},
+        "linebacker": {"fb_stance_hold": 0.05},
+    },
+}
+
+
+def _extended(sport: str, plans: tuple[Position, ...]) -> tuple[Position, ...]:
+    from dataclasses import replace as _replace
+    extra = EXTRA.get(sport, {})
+    return tuple(_replace(p, emphasis=_plus(p.emphasis, **extra[p.key])) if p.key in extra else p
+                 for p in plans)
+
+
+TRACK = _extended("track", TRACK)
+VOLLEYBALL = _extended("volleyball", VOLLEYBALL)
+SWIMMING = _extended("swimming", SWIMMING)
+HOCKEY = _extended("hockey", HOCKEY)
+FOOTBALL = _extended("football", FOOTBALL)
 
 BY_SPORT: dict[str, tuple[Position, ...]] = {
     "lacrosse": LACROSSE,

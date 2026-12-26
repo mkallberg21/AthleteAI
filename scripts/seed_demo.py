@@ -254,6 +254,51 @@ PROGRAMS = {
 }
 
 
+def generic_program(sport: str) -> dict:
+    """A made-up program for any sport the product offers, for store screenshots.
+
+    Built from the catalogue rather than written out by hand, so a sport added
+    later gets a demo without anyone touching this file. The roster is the
+    soccer one (same training stories) with that sport's own positions, the
+    training mix leads with the sport's own counted drills, and there is no
+    film shelf: a default shelf exists only where a person who knows the sport
+    has watched every clip.
+    """
+    from offdays import positions as positions_mod
+    from offdays import sports as sports_mod
+    from offdays.drills import for_sport
+    from offdays.drills.base import Metric
+
+    label = sports_mod.BY_KEY[sport].label
+    reps_only = [d for d in for_sport(sport) if d.metric is Metric.REPS]
+    own = [d.key for d in reps_only if d.sport != "general"][:5]
+    general = [d.key for d in reps_only if d.sport == "general" and d.key in (
+        "gen_squat", "gen_push_up", "gen_jump_rope", "gen_high_knees", "gen_squat_jump", "gen_lunge")][:3]
+    if not own:
+        own = general[:1]
+    mix = [(k, 0.7 / len(own)) for k in own] + [(k, 0.3 / max(1, len(general))) for k in general]
+    plans = [p.key for p in positions_mod.for_sport(sport)] or [""]
+
+    def roster(rows):
+        return [(name, plans[i % len(plans)], *rest) for i, (name, _pos, *rest) in enumerate(rows)]
+
+    return {
+        "club": f"Riverside {label}",
+        "logo": "",
+        "teams": ("2031 Navy", "2031 White"),
+        "age_group": "2031",
+        "coaches": ("Coach Rivera", "Coach Hale", "Coach Duffy"),
+        "second_coach": "Coach Odom",
+        "director": "Marcus Bell",
+        "guardian": "Renata Ramirez",
+        "shelf": [],
+        "assignment": (own[0], f"{get_drill(own[0]).name} Week"),
+        "mix": mix,
+        "rosters": (roster(SOCCER_ROSTER), roster(SOCCER_SECOND)),
+        "unconsented": "Owen Marsh",
+    }
+
+
 def synth_reps(rng: random.Random, drill_key: str, offhand_bias: float, sloppy: bool,
                form: dict | None = None, dominant: str = "right"):
     """Build a rep stream with human timing jitter.
@@ -324,8 +369,9 @@ def main() -> int:
     parser.add_argument("--weeks", type=int, default=6, help="weeks of history to generate")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
-        "--sport", default="lacrosse", choices=sorted(PROGRAMS),
-        help="which demonstration program to build")
+        "--sport", default="lacrosse",
+        help="which demonstration program to build: lacrosse and soccer are written out, any other sport "
+             "the product offers is built from the catalogue")
     parser.add_argument(
         "--club", default="",
         help="a made-up club name to use in place of the real one, with no club logo: for anything public, such as "
@@ -339,7 +385,13 @@ def main() -> int:
     rng = random.Random(args.seed)
     store = Store(connect(db_path))
 
-    P = PROGRAMS[args.sport]
+    if args.sport in PROGRAMS:
+        P = PROGRAMS[args.sport]
+    else:
+        from offdays import sports as sports_mod
+        if args.sport not in sports_mod.BY_KEY:
+            parser.error(f"unknown sport {args.sport!r}")
+        P = generic_program(args.sport)
     if args.club.strip():
         P = {**P, "club": args.club.strip(), "logo": ""}
     org_id = store.create_org(P["club"], sport=args.sport)
@@ -541,7 +593,7 @@ def main() -> int:
             due_on=(today + timedelta(days=3)).isoformat(),
             target_reps=600,
             target_sessions=3,
-            min_offhand=0.35,
+            min_offhand=0.35 if get_drill(P["assignment"][0]).tracks_handedness else 0.0,
         )
 
     for assignment in assignments_mod.list_for_org(store.conn, org_id):

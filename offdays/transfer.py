@@ -45,6 +45,81 @@ class Transfer:
 
 
 TRANSFERS: dict[str, tuple[Transfer, ...]] = {
+    "chr_toe_touch": (
+        Transfer("Gymnastics", "the same straddle shape in the air"),
+        Transfer("Dance", "height and a quick open-and-close in a jump"),
+        Transfer("Volleyball", "a jump you can repeat without losing height"),
+    ),
+    "chr_motions": (
+        Transfer("Dance", "arms that hit a shape and stop"),
+        Transfer("Swimming", "shoulders that keep working when they are tired"),
+        Transfer("Volleyball", "arms that get up fast for a block"),
+    ),
+    "dnc_straddle_jump": (
+        Transfer("Cheer", "the toe-touch is the same jump"),
+        Transfer("Gymnastics", "the same straddle shape in the air"),
+        Transfer("Track & Field", "pop off the floor, again and again"),
+    ),
+    "dnc_kick": (
+        Transfer("Cheer", "kicks in a routine and a high leg in stunts"),
+        Transfer("Martial Arts", "a high kick with control on the way down"),
+        Transfer("Soccer", "hamstrings that can take a big swing"),
+    ),
+    "gym_straddle_jump": (
+        Transfer("Cheer", "the toe-touch is the same jump"),
+        Transfer("Dance", "a straddle or a split in the air"),
+        Transfer("Diving", "a shape held tight in the air"),
+    ),
+    "gym_leg_raise": (
+        Transfer("Climbing", "pulling your feet up onto a hold"),
+        Transfer("Cheer", "a tight middle for a flyer's body position"),
+        Transfer("Swimming", "a hollow body that holds its line"),
+    ),
+    "swm_wall_slide": (
+        Transfer("Volleyball", "a shoulder that keeps working overhead"),
+        Transfer("Baseball", "the shoulder care a throwing arm needs"),
+        Transfer("Gymnastics", "reaching overhead with a flat back"),
+    ),
+    "vb_shuffle": (
+        Transfer("Basketball", "the same defensive slide"),
+        Transfer("Tennis", "getting behind the ball instead of reaching"),
+        Transfer("Soccer", "jockeying without crossing your feet"),
+    ),
+    "vb_ready_hold": (
+        Transfer("Basketball", "a defensive stance that holds"),
+        Transfer("Tennis", "a ready position between points"),
+        Transfer("Baseball", "an infielder's set before the pitch"),
+    ),
+    "hoc_crossover": (
+        Transfer("Soccer", "the same feet as a step-over"),
+        Transfer("Basketball", "a crossover step that gets you going first"),
+        Transfer("Lacrosse", "quick feet around a defender"),
+    ),
+    "gen_arm_drive": (
+        Transfer("Soccer", "faster first steps to the ball"),
+        Transfer("Football", "acceleration out of a break"),
+        Transfer("Basketball", "a fast break that does not slow down"),
+    ),
+    "gen_wall_drive": (
+        Transfer("Football", "the first three steps of every play"),
+        Transfer("Lacrosse", "a dodge that gets away on the first step"),
+        Transfer("Rugby", "acceleration onto the ball"),
+    ),
+    "fb_stance_hold": (
+        Transfer("Rugby", "the low body height a scrum needs"),
+        Transfer("Wrestling", "a stance you can move out of"),
+        Transfer("Hockey", "legs that stay bent all shift"),
+    ),
+    "sb_slap_footwork": (
+        Transfer("Basketball", "a crossover step that gets you going before the defender"),
+        Transfer("Soccer", "feet that cross cleanly instead of tangling"),
+        Transfer("Track & Field", "a first step that is already moving forward"),
+    ),
+    "sb_leap_drag": (
+        Transfer("Baseball", "a pitcher's drive off the rubber"),
+        Transfer("Track & Field", "the push-off of a long jump approach"),
+        Transfer("Volleyball", "a long last step into the approach"),
+    ),
     "soc_keeper_set": (
         Transfer("Handball", "the same job with bigger hands"),
         Transfer("Hockey", "a goalie's job is the same job: get the body part "

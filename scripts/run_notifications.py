@@ -177,6 +177,17 @@ def main() -> int:
                 f"{stats['failed']} failed, {stats['suppressed']} suppressed"
             )
 
+    # Copies of sent email name parents and children. The policy page says they go after 90 days; like the
+    # per-rep timings, the method existed and nothing called it (tests/test_compliance.py pins a caller now).
+    try:
+        from offdays import mailer as mailer_prune
+
+        dropped = mailer_prune.prune(conn)
+        if dropped:
+            print(f"pruned {dropped} sent emails past the retention window")
+    except Exception as exc:  # noqa: BLE001
+        print(f"mail prune failed: {exc!r}")
+
     try:
         from offdays import access_log
 

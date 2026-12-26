@@ -3,7 +3,7 @@
 Run once, on January 1 2027 at 00:30 Central (scripts/wipe_pilot.py, scheduled in infra/crontab.offdays), so 0FFDAYS
 goes to market with an empty customer list. What stays is what holds nobody's data and keeps the app running:
 
-* the master admins, their alert email, and the wire instructions printed on invoices;
+* the master admins, their alert email, their email sign ins, and the wire instructions printed on invoices;
 * the platform's own content: the YouTube suggestions the video scout found, and the TV schedule;
 * the do-not-email list (bounces and unsubscribes). An address that asked not to be written to stays asked;
 * system rows in `meta` (schema version, scout state). The per-program `iq_shelf:<org>` keys go.
@@ -24,7 +24,7 @@ from typing import Any
 
 KEEP = frozenset({
     "meta", "master_admins", "wire_settings", "video_suggestions", "tv_games", "ocsp_staples", "stripe_events",
-    "email_suppressions", "prospects",
+    "email_suppressions", "prospects", "master_logins", "master_sessions", "master_codes", "master_devices",
 })
 WIPE = frozenset({
     "access_log", "access_requests", "adaptive_profiles", "assignment_athletes", "assignments", "athlete_drills",

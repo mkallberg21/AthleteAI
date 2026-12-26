@@ -257,3 +257,184 @@ class TestTheLaunchWipeKeepsIt:
         assert len(left) == 7
         # the program is gone, so the club is a prospect again rather than linked to whoever gets its old id
         assert by_name(client, "Mad Dog Lacrosse")["program"] is None
+
+
+class TestNameAndEmailChecked:
+    """A tick that the director's name and email were checked by hand, before anyone is emailed."""
+
+    def put(self, client, pid, body):
+        return client.put(f"/api/admin/prospects/{pid}", headers=H, json=body)
+
+    def test_ticking_records_who_and_when_and_untick_clears(self, client):
+        load(client)
+        p = by_name(client, "Team 91")
+        assert p["contact_verified"] is False
+        got = self.put(client, p["id"], {"contact_verified": True}).json()
+        assert got["contact_verified"] is True and got["contact_verified_by"] == "Operator"
+        assert got["contact_verified_at"][:2] == "20"
+        assert listing(client)["totals"]["verified"] == 1
+        off = self.put(client, p["id"], {"contact_verified": False}).json()
+        assert off["contact_verified"] is False and off["contact_verified_by"] == ""
+
+    def test_it_needs_a_name_and_an_email(self, client):
+        load(client)
+        p = by_name(client, "Mad Dog Lacrosse")
+        assert self.put(client, p["id"], {"contact_verified": True}).status_code == 400
+        both = self.put(client, p["id"], {"contact_name": "Pat Doe", "contact_email": "pat@maddog.com",
+                                          "contact_verified": True}).json()
+        assert both["contact_verified"] is True
+
+    def test_changing_the_name_or_email_clears_the_tick(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"contact_verified": True})
+        same = self.put(client, pid, {"contact_email": "info@team91lacrosse.com", "notes": "called"}).json()
+        assert same["contact_verified"] is True, "saving the same email is not a change"
+        moved = self.put(client, pid, {"contact_email": "new@team91lacrosse.com"}).json()
+        assert moved["contact_verified"] is False
+        self.put(client, pid, {"contact_verified": True})
+        assert self.put(client, pid, {"contact_name": "Someone Else"}).json()["contact_verified"] is False
+
+    def test_a_reimport_keeps_the_tick(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"contact_verified": True})
+        load(client)
+        assert by_name(client, "Team 91")["contact_verified"] is True
+
+    def test_the_download_says_who_checked(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"contact_verified": True})
+        rows = list(csv.DictReader(io.StringIO(client.get("/api/admin/prospects.csv", headers=H).text)))
+        team = next(r for r in rows if r["club"] == "Team 91")
+        assert team["name_and_email_checked"].endswith("by Operator")
+
+    def test_the_page_has_the_tick_and_the_filter(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        for needle in ('data-pr-verify="${id}"', "contact_verified: c.checked", 'id="pr-verified"',
+                       "Name and email checked", "'pr-verified'"):
+            assert needle in page, needle
+        row = page.split("function prRow(p)")[1].split("function prErr")[0]
+        tick = row.index('data-pr-verify="${id}"')
+        assert "p.contact_name && p.contact_email ?" not in row[max(0, tick - 400):tick], "the tick is on every prospect"
+        assert 'id="pr-verify-form-${id}"' in row and "body.contact_verified = tick.checked" in page
+
+
+class TestReadyToEmail:
+    """'Ready to email' is decided from the row, so nobody ticks thousands of clubs by hand."""
+
+    @pytest.mark.parametrize("name,email,site,verified,shared,want", [
+        ("Pat Doe", "pat.doe@gmail.com", "", False, 1, "ready"),
+        ("Pat Doe", "pat@maddoglax.com", "https://www.maddoglax.com/about", False, 1, "ready"),
+        ("Pat Doe", "pat@mail.maddoglax.com", "maddoglax.com", False, 1, "ready"),
+        ("Pat Doe", "pat@otherleague.org", "https://maddoglax.com", False, 1, "needs_look"),
+        ("Pat Doe", "pat@maddoglax.com", "", False, 1, "needs_look"),
+        ("Pat Doe", "info@maddoglax.com", "https://maddoglax.com", False, 1, "general_inbox"),
+        ("Pat Doe", "Registrar2@maddoglax.com", "https://maddoglax.com", False, 1, "general_inbox"),
+        ("Pat Doe", "pat.doe@gmail.com", "", False, 3, "needs_look"),
+        ("Club Director", "pat.doe@gmail.com", "", False, 1, "needs_look"),
+        ("Pat", "pat.doe@gmail.com", "", False, 1, "needs_look"),
+        ("Pat Doe", "pat.doe@gmail", "", False, 1, "needs_look"),
+        ("", "pat.doe@gmail.com", "", False, 1, "no_contact"),
+        ("Pat Doe", "", "", True, 0, "no_contact"),
+        ("Pat Doe", "info@maddoglax.com", "", True, 5, "ready"),
+    ])
+    def test_buckets(self, name, email, site, verified, shared, want):
+        got, why = P.readiness(name, email, site, verified, shared)
+        assert got == want and why
+
+    def test_listing_counts_and_rows_carry_it(self, client):
+        load(client)
+        pid = by_name(client, "Mad Dog Lacrosse")["id"]
+        client.put(f"/api/admin/prospects/{pid}", headers=H,
+                   json={"contact_name": "Pat Doe", "contact_email": "pat.doe@gmail.com"})
+        got = listing(client)
+        assert by_name(client, "Mad Dog Lacrosse")["readiness"] == "ready"
+        assert by_name(client, "Team 91")["readiness"] == "general_inbox"
+        assert got["totals"]["ready"] == 1 and got["totals"]["general_inbox"] == 1
+        assert sum(got["totals"][k] for k, _ in P.READINESS) == got["totals"]["all"]
+
+    def test_a_person_can_make_any_row_ready_and_a_new_email_undoes_it(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        put = lambda body: client.put(f"/api/admin/prospects/{pid}", headers=H, json=body).json()
+        assert put({"contact_verified": True})["readiness"] == "ready"
+        assert put({"contact_email": "office@team91lacrosse.com"})["readiness"] == "general_inbox"
+
+    def test_one_email_on_three_clubs_needs_a_look(self, client):
+        load(client)
+        for club in ("Mad Dog Lacrosse", "Cityside", "Dawgs LC"):
+            pid = by_name(client, club)["id"]
+            client.put(f"/api/admin/prospects/{pid}", headers=H,
+                       json={"contact_name": "Pat Doe", "contact_email": "pat.doe@gmail.com"})
+        assert by_name(client, "Cityside")["readiness"] == "needs_look"
+
+    def test_the_download_has_the_column(self, client):
+        load(client)
+        rows = list(csv.DictReader(io.StringIO(client.get("/api/admin/prospects.csv", headers=H).text)))
+        assert next(r for r in rows if r["club"] == "Team 91")["ready_to_email"] == "General inbox only"
+
+    def test_the_page_has_the_tiles_and_the_filter(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        for needle in ('id="pr-ready"', "'Ready to email', 'good', 'ready'", "'Needs a look'", "data-pr-ready-tile",
+                       "p.readiness === ready", "'pr-ready'", "data-pr-readiness"):
+            assert needle in page, needle
+
+
+class TestMoreContacts:
+    """Other people at a club next to the director: an assistant director, a coach, a registrar."""
+
+    def put(self, client, pid, body):
+        return client.put(f"/api/admin/prospects/{pid}", headers=H, json=body)
+
+    def test_added_listed_and_kept_on_a_reimport(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        r = self.put(client, pid, {"more_contacts": [
+            {"name": "  Jamie   Fox ", "role": "Assistant director", "email": "Jamie@Team91.com", "phone": "(555) 010-2000"},
+            {"name": "", "role": "", "email": "", "phone": ""}]})
+        assert r.status_code == 200, r.text
+        want = [{"name": "Jamie Fox", "role": "Assistant director", "email": "jamie@team91.com", "phone": "(555) 010-2000"}]
+        assert r.json()["more_contacts"] == want
+        load(client)
+        assert by_name(client, "Team 91")["more_contacts"] == want
+        assert by_name(client, "Mad Dog Lacrosse")["more_contacts"] == []
+
+    def test_they_do_not_change_the_director_or_ready_to_email(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"contact_verified": True})
+        got = self.put(client, pid, {"more_contacts": [{"name": "Pat Doe", "email": "pat.doe@gmail.com"}]}).json()
+        assert got["contact_email"] == "info@team91lacrosse.com" and got["contact_verified"] and got["readiness"] == "ready"
+
+    def test_saving_without_the_field_keeps_them_and_an_empty_list_clears_them(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"more_contacts": [{"name": "Pat Doe"}]})
+        assert self.put(client, pid, {"notes": "called"}).json()["more_contacts"][0]["name"] == "Pat Doe"
+        assert self.put(client, pid, {"more_contacts": []}).json()["more_contacts"] == []
+
+    def test_bad_ones_are_refused_in_words(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        for c in ({"role": "Coach"}, {"name": "Pat", "email": "pat@"}, {"name": "Pat", "phone": "call me"}):
+            r = self.put(client, pid, {"more_contacts": [c]})
+            assert r.status_code == 400 and r.json()["detail"], c
+        r = self.put(client, pid, {"more_contacts": [{"name": f"P{i}"} for i in range(P.MAX_MORE_CONTACTS + 1)]})
+        assert r.status_code == 400
+
+    def test_a_damaged_value_reads_as_nobody(self):
+        assert P._more("not json") == [] and P._more('{"a":1}') == [] and P._more(None) == []
+
+    def test_the_download_lists_them(self, client):
+        load(client)
+        pid = by_name(client, "Team 91")["id"]
+        self.put(client, pid, {"more_contacts": [{"name": "Pat Doe", "role": "Coach", "email": "pat@x.com"}, {"name": "Lee Ray"}]})
+        rows = list(csv.DictReader(io.StringIO(client.get("/api/admin/prospects.csv", headers=H).text)))
+        assert next(r for r in rows if r["club"] == "Team 91")["other_contacts"] == "Pat Doe (Coach) pat@x.com; Lee Ray"
+
+    def test_the_page_can_add_and_remove_them(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        for needle in ("data-pr-mc-add", "data-mc-x", "body.more_contacts", "Other contacts at this club", "data-pr-more"):
+            assert needle in page, needle

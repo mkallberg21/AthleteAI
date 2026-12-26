@@ -1,6 +1,8 @@
 """The operator's customer list: programs roll up by themselves, broken down by sport, and only the operator sees it."""
 from __future__ import annotations
 
+import re
+
 import csv
 import hashlib
 import io
@@ -298,5 +300,29 @@ class TestThePage:
     def test_customers_is_the_first_tab_on_the_master_admin_page(self):
         page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
         assert '<button type="button" data-page="customers" class="on">Customers</button>' in page
+        # Three sections. The record of master admins opening a program is still kept and served (/api/admin/log);
+        # it is just not a tab.
+        assert re.findall(r'data-page="(\w+)"', page)[:3] == ["customers", "prospects", "money"]
+        assert 'data-page="log"' not in page and "Who opened what" not in page
         assert "/api/admin/crm" in page and 'id="crm-sports"' in page and 'id="crm-csv"' in page
-        assert "localStorage" not in page and "sessionStorage" not in page, "the key stays in memory only"
+        # A key stays in memory only. Stored: a random name for this browser, so a device that finished the emailed
+        # code is not asked again, and a session only when "Keep me signed in" is ticked (offdays/master_login.py).
+        stored = set(re.findall(r"localStorage\.\w+\(([^,)]*)", page))
+        assert stored <= {"'offdays.master.device'", "'offdays.master.session'"} and "sessionStorage" not in page, stored
+
+
+class TestExportCsv:
+    """Every list on the master admin page can be written out as a CSV."""
+
+    def test_each_list_has_an_export(self):
+        page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        for key in ("crm-sports", "crm-programs", "crm-programs-all", "people-", "people-director", "people-coach",
+                    "people-parent", "pr-shown", "pr-all", "inv-shown", "inv-all"):
+            assert f'data-export="{key}"' in page, key
+        # written exactly as filtered, and safe to open in a spreadsheet
+        assert "exportProspects(prFiltered()" in page and "exportCrmPrograms(crmFiltered()" in page
+        assert "DATA.programs.filter(inFilter)" in page and "function csvCell" in page
+
+    def test_the_people_download_takes_a_role(self, client):
+        for role in ("director", "coach", "parent"):
+            assert client.get(f"/api/admin/crm/contacts.csv?role={role}", headers=H).status_code == 200

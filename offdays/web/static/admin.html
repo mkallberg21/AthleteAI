@@ -59,38 +59,186 @@
   .wire-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 16px}
   .wire-grid label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0}
   .wire-grid textarea{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+
+  /* ---------------------------------------------------------------- the CRM shell
+     A left rail with the logo and the sections, a page header, then panels. Everything under #app is scoped here so
+     the shared stylesheet (athlete, coach and parent pages) is untouched. */
+  :root{--rail:#070B11;--panel:#0C1622;--panel-2:#101D2C;--line:#1C2B3E;--line-2:#26384F}
+  body{background:#080C12}
+  .door-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;
+    background:radial-gradient(800px 500px at 100% -10%,rgba(0,139,253,.18),transparent 60%),#080C12}
+  .door-wrap .card{width:100%;max-width:420px;margin:0;background:var(--panel);border-color:var(--line-2);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+  .door-logo{display:block;height:34px;margin:0 0 18px}
+  .door-wrap:has(> #door.hidden){display:none}
+  .crm-shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+  .crm-shell.hidden{display:none}
+  .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 14px;background:var(--rail);border-right:1px solid var(--line)}
+  .side-brand{display:flex;flex-direction:column;gap:6px;padding:0 8px 14px;border-bottom:1px solid var(--line)}
+  .side-brand img{height:28px;width:auto;align-self:flex-start}
+  .side-brand span{font-family:var(--font-condensed);font-weight:700;letter-spacing:.18em;font-size:.72rem;color:var(--accent-bright);text-transform:uppercase}
+  .side .pagetabs{display:flex;flex-direction:column;gap:2px;margin:0}
+  .side .pagetabs button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){justify-content:flex-start;gap:10px;width:100%;min-height:40px;padding:8px 12px;
+    background:transparent;color:#B9C7D6;border:0;border-radius:9px;box-shadow:none;font-size:.92rem;font-weight:500;text-align:left}
+  .side .pagetabs button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn):hover{background:#0F1A27;color:#fff}
+  .side .pagetabs button.on:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){background:rgba(0,139,253,.16);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+  .side .pagetabs button::before{content:"";width:18px;height:18px;flex:0 0 18px;background:currentColor;opacity:.85;
+    -webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+  .side .pagetabs [data-page="customers"]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5'/%3E%3Cpath d='M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2'/%3E%3C/svg%3E")}
+  .side .pagetabs [data-page="prospects"]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Ccircle cx='12' cy='12' r='.8' fill='black'/%3E%3C/svg%3E")}
+  .side .pagetabs [data-page="money"]{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 2.8h9l4 4V21H6z'/%3E%3Cpath d='M15 2.8v4h4M9.5 12h6M9.5 16h6'/%3E%3C/svg%3E")}
+  .side-foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 8px 0;border-top:1px solid var(--line)}
+  .side-foot #who{margin:0!important;color:#C7D4E2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .main{min-width:0;padding:22px 28px 60px}
+  .main-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 18px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+  .main-head h1{font-size:2rem;text-transform:uppercase;letter-spacing:.01em}
+  .main-head p{margin:4px 0 0;font-size:.9rem}
+  .main .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;box-shadow:none}
+  .main .card h2{font-size:1.05rem;text-transform:uppercase;letter-spacing:.08em;color:#DCE6F0}
+  .main .card > h2:first-child{margin-bottom:6px}
+  .card.bare{background:transparent;border:0;padding:0}
+  .main .big-numbers{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .main .big{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column-reverse;gap:4px}
+  .main .big b{font-family:var(--font-condensed);font-size:1.9rem;letter-spacing:.01em}
+  .main .big span{font-size:.7rem;letter-spacing:.08em}
+  .main .big[role="button"]:hover{border-color:var(--accent)}
+  .main .big.good{box-shadow:inset 3px 0 0 #2fbf71} .main .big.bad{box-shadow:inset 3px 0 0 var(--danger)}
+  .main .crm-filters{padding:10px;margin:12px 0 8px;background:var(--panel-2);border:1px solid var(--line);border-radius:10px}
+  .main .crm-filters select,.main .crm-filters input:not([type="checkbox"]){min-height:36px;padding:6px 10px;font-size:.88rem;background-color:#0A1320;border:1px solid var(--line-2);border-radius:8px}
+  .main .crm-filters button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){min-height:36px;padding:6px 14px;font-size:.88rem;border-radius:8px;margin-left:auto}
+  /* rows as a table */
+  .grid-head,.trow{display:grid;gap:10px 14px;align-items:start}
+  .grid-head{padding:8px 12px;border-bottom:1px solid var(--line-2);font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .trow.prog{padding:12px;border-top:0;border-bottom:1px solid var(--line)}
+  .trow.prog:hover{background:#0F1A27}
+  .trow .t-name{font-size:.98rem;color:#fff}
+  .trow .cell-label{display:none}
+  .trow > .detail,.trow > .wide{grid-column:1 / -1}
+  .trow .actions{margin-top:0}
+  .pr-grid{grid-template-columns:minmax(190px,1.4fr) minmax(220px,1.6fr) minmax(130px,.9fr) 160px minmax(110px,.8fr) 150px}
+  .crm-grid{grid-template-columns:minmax(200px,1.5fr) 140px minmax(190px,1.3fr) minmax(130px,.9fr) minmax(120px,.8fr) 90px}
+  .trow select{min-height:34px;padding:4px 8px;font-size:.85rem;width:100%!important}
+  .trow > .actions button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){min-height:32px;padding:4px 10px;font-size:.8rem;width:100%}
+  .trow > .actions{flex-direction:column;align-items:stretch;gap:6px}
+  .trow > .actions button{white-space:nowrap}
+  .trow .detail .actions{justify-content:flex-end}
+  .trow .detail .actions button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;min-height:38px;padding:8px 18px;font-size:.88rem;border-radius:8px}
+  .main .crm-filters input[type="search"]{flex:1 1 280px;max-width:none}
+  .main{--chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238FA3B8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+  .main select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238FA3B8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-size:16px 16px;padding-right:34px!important;cursor:pointer}
+  .main select:hover{border-color:var(--accent)}
+  .main select:disabled{cursor:default;opacity:.7}
+  /* Export CSV menus */
+  .export{position:relative;margin-left:auto}
+  .export summary{list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 34px 6px 14px;cursor:pointer;
+    font-size:.88rem;font-weight:600;border:1px solid var(--line-2);border-radius:8px;background:#0A1320 var(--chev) no-repeat right 10px center/16px 16px;color:var(--text);white-space:nowrap}
+  .export summary::-webkit-details-marker{display:none}
+  .export summary:hover,.export[open] summary{border-color:var(--accent)}
+  .export-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:250px;padding:6px;background:var(--panel-2);
+    border:1px solid var(--line-2);border-radius:10px;box-shadow:0 18px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px}
+  .main .export-menu button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){justify-content:flex-start;width:100%;min-height:36px;margin:0;padding:8px 10px;
+    background:transparent;border:0;box-shadow:none;color:#DCE6F0;font-size:.88rem;font-weight:500;text-align:left;border-radius:7px}
+  .main .export-menu button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn):hover{background:#13202F;color:#fff}
+  .export-menu .sep{height:1px;background:var(--line-2);margin:4px 2px}
+  @media (max-width:820px){.export{margin-left:0;flex:1 1 100%}.export summary{width:100%;justify-content:center}.export-menu{left:0;right:auto;width:100%}}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  /* other contacts at a club */
+  .more-c{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
+  .more-c div{margin-top:3px}
+  .mc-edit{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0A1320}
+  .mc-edit h4{margin:0 0 8px;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:#DCE6F0}
+  .mc-row{display:grid;grid-template-columns:1.2fr 1fr 1.4fr 1fr 34px;gap:8px;align-items:center;margin-bottom:8px}
+  .mc-row input{margin:0!important;min-height:38px;padding:6px 10px!important;font-size:.88rem!important}
+  .trow .detail .mc-row button.mc-x:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:34px;min-height:34px;padding:0;font-size:1.1rem;line-height:1;border-radius:8px}
+  .trow .detail button.mc-add:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto!important;min-height:34px;padding:6px 14px;font-size:.85rem;border-radius:8px}
+  @media (max-width:820px){.mc-row{grid-template-columns:1fr 1fr;padding-bottom:8px;border-bottom:1px solid var(--line)}.mc-row .mc-x{grid-column:2;justify-self:end}}
+  .rd{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.02em;background:var(--surface-2);color:var(--muted)}
+  .rd.ready{background:rgba(47,191,113,.16);color:#2fbf71} .rd.needs_look{background:rgba(232,163,58,.16);color:#E8A33A}
+  .rd.general_inbox{background:rgba(143,163,184,.14);color:#B9C7D6}
+  .main .chip{background:#13202F;color:#B9C7D6}
+  .prog.inv{padding:14px 2px}
+  @media (max-width:1100px){
+    .grid-head{display:none}
+    .pr-grid,.crm-grid{grid-template-columns:1fr 1fr}
+    .trow .cell-label{display:block;font-size:.66rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+    .trow > :first-child{grid-column:1 / -1}
+    .trow > .actions{flex-direction:row}
+  }
+  @media (max-width:820px){
+    .crm-shell{grid-template-columns:minmax(0,1fr)}
+    .side,.main{min-width:0;max-width:100vw}
+    .side{position:sticky;top:0;z-index:20;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px}
+    .side-brand{flex-direction:row;align-items:center;border:0;padding:0}
+    .side-brand img{height:22px}
+    .side .pagetabs{order:3;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;width:100%}
+    .side .pagetabs button:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){width:auto;white-space:nowrap;min-height:36px}
+    .side .pagetabs button.on:not([class*="btn"]):not(.bell):not(.feel):not(.cue-btn){box-shadow:inset 0 -3px 0 var(--accent)}
+    .side-foot{margin:0 0 0 auto;border:0;padding:0}
+    .main{padding:16px 12px 60px}
+    .main .crm-filters select,.main .crm-filters input:not([type="checkbox"]){flex:1 1 100%;max-width:none}
+    .pr-grid,.crm-grid{grid-template-columns:1fr}
+  }
 </style>
 </head>
 <body>
-<div class="topbar">
-  <div id="masthead"><b style="font-family:var(--font-display,inherit);font-size:1.3rem">0FFDAYS <span class="muted" style="font-weight:400">Master admin</span></b></div>
-  <span><span class="small muted" id="who" style="margin-right:10px"></span><button class="secondary inline hidden" id="signout" type="button">Lock</button></span>
+<div class="door-wrap" id="door-wrap">
+  <!-- The door. A key stays in this tab's memory only: never in the URL, never in storage. What is stored: a random
+       name for this browser (so a device that finished signing in is not sent a code again for 30 days), and, only
+       when "Keep me signed in" is ticked, that 30 day session, so the page opens by itself (offdays/master_login.py).
+       Lock ends it. -->
+  <div class="card" id="door">
+    <img class="door-logo" src="offdays-lockup.png" alt="0FFDAYS">
+    <h2>Master admin</h2>
+    <p class="small muted">For the people who run 0FFDAYS. Sign in with your email and password.</p>
+    <form id="pw-form" novalidate>
+      <label for="m-email">Email</label>
+      <input id="m-email" type="email" autocomplete="username" autofocus>
+      <label for="m-pw">Password</label>
+      <input id="m-pw" type="password" autocomplete="current-password">
+      <label class="small" style="display:flex;align-items:center;gap:6px;margin:8px 0 0;text-transform:none;letter-spacing:normal;font-weight:400">
+        <input type="checkbox" id="m-remember" style="width:auto;margin:0">Keep me signed in on this device for 30 days</label>
+      <div class="actions"><button id="m-signin" type="submit">Sign in</button></div>
+    </form>
+    <form id="code-form" class="hidden" novalidate>
+      <p class="small" id="code-note"></p>
+      <label for="m-code">Code</label>
+      <input id="m-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+      <div class="actions"><button id="m-code-go" type="submit">Finish signing in</button></div>
+    </form>
+    <form id="invite-form" class="hidden" novalidate>
+      <p class="small" id="invite-note"></p>
+      <label for="i-pw">Choose a password</label>
+      <input id="i-pw" type="password" autocomplete="new-password">
+      <label for="i-pw2">The same password again</label>
+      <input id="i-pw2" type="password" autocomplete="new-password">
+      <label class="small" style="display:flex;align-items:center;gap:6px;margin:8px 0 0;text-transform:none;letter-spacing:normal;font-weight:400">
+        <input type="checkbox" id="i-remember" style="width:auto;margin:0">Keep me signed in on this device for 30 days</label>
+      <div class="actions"><button id="i-go" type="submit">Save and sign in</button></div>
+    </form>
+    <div id="door-err" class="err hidden"></div>
+    <details id="key-door" style="margin-top:14px">
+      <summary class="small muted">Use a master admin key instead</summary>
+      <label for="key">Key</label>
+      <input id="key" type="password" autocomplete="off">
+      <div class="actions"><button id="enter" type="button">Open</button></div>
+    </details>
+  </div>
 </div>
 
-<div class="wrap">
-  <!-- The door. The key stays in this tab's memory only: never in the URL, never in storage. -->
-  <div class="card" id="door" style="max-width:420px;margin:40px auto">
-    <h2>Master admin</h2>
-    <p class="small muted">For the people who run 0FFDAYS. Enter your own master admin key. It is kept only while this tab is open.</p>
-    <label for="key">Key</label>
-    <input id="key" type="password" autocomplete="current-password" autofocus>
-    <div class="actions"><button id="enter" type="button">Open</button></div>
-    <div id="door-err" class="err hidden"></div>
-  </div>
-
-  <div id="app" class="hidden">
-    <div class="pagetabs" id="pagetabs">
+  <div id="app" class="hidden crm-shell">
+    <aside class="side">
+      <div class="side-brand"><img src="offdays-lockup.png" alt="0FFDAYS"><span>Master admin</span></div>
+      <nav class="pagetabs" id="pagetabs" aria-label="Sections">
       <button type="button" data-page="customers" class="on">Customers</button>
       <button type="button" data-page="prospects">Prospects</button>
-      <button type="button" data-page="money">Money and website</button>
-      <button type="button" data-page="log">Who opened what</button>
-    </div>
+      <button type="button" data-page="money">Invoices</button>
+      </nav>
+      <div class="side-foot"><span class="small" id="who"></span><button class="secondary inline hidden" id="signout" type="button">Lock</button></div>
+    </aside>
+    <main class="main">
+    <header class="main-head"><div><h1 id="page-title">Customers</h1><p class="muted" id="page-sub"></p></div></header>
 
     <div data-pane="customers">
-      <div class="card card--wide">
-        <h2>Customers</h2>
-        <p class="small muted" style="margin:0 0 10px">Every program, as its director sets it up: coaches, teams, rosters and parents
-          roll up under it by themselves. You add the notes and the follow-up dates. Looking here changes nothing in any program.</p>
+      <div class="card card--wide bare">
         <div class="big-numbers" id="crm-numbers"></div>
       </div>
 
@@ -107,7 +255,7 @@
       </div>
 
       <div class="card card--wide">
-        <h2>By sport</h2>
+        <div class="card-head"><h2 style="margin:0">By sport</h2><details class="export" id="crm-sports-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="crm-sports">This table</button></div></details></div>
         <p class="small muted" style="margin:0 0 8px">The sport each director picked when starting the program. Tap a sport to show only its programs.</p>
         <div style="overflow-x:auto"><table class="sport-table" id="crm-sports"></table></div>
       </div>
@@ -120,7 +268,8 @@
           <input id="crm-search" type="search" placeholder="Search a program, person or email" aria-label="Search">
           <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
             <input type="checkbox" id="crm-needs" style="width:auto;margin-right:6px">Needs a call only</label>
-          <button type="button" class="secondary" id="crm-csv">Download contacts</button>
+<details class="export" id="crm-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="crm-programs">Programs shown (with filters)</button><button type="button" data-export="crm-programs-all">Every program</button><div class="sep"></div><button type="button" data-export="people-">Every person (directors, coaches, parents)</button><button type="button" data-export="people-director">Directors only</button><button type="button" data-export="people-coach">Coaches only</button><button type="button" data-export="people-parent">Parents only</button></div></details>
+          <button type="button" class="hidden" id="crm-csv" tabindex="-1" aria-hidden="true">Download contacts</button>
         </div>
         <div class="small muted" id="crm-count"></div>
         <div id="crm-list"></div>
@@ -129,15 +278,12 @@
     </div>
 
     <div data-pane="prospects" class="hidden">
-      <div class="card card--wide">
-        <h2>Prospects</h2>
-        <p class="small muted" style="margin:0 0 10px">Clubs that have not signed up yet. Keep a status, a note and a day to follow up for each.
-          Nothing here contacts anyone. When a club on this list starts a program under the same name, it shows as signed up by itself.</p>
+      <div class="card card--wide bare">
         <div class="big-numbers" id="pr-numbers"></div>
       </div>
 
       <div class="card card--wide">
-        <h2 style="margin:0">The list</h2>
+        <h2 style="margin:0">All prospects</h2>
         <div class="crm-filters">
           <select id="pr-sport-f" aria-label="Sport"></select>
           <select id="pr-status" aria-label="Status"></select>
@@ -146,9 +292,17 @@
           <input id="pr-search" type="search" placeholder="Search a club, person or email" aria-label="Search">
           <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
             <input type="checkbox" id="pr-has-email" style="width:auto;margin-right:6px">Has an email</label>
+          <select id="pr-ready" aria-label="Ready to email">
+            <option value="">Ready or not</option><option value="ready">Ready to email</option>
+            <option value="needs_look">Needs a look</option><option value="general_inbox">General inbox only</option>
+            <option value="no_contact">No name and email yet</option></select>
+          <select id="pr-verified" aria-label="Name and email checked">
+            <option value="">Checked or not</option><option value="yes">Name and email checked</option>
+            <option value="no">Not checked yet</option></select>
           <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
             <input type="checkbox" id="pr-due" style="width:auto;margin-right:6px">Follow up due</label>
-          <button type="button" class="secondary" id="pr-csv">Download the list</button>
+<details class="export" id="pr-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="pr-shown">Clubs shown (with filters)</button><button type="button" data-export="pr-all">Every club on the list</button></div></details>
+          <button type="button" class="hidden" id="pr-csv" tabindex="-1" aria-hidden="true">Download the list</button>
         </div>
         <div class="small muted" id="pr-count"></div>
         <div id="pr-list"></div>
@@ -177,7 +331,7 @@
     <div id="setup" class="note hidden"></div>
 
     <div class="card card--wide">
-      <h2>Money</h2>
+      <h2>Totals</h2>
       <div class="big-numbers" id="money"></div>
       <p class="small muted" style="margin:10px 0 0" id="money-note"></p>
     </div>
@@ -212,23 +366,16 @@
     <div class="card card--wide">
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center">
         <h2 style="margin:0">Programs</h2>
-        <div class="tabs" id="filter"></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="tabs" id="filter"></div><details class="export" id="inv-export"><summary>Export CSV</summary><div class="export-menu"><button type="button" data-export="inv-shown">Programs shown</button><button type="button" data-export="inv-all">Every program</button></div></details></div>
       </div>
-      <p class="small muted" style="margin:6px 0 0">Every program on the platform. <b>Look at this program</b> opens its dashboard in a new tab, as its director sees it. You can look at everything and change nothing, and each time is written in the list below.</p>
+      <p class="small muted" style="margin:6px 0 0">Every program on the platform. <b>Look at this program</b> opens its dashboard in a new tab, as its director sees it. You can look at everything and change nothing, and each time is recorded.</p>
       <div id="programs" style="margin-top:6px"></div>
       <div id="err" class="err hidden"></div>
     </div>
     </div>
 
-    <div data-pane="log" class="hidden">
-    <div class="card card--wide">
-      <h2>Who opened what</h2>
-      <p class="small muted" style="margin:0 0 8px">Every time a master admin opened a program, newest first. "Refused" is something pressed while looking that would have changed the program; it did not go through.</p>
-      <div id="log"></div>
-    </div>
-    </div>
+    </main>
   </div>
-</div>
 
 <script type="module">
 const $ = (id) => document.getElementById(id);
@@ -311,21 +458,10 @@ async function openProgram(btn) {
     const url = `/app/coach.html#master=${pass.token}`;
     if (tab) tab.location.replace(url); else window.location.href = url;
     msg.textContent = `Opened ${pass.program} to look. The view lasts ${pass.hours} hours, in that tab only.`;
-    loadLog();
   } catch (e) {
     if (tab) tab.close();
     msg.style.color = 'var(--danger)'; msg.textContent = e.message;
   }
-}
-
-async function loadLog() {
-  try {
-    const rows = (await call('/api/admin/log')).log;
-    $('log').innerHTML = rows.length ? rows.map((r) => `<div class="prog small" style="padding:8px 0">
-        <b>${esc(r.admin_name)}</b> ${r.action === 'refused' ? 'was refused a change in' : 'opened'} <b>${esc(r.org_name)}</b>
-        <span class="muted">${esc(new Date(r.at).toLocaleString())}${r.detail ? ' \u00b7 ' + esc(r.detail) : ''}</span></div>`).join('')
-      : '<p class="muted">Nobody has opened a program yet.</p>';
-  } catch (e) { $('log').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
 function funnelBar(f) {
@@ -355,7 +491,7 @@ function programHtml(p) {
   if (p.catch_up_athletes > 0) {
     actions += `<button type="button" data-act="catchup" data-org="${p.org_id}">Catch-up invoice (${p.catch_up_athletes} added)</button>`;
   }
-  return `<div class="prog" id="prog-${p.org_id}">
+  return `<div class="prog inv" id="prog-${p.org_id}">
     <div class="prog-head"><h3>${esc(p.name)}</h3>
       <span><span class="pill ${cls}">${esc(label)}</span> <span class="money">${p.status === 'paid' ? usd(p.paid_cents) : usd(p.amount_cents || p.invoiced_cents)}</span></span></div>
     <div class="small muted">${esc(p.director)}${p.director_email ? ' \u00b7 ' + esc(p.director_email) : ''} \u00b7 ${p.athletes} athletes \u00b7 ${season}</div>
@@ -476,7 +612,8 @@ function renderCrm() {
 function renderCrmList() {
   const rows = crmFiltered();
   $('crm-count').textContent = `${rows.length} of ${CRM.programs.length} programs`;
-  $('crm-list').innerHTML = rows.length ? rows.map(crmRow).join('') : '<p class="muted">Nothing here.</p>';
+  $('crm-list').innerHTML = rows.length ? '<div class="grid-head crm-grid"><span>Program</span><span>Stage</span><span>Director</span><span>Teams and athletes</span><span>Last activity</span><span></span></div>'
+    + rows.map(crmRow).join('') : '<p class="muted">Nothing here.</p>';
   $('crm-list').querySelectorAll('[data-crm-open]').forEach((b) => b.addEventListener('click', () => toggleDetail(Number(b.dataset.crmOpen))));
   rows.forEach((p) => { if (OPEN.has(p.org_id) && DETAIL[p.org_id]) drawDetail(p.org_id); });
 }
@@ -484,18 +621,19 @@ function renderCrmList() {
 function crmRow(p) {
   const c = p.counts, d = p.director || {};
   const flags = p.flags.map((f) => `<div class="flag ${HOT.has(f.key) ? 'hot' : ''}">\u25CF ${esc(f.text)}</div>`).join('');
-  return `<div class="prog" id="crm-${p.org_id}">
-    <div class="prog-head"><h3>${esc(p.name)}</h3>
-      <span><span class="chip">${esc(p.sport_label)}</span>${p.kind === 'family' ? '<span class="chip">Family plan</span>' : ''}${p.teams_confirmed ? '<span class="chip stage-training">All teams in</span>' : ''}<span class="chip stage-${p.stage}">${esc(p.stage_label)}</span></span></div>
-    <div class="small muted">${esc(d.name || 'No director')}${d.email ? ' \u00b7 ' + esc(d.email) : ''}${d.phone ? ' \u00b7 ' + esc(d.phone) : ''}
-      \u00b7 started ${esc(day(p.created_at))} \u00b7 last activity ${esc(ago(p.last_activity))}</div>
-    <div class="small" style="margin-top:4px">${c.teams} team${c.teams === 1 ? '' : 's'} \u00b7 ${c.coaches} coach${c.coaches === 1 ? '' : 'es'}
-      \u00b7 ${c.athletes} athletes \u00b7 ${c.parent_accounts} of ${c.parents} parents joined \u00b7 ${c.active_7d} trained this week
-      ${p.billing ? ' \u00b7 ' + esc((STATUS[p.billing.status] || [p.billing.status])[0]) : ''}</div>
-    ${flags}
-    ${p.follow_up && p.follow_up.on ? `<div class="small muted" style="margin-top:4px">Follow up ${esc(p.follow_up.on)}${p.follow_up.what ? ': ' + esc(p.follow_up.what) : ''}</div>` : ''}
+  return `<div class="prog trow crm-grid" id="crm-${p.org_id}">
+    <div><b class="t-name">${esc(p.name)}</b>
+      <div style="margin-top:4px"><span class="chip">${esc(p.sport_label)}</span>${p.kind === 'family' ? '<span class="chip">Family plan</span>' : ''}${p.teams_confirmed ? '<span class="chip stage-training">All teams in</span>' : ''}</div>
+      ${flags}
+      ${p.follow_up && p.follow_up.on ? `<div class="small muted" style="margin-top:4px">Follow up ${esc(p.follow_up.on)}${p.follow_up.what ? ': ' + esc(p.follow_up.what) : ''}</div>` : ''}</div>
+    <div><span class="cell-label">Stage</span><span class="chip stage-${p.stage}">${esc(p.stage_label)}</span>
+      ${p.billing ? `<div class="small muted" style="margin-top:4px">${esc((STATUS[p.billing.status] || [p.billing.status])[0])}</div>` : ''}</div>
+    <div class="small"><span class="cell-label">Director</span>${esc(d.name || 'No director')}${d.email ? `<div><a href="mailto:${esc(d.email)}">${esc(d.email)}</a></div>` : ''}${d.phone ? `<div class="muted">${esc(d.phone)}</div>` : ''}</div>
+    <div class="small"><span class="cell-label">Teams and athletes</span>${c.teams} team${c.teams === 1 ? '' : 's'} \u00b7 ${c.coaches} coach${c.coaches === 1 ? '' : 'es'}
+      <div>${c.athletes} athletes \u00b7 ${c.active_7d} trained this week</div><div class="muted">${c.parent_accounts} of ${c.parents} parents joined</div></div>
+    <div class="small"><span class="cell-label">Last activity</span>${esc(ago(p.last_activity))}<div class="muted">started ${esc(day(p.created_at))}</div></div>
     <div class="actions"><button type="button" class="secondary inline" style="width:auto" data-crm-open="${p.org_id}">${OPEN.has(p.org_id) ? 'Close' : 'Open'}</button></div>
-    <div id="crm-detail-${p.org_id}"></div>
+    <div class="wide" id="crm-detail-${p.org_id}"></div>
   </div>`;
 }
 
@@ -630,38 +768,51 @@ const PR_SPORTS = [['lacrosse', 'Lacrosse'], ['soccer', 'Soccer'], ['basketball'
   ['cheer', 'Cheer'], ['gymnastics', 'Gymnastics'], ['swimming', 'Swimming'], ['track', 'Track & Field'], ['tennis', 'Tennis'],
   ['dance', 'Dance'], ['rugby', 'Rugby'], ['wrestling', 'Wrestling'], ['golf', 'Golf']];
 $('pr-sport').innerHTML = PR_SPORTS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+const PR_TICK = new Set();  // rows whose tick waits in the open form for a director to be added
 const isDue = (p) => p.follow_up_on && p.follow_up_on <= todayIso() && !['signed_up', 'not_interested'].includes(p.status);
 function todayIso() { return new Date().toISOString().slice(0, 10); }
 
 function prFiltered() {
   const st = $('pr-status').value, tier = $('pr-tier').value, state = $('pr-state').value, sport = $('pr-sport-f').value;
   const q = $('pr-search').value.trim().toLowerCase(), em = $('pr-has-email').checked, due = $('pr-due').checked;
-  return PR.prospects.filter((p) => (!sport || p.sport === sport) && (!st || p.status === st) && (!tier || String(p.tier) === tier)
+  const ver = $('pr-verified').value, ready = $('pr-ready').value;
+  return PR.prospects.filter((p) => (!sport || p.sport === sport) && (!ready || p.readiness === ready) && (!st || p.status === st) && (!tier || String(p.tier) === tier)
     && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email)
+    && (!ver || (ver === 'yes' ? p.contact_verified : !p.contact_verified))
     && (!due || isDue(p))
-    && (!q || [p.name, p.contact_name, p.contact_email, p.notes].join(' ').toLowerCase().includes(q)));
+    && (!q || [p.name, p.contact_name, p.contact_email, p.notes, ...(p.more_contacts || []).map((c) => `${c.name} ${c.email} ${c.role}`)].join(' ').toLowerCase().includes(q)));
 }
 
 function renderPr() {
   // Counted here from the list itself, so a save redraws without fetching thousands of clubs again.
   const sport = $('pr-sport-f').value, list = PR.prospects.filter((p) => !sport || p.sport === sport);
   const by = {}; list.forEach((p) => { by[p.status] = (by[p.status] || 0) + 1; });
-  const t = { all: list.length, follow_up_due: list.filter(isDue).length, with_contact: list.filter((p) => p.contact_email).length };
+  const t = { all: list.length, follow_up_due: list.filter(isDue).length, with_contact: list.filter((p) => p.contact_email).length,
+    verified: list.filter((p) => p.contact_verified).length, ready: list.filter((p) => p.readiness === 'ready').length,
+    needs_look: list.filter((p) => p.readiness === 'needs_look').length };
   const keepSt = $('pr-status').value;
   $('pr-status').innerHTML = '<option value="">Every status</option>' + PR.statuses.map((s) => `<option value="${s.key}">${esc(s.label)} (${by[s.key] || 0})</option>`).join('');
   $('pr-status').value = keepSt;
   $('pr-numbers').innerHTML = [
     [t.all, sport ? `${(PR.sports.find((s) => s.sport === sport) || {}).label || sport} clubs` : 'Clubs on the list'], [by.new || 0, 'Not contacted'], [(by.contacted || 0) + (by.talking || 0), 'Reached out or talking'],
     [by.signed_up || 0, 'Signed up', 'good'], [t.follow_up_due, 'Follow ups due', t.follow_up_due ? 'bad' : ''],
-    [t.with_contact, 'Have an email'],
-  ].map(([n, l, c]) => `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
+    [t.with_contact, 'Have an email'], [t.ready, 'Ready to email', 'good', 'ready'], [t.needs_look, 'Needs a look', '', 'needs_look'],
+    [t.verified, 'Checked by a person'],
+  ].map(([n, l, c, f]) => f ? `<div role="button" tabindex="0" class="big ${c || ''}" data-pr-ready-tile="${f}" style="cursor:pointer" title="Show only these"><b>${n}</b><span>${esc(l)}</span></div>`
+    : `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
+  $('pr-numbers').querySelectorAll('[data-pr-ready-tile]').forEach((b) => {
+    const pick = () => { $('pr-ready').value = $('pr-ready').value === b.dataset.prReadyTile ? '' : b.dataset.prReadyTile; PR_SHOWN = PR_PAGE; renderPrList(); };
+    b.addEventListener('click', pick);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  });
   renderPrList();
 }
 
 function renderPrList() {
   const rows = prFiltered();
   $('pr-count').textContent = `${rows.length} of ${PR.prospects.length} clubs`;
-  $('pr-list').innerHTML = rows.length ? rows.slice(0, PR_SHOWN).map(prRow).join('') : '<p class="muted">Nothing here.</p>';
+  $('pr-list').innerHTML = rows.length ? '<div class="grid-head pr-grid"><span>Club</span><span>Director</span><span>Ready to email</span><span>Status</span><span>Follow up</span><span></span></div>'
+    + rows.slice(0, PR_SHOWN).map(prRow).join('') : '<p class="muted">Nothing here.</p>';
   $('pr-more').classList.toggle('hidden', rows.length <= PR_SHOWN);
   $('pr-more').textContent = `Show ${Math.min(PR_PAGE, rows.length - PR_SHOWN)} more`;
   $('pr-list').querySelectorAll('[data-pr-open]').forEach((b) => b.addEventListener('click', () => {
@@ -673,8 +824,34 @@ function renderPrList() {
     const id = Number(b.dataset.prSave), body = {};
     ['notes', 'last_contacted_on', 'follow_up_on', 'contact_name', 'contact_email', 'contact_phone', 'website', 'name', 'states', 'tier']
       .forEach((k) => { body[k] = $(`pr-${k}-${id}`).value; });
+    const tick = $(`pr-verify-form-${id}`);
+    if (tick) body.contact_verified = tick.checked;
+    body.more_contacts = [...$(`pr-mc-${id}`).querySelectorAll('.mc-row')].map((r) =>
+      Object.fromEntries([...r.querySelectorAll('[data-mc]')].map((i) => [i.dataset.mc, i.value.trim()])));
+    PR_TICK.delete(id);
     savePr(id, body);
   }));
+  $('pr-list').querySelectorAll('input[data-pr-verify]').forEach((c) => c.addEventListener('change', () => {
+    const id = Number(c.dataset.prVerify), p = PR.prospects.find((x) => x.id === id) || {};
+    if (c.checked && (!p.contact_name || !p.contact_email)) {
+      // Nothing to confirm yet: open the form, with the tick waiting in it, so the director goes in and is checked
+      // off in one save.
+      c.checked = false; PR_OPEN.add(id); PR_TICK.add(id); renderPrList();
+      const f = $(`pr-${p.contact_name ? 'contact_email' : 'contact_name'}-${id}`); if (f) f.focus();
+      const m = $(`pr-msg-${id}`); if (m) { m.textContent = 'Add the director\'s name and email, then Save.'; m.style.color = ''; }
+      return;
+    }
+    savePr(id, { contact_verified: c.checked });
+  }));
+  $('pr-list').querySelectorAll('[data-pr-mc-add]').forEach((b) => b.addEventListener('click', () => {
+    const box = $(`pr-mc-${b.dataset.prMcAdd}`);
+    box.insertAdjacentHTML('beforeend', mcRow());
+    box.lastElementChild.querySelector('input').focus();
+  }));
+  if (!$('pr-list').dataset.mcBound) {  // once: the list is redrawn often, the remove buttons come and go
+    $('pr-list').dataset.mcBound = '1';
+    $('pr-list').addEventListener('click', (e) => { const x = e.target.closest('[data-mc-x]'); if (x) x.closest('.mc-row').remove(); });
+  }
   $('pr-list').querySelectorAll('[data-pr-today]').forEach((b) => b.addEventListener('click', () => {
     const id = Number(b.dataset.prToday);
     savePr(id, { last_contacted_on: todayIso(), status: (PR.prospects.find((p) => p.id === id) || {}).status === 'new' ? 'contacted' : undefined });
@@ -687,6 +864,12 @@ function renderPrList() {
   }));
 }
 
+function mcRow(c = {}) {
+  const f = (k, ph, type) => `<input data-mc="${k}" type="${type}" placeholder="${ph}" aria-label="${ph}" value="${esc(c[k] || '')}">`;
+  return `<div class="mc-row">${f('name', 'Name', 'text')}${f('role', 'Role (e.g. Coach)', 'text')}${f('email', 'Email', 'email')}${f('phone', 'Phone', 'tel')}
+    <button type="button" class="secondary mc-x" data-mc-x title="Remove this contact" aria-label="Remove this contact">&times;</button></div>`;
+}
+
 function prRow(p) {
   const open = PR_OPEN.has(p.id), id = p.id;
   const opts = PR.statuses.map((s) => `<option value="${s.key}" ${s.key === p.status ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
@@ -695,25 +878,38 @@ function prRow(p) {
   const sizeWord = p.size_note ? 'size' : 'ranked team' + (p.ranked_teams === 1 ? '' : 's');
   const field = (k, label, type = 'text') => `<label style="display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0">${label}
       <input id="pr-${k}-${id}" type="${type}" value="${esc(p[k] || '')}" style="margin:0"></label>`;
-  return `<div class="prog" id="pr-${id}">
-    <div class="prog-head"><h3>${esc(p.name)}</h3>
-      <span>${p.tier ? `<span class="chip">Tier ${p.tier}</span>` : ''}${p.ranked_teams ? `<span class="chip" title="${esc(p.size_note)}">${p.size_note ? 'Size ' + p.ranked_teams : p.ranked_teams + ' ' + sizeWord}</span>` : ''}</span></div>
+  return `<div class="prog trow pr-grid" id="pr-${id}">
+    <div><b class="t-name">${esc(p.name)}</b>
     <div class="small muted">${esc(p.sport_label)}${side ? ' \u00b7 ' + side : ''}${p.states ? ' \u00b7 ' + esc(p.states) : ''}</div>
+    ${p.tier || p.ranked_teams ? `<div style="margin-top:4px">${p.tier ? `<span class="chip">Tier ${p.tier}</span>` : ''}${p.ranked_teams ? `<span class="chip" title="${esc(p.size_note)}">${p.size_note ? 'Size ' + p.ranked_teams : p.ranked_teams + ' ' + sizeWord}</span>` : ''}</div>` : ''}
     ${p.size_note && open ? `<div class="small muted">Size means: ${esc(p.size_note)}</div>` : ''}
-    <div class="small">${p.contact_name ? esc(p.contact_name) + ' ' : ''}${p.contact_email ? `<a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a>` : ''}${p.contact_phone ? ` \u00b7 <a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
-      ${/^https?:\/\//i.test(p.website || '') ? ` \u00b7 <a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a>` : ''}</div>
     ${p.program ? `<div class="small" style="color:#2fbf71;margin-top:4px">Signed up as ${esc(p.program.name)}</div>` : ''}
-    ${due ? `<div class="flag hot">Follow up was due ${esc(p.follow_up_on)}</div>` : (p.follow_up_on && !p.program ? `<div class="small muted">Follow up ${esc(p.follow_up_on)}</div>` : '')}
-    ${p.notes && !open ? `<div class="small muted pr-note" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${linkify(p.notes)}</div>` : ''}
+    ${p.notes && !open ? `<div class="small muted pr-note" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${linkify(p.notes)}</div>` : ''}</div>
+    <div class="small" style="min-width:0;overflow-wrap:anywhere"><span class="cell-label">Director</span>${p.contact_name ? `<div>${esc(p.contact_name)}</div>` : ''}${p.contact_email ? `<div><a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a></div>` : ''}${p.contact_phone ? `<div><a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a></div>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
+      ${/^https?:\/\//i.test(p.website || '') ? `<div><a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a></div>` : ''}
+      ${(p.more_contacts || []).length ? `<div class="more-c" data-pr-more="${id}">${p.more_contacts.map((c) => `<div>${esc(c.name || c.email)}${c.role ? ` <span class="muted">(${esc(c.role)})</span>` : ''}${c.email && c.name ? `<br><a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}${c.phone ? `<br><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}</div>`).join('')}</div>` : ''}
+    <label class="small" style="display:flex;align-items:center;gap:6px;margin:4px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
+      <input type="checkbox" data-pr-verify="${id}" ${p.contact_verified ? 'checked' : ''} style="width:auto;margin:0">
+      Name and email checked${p.contact_verified ? ` <span class="muted">by ${esc(p.contact_verified_by || 'a master admin')} on ${esc((p.contact_verified_at || '').slice(0, 10))}</span>`
+        : ''}</label>${!p.contact_name || !p.contact_email ? '<div class="muted" style="font-size:.76rem">Add the director first</div>' : ''}</div>
+    <div class="small"><span class="cell-label">Ready to email</span>${p.readiness && p.readiness !== 'no_contact' ? `<div data-pr-readiness="${id}"><span class="rd ${p.readiness}">${esc(({ ready: 'Ready to email', needs_look: 'Needs a look', general_inbox: 'General inbox only' })[p.readiness])}</span><div class="muted" style="margin-top:4px;font-size:.78rem">${esc(p.readiness_why || '')}</div></div>` : '<span class="muted">No name and email yet</span>'}</div>
+    <div><span class="cell-label">Status</span><select data-pr-status="${id}" aria-label="Status for ${esc(p.name)}" style="width:auto;margin:0" ${p.program ? 'disabled' : ''}>${opts}</select>
+      <div class="small" id="pr-msg-${id}" style="margin-top:4px"></div></div>
+    <div class="small"><span class="cell-label">Follow up</span>${due ? `<div class="flag hot" style="margin:0">Due ${esc(p.follow_up_on)}</div>` : (p.follow_up_on && !p.program ? `<div>${esc(p.follow_up_on)}</div>` : '<span class="muted">None set</span>')}
+      ${p.last_contacted_on ? `<div class="muted">Reached out ${esc(p.last_contacted_on)}</div>` : ''}</div>
     <div class="actions">
-      <select data-pr-status="${id}" aria-label="Status for ${esc(p.name)}" style="width:auto;margin:0" ${p.program ? 'disabled' : ''}>${opts}</select>
       <button type="button" class="secondary inline" style="width:auto" data-pr-today="${id}">Reached out today</button>
-      <button type="button" class="secondary inline" style="width:auto" data-pr-open="${id}">${open ? 'Close' : 'Edit'}</button>
-      <span class="small" id="pr-msg-${id}"></span></div>
+      <button type="button" class="secondary inline" style="width:auto" data-pr-open="${id}">${open ? 'Close' : 'Edit'}</button></div>
     ${open ? `<div class="detail">
       <div class="wire-grid">${field('name', 'Club name')}${field('states', 'States (e.g. MD, VA)')}${field('tier', 'Tier', 'number')}
         ${field('contact_name', 'Director name')}${field('contact_email', 'Email', 'email')}${field('contact_phone', 'Phone', 'tel')}
         ${field('website', 'Website', 'url')}${field('last_contacted_on', 'Last reached out', 'date')}${field('follow_up_on', 'Follow up on', 'date')}</div>
+      <label class="small" style="display:flex;align-items:center;gap:6px;margin:10px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
+        <input type="checkbox" id="pr-verify-form-${id}" ${p.contact_verified || PR_TICK.has(id) ? 'checked' : ''} style="width:auto;margin:0">
+        Name and email checked (saved with the rest)</label>
+      <div class="mc-edit"><h4>Other contacts at this club</h4>
+        <div id="pr-mc-${id}">${(p.more_contacts || []).map(mcRow).join('')}</div>
+        <button type="button" class="secondary mc-add" data-pr-mc-add="${id}">+ Add a contact</button></div>
       <label style="display:block;margin:10px 0 4px;text-transform:none;letter-spacing:normal;font-size:.82rem">Notes</label>
       <textarea id="pr-notes-${id}" rows="4">${esc(p.notes || '')}</textarea>
       ${/https?:\/\//.test(p.notes || '') ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere">Links in these notes: ${(p.notes.match(/https?:\/\/[^\s<>"']+?(?=[.,;:!?)\]]*(?:\s|$))/g) || []).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join(' ')}</div>` : ''}
@@ -748,7 +944,7 @@ async function loadPr(keepPage) {
     renderPr();
   } catch (e) { prErr(e.message); }
 }
-['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
+['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-ready', 'pr-verified', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
 $('pr-sport-f').addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPr(); });
 $('pr-search').addEventListener('input', () => { PR_SHOWN = PR_PAGE; renderPrList(); });
 $('pr-more').addEventListener('click', () => { PR_SHOWN += PR_PAGE; renderPrList(); });
@@ -771,18 +967,19 @@ $('pr-csv').addEventListener('click', async () => {
     const res = await fetch('/api/admin/prospects.csv', { headers: { Authorization: `Bearer ${KEY}` } });
     if (!res.ok) throw new Error(`Error ${res.status}`);
     const url = URL.createObjectURL(await res.blob()), a = document.createElement('a');
-    a.href = url; a.download = '0ffdays-prospects.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    a.href = url; a.download = `0ffdays-prospects-${todayIso()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) { prErr(e.message); }
 });
 
-async function downloadContacts() {
+async function downloadContacts(role = '') {
   try {
     const sport = $('crm-sport').value;
-    const res = await fetch(`/api/admin/crm/contacts.csv${sport ? '?sport=' + encodeURIComponent(sport) : ''}`, { headers: { Authorization: `Bearer ${KEY}` } });
+    const qs = new URLSearchParams(Object.entries({ sport, role }).filter(([, v]) => v)).toString();
+    const res = await fetch(`/api/admin/crm/contacts.csv${qs ? '?' + qs : ''}`, { headers: { Authorization: `Bearer ${KEY}` } });
     if (!res.ok) throw new Error(`Error ${res.status}`);
     const url = URL.createObjectURL(await res.blob());
     const a = document.createElement('a');
-    a.href = url; a.download = `0ffdays-contacts${sport ? '-' + sport : ''}.csv`; a.click();
+    a.href = url; a.download = `0ffdays-${role ? role + 's' : 'people'}${sport ? '-' + sport : ''}-${todayIso()}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   } catch (e) { $('crm-err').textContent = e.message; $('crm-err').classList.remove('hidden'); }
 }
@@ -825,11 +1022,84 @@ async function loadCrm() {
 }
 ['crm-sport', 'crm-stage', 'crm-needs'].forEach((id) => $(id).addEventListener('change', renderCrm));
 $('crm-search').addEventListener('input', renderCrmList);
-$('crm-csv').addEventListener('click', downloadContacts);
-$('pagetabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => {
+$('crm-csv').addEventListener('click', () => downloadContacts());
+
+// ---------------------------------------------------------------- Export CSV
+// Lists already on the page are written here, exactly as filtered; "every person" and "every club" come from the
+// server. A cell a spreadsheet would run as a formula gets a leading apostrophe, as offdays/csv_safe.py does.
+function csvCell(v) {
+  if (v === null || v === undefined) return '';
+  let s = String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(?:[.,]\d+)?%?$/.test(s.trim())) s = "'" + s;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function saveCsv(name, header, rows) {
+  const text = '\ufeff' + [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = `0ffdays-${name}-${todayIso()}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const dollars = (c) => (c ? (c / 100).toFixed(2) : '');
+function exportCrmPrograms(rows, name) {
+  saveCsv(name, ['program', 'sport', 'plan', 'stage', 'billing', 'director', 'director_email', 'director_phone', 'teams', 'coaches',
+    'athletes', 'trained_this_week', 'parents_on_rosters', 'parents_joined', 'all_teams_in', 'started', 'last_activity', 'needs_a_call',
+    'follow_up_on', 'follow_up_what'],
+  rows.map((p) => { const c = p.counts, d = p.director || {}; return [p.name, p.sport_label, p.kind === 'family' ? 'Family plan' : 'Program',
+    p.stage_label, p.billing ? (STATUS[p.billing.status] || [p.billing.status])[0] : '', d.name, d.email, d.phone, c.teams, c.coaches,
+    c.athletes, c.active_7d, c.parents, c.parent_accounts, p.teams_confirmed ? 'yes' : 'no', day(p.created_at), day(p.last_activity),
+    p.flags.map((f) => f.text).join('; '), (p.follow_up || {}).on, (p.follow_up || {}).what]; }));
+}
+function exportProspects(rows, name) {
+  const sideOf = (g) => ({ boys: 'Boys', girls: 'Girls', both: 'Boys and girls' }[g] || '');
+  const ready = Object.fromEntries((PR.readiness || []).map((r) => [r.key, r.label]));
+  saveCsv(name, ['club', 'sport', 'boys_girls', 'tier', 'size', 'size_means', 'states', 'director', 'email', 'phone', 'website',
+    'ready_to_email', 'ready_why', 'name_and_email_checked', 'status', 'last_reached_out', 'follow_up', 'signed_up_as', 'other_contacts', 'notes', 'source'],
+  rows.map((p) => [p.name, p.sport_label, sideOf(p.gender), p.tier || '', p.ranked_teams || '', p.size_note, p.states, p.contact_name,
+    p.contact_email, p.contact_phone, p.website, ready[p.readiness] || p.readiness, p.readiness_why,
+    p.contact_verified ? `${(p.contact_verified_at || '').slice(0, 10)} by ${p.contact_verified_by || ''}`.trim() : '',
+    p.status_label, p.last_contacted_on, p.follow_up_on, (p.program || {}).name,
+    (p.more_contacts || []).map((c) => [c.name, c.role && `(${c.role})`, c.email, c.phone].filter(Boolean).join(' ')).join('; '),
+    p.notes, p.source]));
+}
+function exportInvoices(rows, name) {
+  saveCsv(name, ['program', 'status', 'amount_due', 'invoiced', 'paid', 'director', 'director_email', 'athletes', 'season_starts',
+    'season_ends', 'season_days', 'athletes_added_since_invoice'],
+  rows.map((p) => [p.name, (STATUS[p.status] || [p.status])[0], dollars(p.amount_cents), dollars(p.invoiced_cents), dollars(p.paid_cents),
+    p.director, p.director_email, p.athletes, p.season_starts_on, p.season_ends_on, p.season_days, p.catch_up_athletes || '']));
+}
+const EXPORTS = {
+  'crm-sports': () => saveCsv('programs-by-sport', ['sport', 'programs', 'training', 'teams', 'coaches', 'athletes', 'trained_this_week',
+    'parents_on_rosters', 'parents_joined', 'paid'], CRM.sports.map((s) => [s.label, s.programs, s.training_programs, s.teams, s.coaches,
+    s.athletes, s.active_7d, s.parents, s.parent_accounts, dollars(s.paid_cents)])),
+  'crm-programs': () => exportCrmPrograms(crmFiltered(), 'programs-shown'),
+  'crm-programs-all': () => exportCrmPrograms(CRM.programs, 'programs'),
+  'pr-shown': () => exportProspects(prFiltered(), 'prospects-shown'),
+  'pr-all': () => $('pr-csv').click(),
+  'inv-shown': () => exportInvoices(DATA.programs.filter(inFilter), 'invoices-shown'),
+  'inv-all': () => exportInvoices(DATA.programs, 'invoices'),
+};
+document.querySelectorAll('details.export').forEach((d) => d.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-export]'); if (!b) return;
+  d.open = false;
+  const k = b.dataset.export;
+  if (k.startsWith('people-')) downloadContacts(k.slice(7)); else EXPORTS[k]();
+}));
+document.addEventListener('click', (e) => document.querySelectorAll('details.export[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+const PAGE_SUB = {
+  customers: 'Every program, as its director sets it up. Coaches, teams, rosters and parents roll up under it by themselves. You add the notes and follow-up dates; looking here changes nothing in any program.',
+  prospects: 'Clubs that have not signed up yet: a status, a note and a follow-up day for each. Nothing here contacts anyone. A club that starts a program under the same name shows as signed up by itself.',
+  money: 'Season invoices, the wire instructions printed on them and the website banner.',
+};
+function showPage(b) {
   $('pagetabs').querySelectorAll('[data-page]').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('[data-pane]').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== b.dataset.page));
-}));
+  $('page-title').textContent = b.textContent.trim();
+  $('page-sub').textContent = PAGE_SUB[b.dataset.page] || '';
+  window.scrollTo(0, 0);
+}
+$('pagetabs').querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => showPage(b)));
+$('page-sub').textContent = PAGE_SUB.customers;
 
 async function load(quiet) {
   try {
@@ -837,7 +1107,6 @@ async function load(quiet) {
     loadCrm();
     loadPr();
     loadWall();
-    loadLog();
     call('/api/admin/me').then((m) => { $('who').textContent = m.name; }).catch(() => {});
     $('door').classList.add('hidden'); $('app').classList.remove('hidden'); $('signout').classList.remove('hidden');
     render();
@@ -861,7 +1130,102 @@ async function enter() {
 }
 $('enter').addEventListener('click', enter);
 $('key').addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); });
-$('signout').addEventListener('click', () => { KEY = ''; DATA = null; $('who').textContent = ''; $('app').classList.add('hidden'); $('door').classList.remove('hidden'); $('signout').classList.add('hidden'); });
+$('signout').addEventListener('click', () => {
+  try { localStorage.removeItem('offdays.master.session'); } catch { /* nothing kept */ }
+  if (KEY.startsWith('0ff_s')) fetch('/api/admin/sign-out', { method: 'POST', headers: { Authorization: `Bearer ${KEY}` } }).catch(() => {});
+  KEY = ''; DATA = null; $('who').textContent = ''; $('app').classList.add('hidden'); $('door').classList.remove('hidden'); $('signout').classList.add('hidden');
+  show('pw-form');
+});
+
+// ---- Signing in with an email and password, the code on a new device, and choosing a password from an invitation.
+function device() {
+  try {
+    let d = localStorage.getItem('offdays.master.device');
+    if (!d) {
+      const a = new Uint8Array(24); crypto.getRandomValues(a);
+      d = Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('offdays.master.device', d);
+    }
+    return d;
+  } catch { return 'nostorage' + Math.random().toString(36).slice(2).padEnd(16, '0'); }
+}
+function show(id) {
+  for (const f of ['pw-form', 'code-form', 'invite-form']) $(f).classList.toggle('hidden', f !== id);
+  $('door-err').classList.add('hidden');
+}
+function doorErr(msg) { $('door-err').textContent = msg; $('door-err').classList.remove('hidden'); }
+async function post(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = new Error(res.status === 429 ? 'Too many tries. Wait a few minutes and try again.' : (typeof out.detail === 'string' ? out.detail : `Error ${res.status}`));
+    e.status = res.status; throw e;
+  }
+  return out;
+}
+async function signedIn(out) {
+  KEY = out.token;
+  try { if (out.remember) localStorage.setItem('offdays.master.session', out.token); else localStorage.removeItem('offdays.master.session'); } catch { /* private mode */ }
+  $('m-pw').value = ''; $('m-code').value = ''; $('i-pw').value = ''; $('i-pw2').value = '';
+  try { await load(false); } catch (e) { KEY = ''; doorErr(e.message); }
+}
+let CHALLENGE = '';
+$('pw-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = $('m-email').value.trim(), password = $('m-pw').value;
+  if (!email || !password) return doorErr('Enter your email and password.');
+  $('m-signin').disabled = true;
+  try {
+    const out = await post('/api/admin/login', { email, password, device: device(), remember: $('m-remember').checked });
+    if (out.second_step) {
+      CHALLENGE = out.challenge;
+      show('code-form');
+      $('code-note').textContent = `This is a new device, so we emailed a code to ${out.email_hint}. It lasts ${out.minutes} minutes.`;
+      $('m-code').focus();
+    } else { await signedIn(out); }
+  } catch (ex) { doorErr(ex.message); } finally { $('m-signin').disabled = false; }
+});
+$('code-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('m-code-go').disabled = true;
+  try { await signedIn(await post('/api/admin/login/code', { challenge: CHALLENGE, code: $('m-code').value, device: device(), remember: $('m-remember').checked })); }
+  catch (ex) { doorErr(ex.message); if (ex.status === 401 && /Sign in again/.test(ex.message)) show('pw-form'); }
+  finally { $('m-code-go').disabled = false; }
+});
+let INVITE = '';
+$('invite-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const a = $('i-pw').value, b = $('i-pw2').value;
+  if (a !== b) return doorErr('The two passwords are not the same.');
+  $('i-go').disabled = true;
+  try { const out = await post('/api/admin/invite/accept', { token: INVITE, password: a, device: device(), remember: $('i-remember').checked }); INVITE = ''; await signedIn(out); }
+  catch (ex) { doorErr(ex.message); } finally { $('i-go').disabled = false; }
+});
+(async function fromInvitation() {
+  const m = window.location.hash.match(/^#invite=([A-Za-z0-9_-]{20,})$/);
+  if (!m) {
+    // Kept signed in on this device: open the page by itself. A session that ended (30 days, Lock elsewhere,
+    // revoked) is forgotten here and the door shows as usual.
+    let kept = '';
+    try { kept = localStorage.getItem('offdays.master.session') || ''; } catch { /* private mode */ }
+    if (kept.startsWith('0ff_s')) {
+      KEY = kept;
+      try { await load(false); } catch { KEY = ''; try { localStorage.removeItem('offdays.master.session'); } catch { /* */ } }
+    }
+    return;
+  }
+  INVITE = m[1];
+  history.replaceState(null, '', window.location.pathname);  // the link is not left in the address bar or history
+  show('invite-form');
+  try {
+    const res = await fetch(`/api/admin/invite/${encodeURIComponent(INVITE)}`);
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.detail || 'This invitation has expired or was already used.');
+    $('m-email').value = out.email;
+    $('invite-note').textContent = `Welcome, ${out.name}. Choose a password for ${out.email}: at least ${out.min_length} characters, one you do not use anywhere else. A few words in a row is easy to remember.`;
+    $('i-pw').focus();
+  } catch (ex) { show('pw-form'); doorErr(ex.message); }
+})();
 </script>
 </body>
 </html>

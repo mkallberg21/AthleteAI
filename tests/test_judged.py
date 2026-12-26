@@ -103,21 +103,35 @@ class TestTheQualitiesTheCatalogueCouldNotTrain:
 class TestTheAppScoresWorkAndNeverAppearance:
     """The line this whole build is drawn along."""
 
-    def test_no_drill_belongs_to_a_judged_sport(self):
-        """These three get conditioning, and it is general conditioning.
+    def test_a_judged_sports_own_drills_count_work_and_never_score_form(self):
+        """These three now have drills of their own: single jumps, kicks, arm
+        motions and leg raises, each COUNTED and none of them form-scored.
 
-        A `gym_` or `dnc_` drill would be a drill about executing the sport,
-        and executing the sport is exactly what nothing here scores.
+        The line is the one this file was always drawn along. A count of how
+        many toe-touches you did is work; a number for how good they looked
+        is appearance, and that number is what stays out (quality is None).
         """
-        offenders = [d.key for d in ALL_DRILLS if d.sport in JUDGED]
-        assert offenders == [], offenders
+        own = [d for d in ALL_DRILLS if d.sport in JUDGED]
+        assert own, "the judged sports should have drills of their own"
+        scored = [d.key for d in own if d.quality is not None]
+        assert scored == [], scored
+
+    def test_none_of_them_counts_a_pass_a_stunt_or_a_combination(self):
+        # One movement at a time, never the sport's performed skills.
+        banned = re.compile(r"stunt|tumbl|pass\b|routine|combination|back ?handspring|"
+                            r"cartwheel|round-?off|flip|pirouette|leap sequence", re.I)
+        for d in (d for d in ALL_DRILLS if d.sport in JUDGED):
+            assert not banned.search(d.name), d.key
 
     @pytest.mark.parametrize("sport", JUDGED)
-    def test_every_plan_is_built_from_general_conditioning(self, sport):
+    def test_every_plan_is_built_from_general_conditioning_and_its_own_work(self, sport):
         keys = {d.key: d for d in ALL_DRILLS}
         for plan in BY_SPORT[sport]:
             for key in plan.emphasis:
-                assert keys[key].sport == "general", f"{plan.key}: {key}"
+                assert keys[key].sport in ("general", sport), f"{plan.key}: {key}"
+            general = sum(w for k, w in plan.emphasis.items() if keys[k].sport == "general")
+            # Still mostly conditioning.
+            assert general >= 0.75, (plan.key, general)
 
     @pytest.mark.parametrize("sport", JUDGED)
     def test_no_plan_promises_anything_about_how_it_looks(self, sport):
