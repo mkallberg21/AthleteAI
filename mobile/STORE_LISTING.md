@@ -85,7 +85,8 @@ another reason to decide that category on purpose. Nothing is sent at night (8am
    gone is paused. Apple 5.1.1(v) and Google both want this reachable inside
    the app: a reviewer has to be able to find it, so mention where in the
    review notes (parent portal, bottom of the page).
-2. **The privacy policy is a draft.** The contact block is filled in (K6 Labs LLC,
+2. **The privacy policy and terms are no longer marked draft** (the owner's decision, 2026-12-26). A lawyer's read is
+   still recommended. The contact block is filled in (K6 Labs LLC,
    Nashville, TN, an email) but has no street address. It must be reviewed by a lawyer
    who handles children's privacy.
 3. **No reviewer login.** Apple and Google reviewers need a way in. Create a demo
@@ -100,12 +101,32 @@ another reason to decide that category on purpose. Nothing is sent at night (8am
    app is for. A reviewer who signs in as a director will see a dense dashboard
    built for a computer.
 
-## Accounts and costs (none created yet)
+## Google Play listing
+
+- **App name:** 0FFDAYS
+- **Short description (80 max):** Prop your phone up, pick a drill, and it counts your reps. Your coach sees it.
+- **Full description:** the Apple description in `APP_STORE_ANSWERS.md` section 4, plus this paragraph after its
+  first one:
+
+  > Drills for lacrosse, soccer, basketball, volleyball, softball, baseball, hockey, football, cheer, dance,
+  > gymnastics, swimming, track and field, tennis and more. In cheer, dance and gymnastics every rep is counted and
+  > nothing is scored on how it looked.
+
+- **Category:** Sports. **Tags:** Sports, Fitness.
+- **Graphics:** the 1080 x 1920 phone set and the 1024 x 500 feature graphic (`APP_STORE_ANSWERS.md` section 5).
+- **Target audience:** includes under 13, so the Families Policy applies (privacy policy section "App store rules
+  for children's privacy"). Ads: none.
+- **Data safety:** the table above. Data is encrypted in transit; users can ask for deletion
+  (`https://app.0ffdays.com/app/delete-account.html`).
+- **Account type matters for timing:** an organization account (K6 Labs LLC) goes straight to production after
+  review. A personal account made after November 2023 must first run a closed test with 12 testers for 14 days.
+
+## Accounts and costs
 
 | | Cost | Notes |
 |---|---|---|
 | Apple Developer Program | $99 per year | Needs an Apple ID. An organization account needs a D-U-N-S number (free, takes days to weeks). An individual account is faster but shows your personal name as the seller. |
-| Google Play Console | $25 once | A new personal account must run a closed test with 12 testers for 14 days before it can go to production. An organization account does not. Check the current rule. |
+| Google Play Console | $25 once | Created by the owner under K6 Labs LLC (organization), per the owner. An organization account skips the 12-tester, 14-day closed test. Confirm the account type on the Play Console's account page. |
 | A Mac | None | Not needed: `mobile-expo/` builds for iPhone in Expo's cloud. |
 
 ## Order of work
