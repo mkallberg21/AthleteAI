@@ -85,6 +85,13 @@ Ranked teams, States, Director, Director email, Phone, Website.
 * Status: Not contacted, Reached out, In conversation, Signed up, Not interested. "Reached out today" sets the date.
 * A club whose name matches a program on the customer list shows as signed up by itself; nothing is stored, so the
   launch wipe cannot attach a prospect to the wrong program.
+* Social media: each club has Facebook, Instagram, X, TikTok, YouTube and LinkedIn. Type a link or an @handle in the
+  club's form, or import a sheet with those columns (it fills only what is blank). "Find links" reads each club's own
+  home page for links to its accounts (`offdays/socials.py`), best prospects first, 40 at a time while the page is
+  open; each website is read once. Found links never overwrite typed ones, a typed blank hides a wrong one, and an
+  account found on 4 or more different club sites (a league's or the site builder's) is not shown. The server only
+  reads public http/https pages on standard ports, follows at most 4 redirects and stops at 1.5 MB or 8 seconds.
+  "Has social media" filters the list; the CSV export has a column per platform.
 * Nothing on this tab sends anything. The list is kept by the launch wipe (`pilot_wipe.KEEP`).
 
 ## The pilot wipe (January 1 2027)

@@ -144,6 +144,7 @@
   /* other contacts at a club */
   .more-c{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line-2)}
   .more-c div{margin-top:3px}
+  .pr-socials{margin-top:3px;font-size:.8rem}
   .mc-edit{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0A1320}
   .mc-edit h4{margin:0 0 8px;font-size:.82rem;letter-spacing:.08em;text-transform:uppercase;color:#DCE6F0}
   .mc-row{display:grid;grid-template-columns:1.2fr 1fr 1.4fr 1fr 34px;gap:8px;align-items:center;margin-bottom:8px}
@@ -292,6 +293,8 @@
           <input id="pr-search" type="search" placeholder="Search a club, person or email" aria-label="Search">
           <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
             <input type="checkbox" id="pr-has-email" style="width:auto;margin-right:6px">Has an email</label>
+          <label class="small" style="text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text);margin:0">
+            <input type="checkbox" id="pr-has-social" style="width:auto;margin-right:6px">Has social media</label>
           <select id="pr-ready" aria-label="Ready to email">
             <option value="">Ready or not</option><option value="ready">Ready to email</option>
             <option value="needs_look">Needs a look</option><option value="general_inbox">General inbox only</option>
@@ -324,6 +327,17 @@
           <button type="button" id="pr-import">Import</button>
         </div>
         <div class="small" id="pr-import-msg"></div>
+      </div>
+
+      <div class="card card--wide">
+        <h2>Find social media links</h2>
+        <p class="small muted" style="margin:0 0 8px">Reads each club's own website for links to its Facebook, Instagram, X, TikTok, YouTube and LinkedIn accounts,
+          best prospects first, and shows them on the club. Anything you typed is never changed. Keep this page open while it runs; closing it just pauses, and
+          starting again carries on where it stopped. Clubs with no website are skipped. A sheet with Facebook, Instagram, Twitter/X, TikTok, YouTube
+          or LinkedIn columns fills them too.</p>
+        <div class="crm-filters"><button type="button" id="pr-find-socials">Find links</button>
+          <button type="button" class="secondary hidden" id="pr-find-stop">Pause</button></div>
+        <div class="small" id="pr-find-msg"></div>
       </div>
     </div>
 
@@ -775,12 +789,13 @@ function todayIso() { return new Date().toISOString().slice(0, 10); }
 function prFiltered() {
   const st = $('pr-status').value, tier = $('pr-tier').value, state = $('pr-state').value, sport = $('pr-sport-f').value;
   const q = $('pr-search').value.trim().toLowerCase(), em = $('pr-has-email').checked, due = $('pr-due').checked;
+  const soc = $('pr-has-social').checked;
   const ver = $('pr-verified').value, ready = $('pr-ready').value;
   return PR.prospects.filter((p) => (!sport || p.sport === sport) && (!ready || p.readiness === ready) && (!st || p.status === st) && (!tier || String(p.tier) === tier)
-    && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email)
+    && (!state || p.states.split(', ').includes(state)) && (!em || p.contact_email) && (!soc || Object.keys(p.socials || {}).length)
     && (!ver || (ver === 'yes' ? p.contact_verified : !p.contact_verified))
     && (!due || isDue(p))
-    && (!q || [p.name, p.contact_name, p.contact_email, p.notes, ...(p.more_contacts || []).map((c) => `${c.name} ${c.email} ${c.role}`)].join(' ').toLowerCase().includes(q)));
+    && (!q || [p.name, p.contact_name, p.contact_email, p.notes, ...Object.values(p.socials || {}), ...(p.more_contacts || []).map((c) => `${c.name} ${c.email} ${c.role}`)].join(' ').toLowerCase().includes(q)));
 }
 
 function renderPr() {
@@ -789,7 +804,7 @@ function renderPr() {
   const by = {}; list.forEach((p) => { by[p.status] = (by[p.status] || 0) + 1; });
   const t = { all: list.length, follow_up_due: list.filter(isDue).length, with_contact: list.filter((p) => p.contact_email).length,
     verified: list.filter((p) => p.contact_verified).length, ready: list.filter((p) => p.readiness === 'ready').length,
-    needs_look: list.filter((p) => p.readiness === 'needs_look').length };
+    needs_look: list.filter((p) => p.readiness === 'needs_look').length, social: list.filter((p) => Object.keys(p.socials || {}).length).length };
   const keepSt = $('pr-status').value;
   $('pr-status').innerHTML = '<option value="">Every status</option>' + PR.statuses.map((s) => `<option value="${s.key}">${esc(s.label)} (${by[s.key] || 0})</option>`).join('');
   $('pr-status').value = keepSt;
@@ -797,7 +812,7 @@ function renderPr() {
     [t.all, sport ? `${(PR.sports.find((s) => s.sport === sport) || {}).label || sport} clubs` : 'Clubs on the list'], [by.new || 0, 'Not contacted'], [(by.contacted || 0) + (by.talking || 0), 'Reached out or talking'],
     [by.signed_up || 0, 'Signed up', 'good'], [t.follow_up_due, 'Follow ups due', t.follow_up_due ? 'bad' : ''],
     [t.with_contact, 'Have an email'], [t.ready, 'Ready to email', 'good', 'ready'], [t.needs_look, 'Needs a look', '', 'needs_look'],
-    [t.verified, 'Checked by a person'],
+    [t.verified, 'Checked by a person'], [t.social, 'Have social media'],
   ].map(([n, l, c, f]) => f ? `<div role="button" tabindex="0" class="big ${c || ''}" data-pr-ready-tile="${f}" style="cursor:pointer" title="Show only these"><b>${n}</b><span>${esc(l)}</span></div>`
     : `<div class="big ${c || ''}"><b>${n}</b><span>${esc(l)}</span></div>`).join('');
   $('pr-numbers').querySelectorAll('[data-pr-ready-tile]').forEach((b) => {
@@ -828,6 +843,10 @@ function renderPrList() {
     if (tick) body.contact_verified = tick.checked;
     body.more_contacts = [...$(`pr-mc-${id}`).querySelectorAll('.mc-row')].map((r) =>
       Object.fromEntries([...r.querySelectorAll('[data-mc]')].map((i) => [i.dataset.mc, i.value.trim()])));
+    const was = (PR.prospects.find((x) => x.id === id) || {}).socials || {};
+    const soc = {};
+    (PR.social_platforms || []).forEach(({ key }) => { const v = $(`pr-soc-${key}-${id}`).value.trim(); if (v !== (was[key] || '')) soc[key] = v; });
+    if (Object.keys(soc).length) body.socials = soc;
     PR_TICK.delete(id);
     savePr(id, body);
   }));
@@ -870,6 +889,12 @@ function mcRow(c = {}) {
     <button type="button" class="secondary mc-x" data-mc-x title="Remove this contact" aria-label="Remove this contact">&times;</button></div>`;
 }
 
+const SOCIAL_SHORT = { facebook: 'Facebook', instagram: 'Instagram', x: 'X', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn' };
+function socialLinks(p) {
+  const s = p.socials || {}, keys = Object.keys(SOCIAL_SHORT).filter((k) => /^https:\/\//.test(s[k] || ''));
+  return keys.length ? `<div class="pr-socials">${keys.map((k) => `<a href="${esc(s[k])}" target="_blank" rel="noopener noreferrer" title="${esc(s[k])}">${SOCIAL_SHORT[k]}</a>`).join(' \u00b7 ')}</div>` : '';
+}
+
 function prRow(p) {
   const open = PR_OPEN.has(p.id), id = p.id;
   const opts = PR.statuses.map((s) => `<option value="${s.key}" ${s.key === p.status ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
@@ -887,6 +912,7 @@ function prRow(p) {
     ${p.notes && !open ? `<div class="small muted pr-note" style="margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${linkify(p.notes)}</div>` : ''}</div>
     <div class="small" style="min-width:0;overflow-wrap:anywhere"><span class="cell-label">Director</span>${p.contact_name ? `<div>${esc(p.contact_name)}</div>` : ''}${p.contact_email ? `<div><a href="mailto:${esc(p.contact_email)}">${esc(p.contact_email)}</a></div>` : ''}${p.contact_phone ? `<div><a href="tel:${esc(p.contact_phone)}">${esc(p.contact_phone)}</a></div>` : ''}${!p.contact_name && !p.contact_email && !p.contact_phone ? '<span class="muted">No director yet</span>' : ''}
       ${/^https?:\/\//i.test(p.website || '') ? `<div><a href="${esc(p.website)}" target="_blank" rel="noopener noreferrer">${esc(siteLabel(p.website))}</a></div>` : ''}
+      ${socialLinks(p)}
       ${(p.more_contacts || []).length ? `<div class="more-c" data-pr-more="${id}">${p.more_contacts.map((c) => `<div>${esc(c.name || c.email)}${c.role ? ` <span class="muted">(${esc(c.role)})</span>` : ''}${c.email && c.name ? `<br><a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}${c.phone ? `<br><a href="tel:${esc(c.phone)}">${esc(c.phone)}</a>` : ''}</div>`).join('')}</div>` : ''}
     <label class="small" style="display:flex;align-items:center;gap:6px;margin:4px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
       <input type="checkbox" data-pr-verify="${id}" ${p.contact_verified ? 'checked' : ''} style="width:auto;margin:0">
@@ -904,6 +930,9 @@ function prRow(p) {
       <div class="wire-grid">${field('name', 'Club name')}${field('states', 'States (e.g. MD, VA)')}${field('tier', 'Tier', 'number')}
         ${field('contact_name', 'Director name')}${field('contact_email', 'Email', 'email')}${field('contact_phone', 'Phone', 'tel')}
         ${field('website', 'Website', 'url')}${field('last_contacted_on', 'Last reached out', 'date')}${field('follow_up_on', 'Follow up on', 'date')}</div>
+      <div class="mc-edit"><h4>Social media</h4><div class="wire-grid">${(PR.social_platforms || []).map(({ key, label }) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0">${esc(label)}
+        <input id="pr-soc-${key}-${id}" type="text" placeholder="Link or @handle" value="${esc((p.socials || {})[key] || '')}" style="margin:0"></label>`).join('')}</div>
+        <div class="small muted" style="margin-top:4px">${p.socials_checked ? 'Links not typed here were read from the club\'s website. Clear one to hide it.' : (p.website ? 'Not read from the club\'s website yet.' : '')}</div></div>
       <label class="small" style="display:flex;align-items:center;gap:6px;margin:10px 0 0;text-transform:none;letter-spacing:normal;font-weight:400;color:var(--text)">
         <input type="checkbox" id="pr-verify-form-${id}" ${p.contact_verified || PR_TICK.has(id) ? 'checked' : ''} style="width:auto;margin:0">
         Name and email checked (saved with the rest)</label>
@@ -944,10 +973,28 @@ async function loadPr(keepPage) {
     renderPr();
   } catch (e) { prErr(e.message); }
 }
-['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-ready', 'pr-verified', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
+['pr-status', 'pr-tier', 'pr-state', 'pr-has-email', 'pr-has-social', 'pr-ready', 'pr-verified', 'pr-due'].forEach((id) => $(id).addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPrList(); }));
 $('pr-sport-f').addEventListener('change', () => { PR_SHOWN = PR_PAGE; renderPr(); });
 $('pr-search').addEventListener('input', () => { PR_SHOWN = PR_PAGE; renderPrList(); });
 $('pr-more').addEventListener('click', () => { PR_SHOWN += PR_PAGE; renderPrList(); });
+let PR_FINDING = false;
+$('pr-find-stop').addEventListener('click', () => { PR_FINDING = false; });
+$('pr-find-socials').addEventListener('click', async () => {
+  const msg = $('pr-find-msg');
+  PR_FINDING = true; $('pr-find-socials').disabled = true; $('pr-find-stop').classList.remove('hidden'); msg.style.color = '';
+  let checked = 0, withLinks = 0, left = null;
+  try {
+    while (PR_FINDING) {
+      const r = await call('/api/admin/prospects/find-socials', { method: 'POST', body: { limit: 40 } });
+      checked += r.checked; withLinks += r.with_links; left = r.left;
+      msg.textContent = `${checked} clubs read, ${withLinks} with social media links. ${left} websites left.`;
+      if (!r.checked || !left) break;
+    }
+    msg.textContent = `${checked} clubs read, ${withLinks} with social media links.${left ? ` Paused with ${left} websites left.` : ' Every website has been read.'}`;
+  } catch (e) { msg.textContent = e.message; msg.style.color = 'var(--danger)'; }
+  PR_FINDING = false; $('pr-find-socials').disabled = false; $('pr-find-stop').classList.add('hidden');
+  await loadPr(true);
+});
 $('pr-import').addEventListener('click', async () => {
   const f = $('pr-file').files[0], msg = $('pr-import-msg');
   msg.style.color = '';
@@ -1054,12 +1101,14 @@ function exportProspects(rows, name) {
   const sideOf = (g) => ({ boys: 'Boys', girls: 'Girls', both: 'Boys and girls' }[g] || '');
   const ready = Object.fromEntries((PR.readiness || []).map((r) => [r.key, r.label]));
   saveCsv(name, ['club', 'sport', 'boys_girls', 'tier', 'size', 'size_means', 'states', 'director', 'email', 'phone', 'website',
-    'ready_to_email', 'ready_why', 'name_and_email_checked', 'status', 'last_reached_out', 'follow_up', 'signed_up_as', 'other_contacts', 'notes', 'source'],
+    'ready_to_email', 'ready_why', 'name_and_email_checked', 'status', 'last_reached_out', 'follow_up', 'signed_up_as', 'other_contacts',
+    'facebook', 'instagram', 'x', 'tiktok', 'youtube', 'linkedin', 'notes', 'source'],
   rows.map((p) => [p.name, p.sport_label, sideOf(p.gender), p.tier || '', p.ranked_teams || '', p.size_note, p.states, p.contact_name,
     p.contact_email, p.contact_phone, p.website, ready[p.readiness] || p.readiness, p.readiness_why,
     p.contact_verified ? `${(p.contact_verified_at || '').slice(0, 10)} by ${p.contact_verified_by || ''}`.trim() : '',
     p.status_label, p.last_contacted_on, p.follow_up_on, (p.program || {}).name,
     (p.more_contacts || []).map((c) => [c.name, c.role && `(${c.role})`, c.email, c.phone].filter(Boolean).join(' ')).join('; '),
+    ...['facebook', 'instagram', 'x', 'tiktok', 'youtube', 'linkedin'].map((k) => (p.socials || {})[k] || ''),
     p.notes, p.source]));
 }
 function exportInvoices(rows, name) {

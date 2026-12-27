@@ -438,3 +438,103 @@ class TestMoreContacts:
         page = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
         for needle in ("data-pr-mc-add", "data-mc-x", "body.more_contacts", "Other contacts at this club", "data-pr-more"):
             assert needle in page, needle
+
+
+class TestSocialMedia:
+    """Each club's social media accounts: typed, imported from a sheet, or read off its own website."""
+
+    def test_addresses_and_handles_come_out_canonical(self):
+        from offdays import socials as S
+        assert S.normalize("instagram", "@dawgs.lax") == "https://www.instagram.com/dawgs.lax"
+        assert S.normalize("instagram", "instagram.com/dawgslax/?hl=en") == "https://www.instagram.com/dawgslax"
+        assert S.normalize("x", "https://twitter.com/DawgsLax") == "https://x.com/DawgsLax"
+        assert S.normalize("facebook", "https://m.facebook.com/DawgsLacrosse/") == "https://www.facebook.com/DawgsLacrosse"
+        assert S.normalize("facebook", "https://www.facebook.com/profile.php?id=100064") == \
+            "https://www.facebook.com/profile.php?id=100064"
+        assert S.normalize("tiktok", "tiktok.com/@dawgs") == "https://www.tiktok.com/@dawgs"
+        assert S.normalize("youtube", "https://youtube.com/@DawgsTV") == "https://www.youtube.com/@DawgsTV"
+        # share buttons, single posts, embeds and the platforms' own pages are not a club's account
+        for p, v in (("facebook", "https://www.facebook.com/sharer/sharer.php?u=x"), ("x", "https://twitter.com/intent/tweet"),
+                     ("instagram", "https://www.instagram.com/p/Cxyz/"), ("youtube", "https://www.youtube.com/watch?v=1"),
+                     ("facebook", "https://www.facebook.com/"), ("instagram", "https://evil.com/instagram.com/x"),
+                     ("facebook", "javascript:alert(1)"), ("instagram", "https://www.instagram.com/sportsengine")):
+            assert S.normalize(p, v) == "", (p, v)
+
+    def test_a_page_gives_the_clubs_own_accounts(self):
+        from offdays import socials as S
+        html = """
+          <a href="https://www.facebook.com/DawgsLacrosse">FB</a><a href="https://www.facebook.com/DawgsLacrosse/">FB</a>
+          <a href="https://www.instagram.com/dawgslax/">IG</a>
+          <a href="https://www.facebook.com/sharer/sharer.php?u=https://dawgs.org">Share</a>
+          <a href="https://twitter.com/SportsEngine">Powered by</a><a href="https://www.facebook.com/sportsengine">SE</a>
+          <a href="/about">About</a>
+          <script>var feed = "https://www.tiktok.com/@dawgslax";</script>"""
+        assert S.from_html(html, "https://dawgs.org/") == {
+            "facebook": "https://www.facebook.com/DawgsLacrosse", "instagram": "https://www.instagram.com/dawgslax",
+            "tiktok": "https://www.tiktok.com/@dawgslax"}
+
+    def test_a_sheet_fills_social_columns_and_never_overwrites(self, client):
+        load(client, "Program,States,Instagram,Facebook\nDawgs LC,PA,@dawgslax,\n")
+        assert by_name(client, "Dawgs LC")["socials"] == {"instagram": "https://www.instagram.com/dawgslax"}
+        load(client, "Program,States,Instagram,Facebook\nDawgs LC,PA,@other,facebook.com/DawgsPA\n")
+        assert by_name(client, "Dawgs LC")["socials"] == {"instagram": "https://www.instagram.com/dawgslax",
+                                                         "facebook": "https://www.facebook.com/DawgsPA"}
+
+    def test_typed_accounts_are_checked_and_can_be_cleared(self, client):
+        load(client)
+        pid = by_name(client, "Cityside")["id"]
+        r = client.put(f"/api/admin/prospects/{pid}", headers=H, json={"socials": {"instagram": "@citysidelax"}})
+        assert r.status_code == 200 and r.json()["socials"] == {"instagram": "https://www.instagram.com/citysidelax"}
+        bad = client.put(f"/api/admin/prospects/{pid}", headers=H, json={"socials": {"facebook": "https://evil.com/x"}})
+        assert bad.status_code == 400 and "Facebook" in bad.json()["detail"]
+        r = client.put(f"/api/admin/prospects/{pid}", headers=H, json={"socials": {"instagram": ""}})
+        assert r.json()["socials"] == {}
+
+    def test_links_are_read_off_websites_once_and_typed_ones_win(self, client, monkeypatch):
+        from offdays import socials as S
+        load(client)
+        conn = api_module._store.conn
+        conn.execute("UPDATE prospects SET website = 'https://www.cityside.org' WHERE name = 'Cityside'")
+        conn.commit()
+        read = []
+
+        def fake(url):
+            read.append(url)
+            if "team91" in url:
+                return {"instagram": "https://www.instagram.com/team91lax"}
+            return {"facebook": "https://www.facebook.com/Cityside", "instagram": "https://www.instagram.com/cityside"}
+        monkeypatch.setattr(S, "find_on_site", fake)
+        pid = by_name(client, "Cityside")["id"]
+        client.put(f"/api/admin/prospects/{pid}", headers=H, json={"socials": {"instagram": "@citysidewa"}})
+        r = client.post("/api/admin/prospects/find-socials", headers=H, json={"limit": 40})
+        assert r.status_code == 200 and r.json()["left"] == 0 and r.json()["with_links"] == 2
+        assert sorted(read) == ["https://www.cityside.org", "https://www.team91lacrosse.com"]
+        assert by_name(client, "Cityside")["socials"] == {"facebook": "https://www.facebook.com/Cityside",
+                                                          "instagram": "https://www.instagram.com/citysidewa"}
+        assert by_name(client, "Team 91")["socials"] == {"instagram": "https://www.instagram.com/team91lax"}
+        # read once: a second run reads nothing
+        assert client.post("/api/admin/prospects/find-socials", headers=H, json={}).json()["checked"] == 0
+        rows = list(csv.DictReader(io.StringIO(client.get("/api/admin/prospects.csv", headers=H).text)))
+        assert next(r for r in rows if r["club"] == "Team 91")["instagram"] == "https://www.instagram.com/team91lax"
+
+    def test_an_account_on_many_club_sites_is_not_any_clubs(self, client):
+        load(client)
+        conn = api_module._store.conn
+        for i, name in enumerate(("Team 91", "Mad Dog Lacrosse", "Cityside", "Dawgs LC")):
+            conn.execute("UPDATE prospects SET website = ?, socials_checked_at = 'x', socials_found = ? WHERE name = ?",
+                         (f"https://club{i}.org", '{"facebook": "https://www.facebook.com/SomeLeagueApp"}', name))
+        conn.commit()
+        assert by_name(client, "Cityside")["socials"] == {}
+
+    def test_the_server_only_reads_public_web_pages(self):
+        from offdays import socials as S
+        for url in ("http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/", "https://10.0.0.5/",
+                    "http://[::1]/", "https://example.com:8443/", "ftp://example.com/", "file:///etc/passwd"):
+            with pytest.raises(S.FetchError):
+                S.fetch_page(url)
+        assert S.find_on_site("http://127.0.0.1/") == {}
+
+    def test_the_page_has_the_fields_the_filter_and_the_finder(self):
+        html = (ROOT / "offdays" / "web" / "static" / "admin.html").read_text(encoding="utf-8")
+        assert 'id="pr-has-social"' in html and "pr-soc-${key}-${id}" in html and 'id="pr-find-socials"' in html
+        assert "/api/admin/prospects/find-socials" in html and "${socialLinks(p)}" in html
