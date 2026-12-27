@@ -244,6 +244,11 @@ class TestLinksOnThePage:
         assert "esc(siteLabel(p.website))" in self.HTML
         assert self.HTML.count('target="_blank" rel="noopener noreferrer"') >= 3
 
+    def test_the_club_name_opens_the_club(self):
+        row = self.HTML[self.HTML.index("function prRow(p)"):]
+        assert '<a href="#pr-${id}" class="t-name pr-name" data-pr-open="${id}"' in row
+        assert "e.preventDefault();" in self.HTML and "row.scrollIntoView(" in self.HTML
+
 
 class TestTheLaunchWipeKeepsIt:
     def test_prospects_survive_the_wipe(self, client, tmp_path):

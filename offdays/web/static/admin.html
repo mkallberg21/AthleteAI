@@ -111,6 +111,8 @@
   .trow.prog{padding:12px;border-top:0;border-bottom:1px solid var(--line)}
   .trow.prog:hover{background:#0F1A27}
   .trow .t-name{font-size:.98rem;color:#fff}
+  a.pr-name{text-decoration:none;cursor:pointer}
+  a.pr-name:hover b,a.pr-name:focus-visible b{text-decoration:underline}
   .trow .cell-label{display:none}
   .trow > .detail,.trow > .wide{grid-column:1 / -1}
   .trow .actions{margin-top:0}
@@ -830,8 +832,11 @@ function renderPrList() {
     + rows.slice(0, PR_SHOWN).map(prRow).join('') : '<p class="muted">Nothing here.</p>';
   $('pr-more').classList.toggle('hidden', rows.length <= PR_SHOWN);
   $('pr-more').textContent = `Show ${Math.min(PR_PAGE, rows.length - PR_SHOWN)} more`;
-  $('pr-list').querySelectorAll('[data-pr-open]').forEach((b) => b.addEventListener('click', () => {
-    const id = Number(b.dataset.prOpen); PR_OPEN.has(id) ? PR_OPEN.delete(id) : PR_OPEN.add(id); renderPrList();
+  $('pr-list').querySelectorAll('[data-pr-open]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    const id = Number(b.dataset.prOpen), opening = !PR_OPEN.has(id);
+    opening ? PR_OPEN.add(id) : PR_OPEN.delete(id); renderPrList();
+    if (opening) { const row = $(`pr-${id}`); if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   }));
   $('pr-list').querySelectorAll('select[data-pr-status]').forEach((s) => s.addEventListener('change', () =>
     savePr(Number(s.dataset.prStatus), { status: s.value })));
@@ -904,7 +909,7 @@ function prRow(p) {
   const field = (k, label, type = 'text') => `<label style="display:flex;flex-direction:column;gap:4px;font-size:.82rem;text-transform:none;letter-spacing:normal;margin:0">${label}
       <input id="pr-${k}-${id}" type="${type}" value="${esc(p[k] || '')}" style="margin:0"></label>`;
   return `<div class="prog trow pr-grid" id="pr-${id}">
-    <div><b class="t-name">${esc(p.name)}</b>
+    <div><a href="#pr-${id}" class="t-name pr-name" data-pr-open="${id}" title="${open ? 'Close' : 'See details and edit'}" aria-expanded="${open}"><b>${esc(p.name)}</b></a>
     <div class="small muted">${esc(p.sport_label)}${side ? ' \u00b7 ' + side : ''}${p.states ? ' \u00b7 ' + esc(p.states) : ''}</div>
     ${p.tier || p.ranked_teams ? `<div style="margin-top:4px">${p.tier ? `<span class="chip">Tier ${p.tier}</span>` : ''}${p.ranked_teams ? `<span class="chip" title="${esc(p.size_note)}">${p.size_note ? 'Size ' + p.ranked_teams : p.ranked_teams + ' ' + sizeWord}</span>` : ''}</div>` : ''}
     ${p.size_note && open ? `<div class="small muted">Size means: ${esc(p.size_note)}</div>` : ''}
