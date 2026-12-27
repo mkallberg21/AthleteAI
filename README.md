@@ -9,8 +9,9 @@
 > belongs everywhere a person reads it and nowhere an interpreter does. Please
 > do not "fix" either one.
 
-Athletes record their own training with a phone camera. Pose analysis runs **in
-the browser on the athlete's device** — the video never leaves the phone. Only
+Athletes train in front of a phone camera. Pose analysis runs **in the browser
+on the athlete's device** — the camera never records: no video or photo is made,
+saved or sent. Only
 derived counts (reps, which hand, timing, confidence) are uploaded, scored into
 XP, and rolled up for coaches and leaderboards.
 
@@ -177,7 +178,7 @@ offdays/
     counter.js      On-device pose -> reps engine (shared spec with server)
     ball.js         Ball tracking: detect-then-track, contacts, ball reps
     ballvision.js   Purpose-built ball detector: colour, regulated size, motion
-    review.js       Self-review recording, markers, pose track (never uploaded)
+    review.js       Pose helpers and markers (its recorder is no longer used)
     offline.js      IndexedDB slot pool + submission queue
     sw.js           Service worker: app-shell cache and push delivery
     capture.html    Athlete capture app
@@ -1048,8 +1049,11 @@ What is still video in the product, and is not a player's:
 - **Film study.** A coach adds a link (YouTube, Instagram, Facebook) or uploads
   their own film for a team. It plays in that company's own player, or from the
   coach's file.
-- **Self-review.** A player can watch their own session back on the phone that
-  recorded it, and save it to that phone. It is never sent anywhere.
+
+Self-review (watching a session back, and saving it to the phone) was removed
+in December 2026: a saved file is a video of a child that can be sent anywhere,
+and every page promises the camera never records. `tests/test_no_player_video.py`
+keeps it out.
 
 ## What a parent sees
 
@@ -1137,7 +1141,11 @@ rather than where they rank.
 
 ---
 
-## Self review
+## Self review (removed)
+
+> Removed in December 2026: the training page no longer records at all, so
+> nothing below is reachable. `review.js` is kept for its pose helpers. The
+> section stays as the record of what was built and why it went.
 
 Video is the one thing a rep count cannot give an athlete: seeing what their own
 release actually looked like on the rep where the range collapsed. The whole

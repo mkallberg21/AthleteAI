@@ -97,7 +97,7 @@ class TestImportEmailsTheParent:
         body = outbox(store)[0]["text_body"]
         assert f"https://app.0ffdays.com/app/index.html?invite={invite['code']}" in body
         assert invite["code"] in body
-        assert "video never leaves the phone" in body
+        assert "camera never records" in body
         assert "Coach Mike" in body and "Nashville Dogs" in body
         assert outbox(store)[0]["subject"] == "Nashville Dogs: set up Jordan's training app"
 

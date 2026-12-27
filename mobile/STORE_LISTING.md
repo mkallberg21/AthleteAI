@@ -15,7 +15,7 @@ live read.**
 camera and microphone, and their coach sees that the work was done. A parent
 signs up first, says yes, and sends the child a link.
 
-**Short description (80 chars):** Count your reps. Your video never leaves your phone.
+**Short description (80 chars):** Count your reps. The camera never records. Your coach sees the work.
 
 **Long description (draft):**
 > Train on your own, get credit for it. Prop your phone up, pick a drill, and
@@ -25,8 +25,8 @@ signs up first, says yes, and sends the child a link.
 > whether their athlete can train, and sends them a link. Nothing starts until
 > they say yes.
 >
-> Your video never leaves your phone. It is analysed on the device and is not
-> uploaded or stored. Only the counts are sent: reps, which hand, how long.
+> The camera never records. No video or photo is made, saved or sent. Only the
+> counts leave the phone: reps, which hand, how long.
 >
 > Directors and coaches run their program from the website.
 

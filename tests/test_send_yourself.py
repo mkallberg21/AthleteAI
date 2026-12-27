@@ -67,7 +67,7 @@ class TestRosterImport:
         assert inv["subject"].startswith("Mad Dog Lacrosse:")
         assert inv["link"] in inv["text"] and inv["code"] in inv["text"]
         assert "Joel White" in inv["text"]
-        assert "video never leaves" in inv["text"]
+        assert "camera never records" in inv["text"]
 
     def test_the_code_in_that_message_works_for_the_parent(self, client, org):
         out = client.post("/api/coach/roster/import", headers=org["director"],

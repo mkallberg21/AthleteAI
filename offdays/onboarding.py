@@ -218,8 +218,8 @@ JOINING_STEPS: tuple[Step, ...] = (
 #: athlete and their parent comfortable, and it is true -- so it is worth the
 #: line before anyone points a camera at a child.
 PROMISE = (
-    "Your phone watches you and counts the reps. The video never leaves it, and "
-    "not to us, not to your coach. What they see is the numbers."
+    "Your phone counts the reps. The camera never records: no video, no photo, "
+    "nothing sent to us or to your coach. Only the counts leave the phone."
 )
 
 
@@ -466,8 +466,8 @@ def parent_progress(conn: sqlite3.Connection, guardian_id: int) -> dict[str, Any
                     "key": "participation",
                     "title": f"Decide whether {first} can train",
                     "detail": (
-                        "Their phone counts reps and the video never leaves it. "
-                        "Their coach sees the numbers, not the footage."
+                        "Their phone counts reps. The camera never records; "
+                        "only the counts leave the phone, and that is all the coach sees."
                     ),
                     "required": True,
                     "done": decided,
@@ -633,7 +633,7 @@ def staff_progress(
                 f"{'s' if athletes != 1 else ''}, everyone in the program, "
                 "because you are not assigned to a team."
             ),
-            "Counts, form scores and load. Never their video: that stays on their phone.",
+            "Counts, form scores and load. Never video: the camera never records.",
             (
                 "Milestone messages to your athletes go out signed with your "
                 "name, automatically, on the day they earn one."

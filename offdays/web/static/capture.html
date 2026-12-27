@@ -413,9 +413,6 @@
         cannot see it, and it is deleted the moment you leave this screen.
       </div>
 
-      <button class="secondary" id="review-save" style="margin-top:10px">
-        Save to my phone
-      </button>
 
     </div>
   </section>
@@ -524,9 +521,12 @@ import {
   enablePush, enqueue, flush, onConnectivityChange, pendingCount,
   registerServiceWorker, takeSlot, topUp,
 } from './offline.js';
+// No SessionRecorder: the camera never records. The owner's rule (2026-12)
+// is that no video of a child is made at all, not even one kept on the phone,
+// so the old "watch it back" recording is gone. `recorder` below stays null
+// and the review screen is never offered. tests/test_no_player_video.py.
 import {
-  SessionRecorder, buildMarkers, drawPose, formatBytes, isSupported as canRecord,
-  poseAt,
+  buildMarkers, drawPose, formatBytes, poseAt,
 } from './review.js';
 
 const CLIENT_VERSION = 'web-0.1.0';
@@ -1157,7 +1157,7 @@ const FEELINGS = [
 const AW = { i: 0, on: false };
 const AW_STEPS = [
   { title: (p) => `Hi ${esc((p.display_name || '').split(' ')[0] || 'there')}`,
-    body: (p, ob) => `<p>${esc(ob.promise || 'Your phone counts your reps. The video never leaves it; your coach sees the numbers.')}</p>
+    body: (p, ob) => `<p>${esc(ob.promise || 'Your phone counts your reps. The camera never records; only the counts leave your phone, and that is what your coach sees.')}</p>
       <p class="small muted">Your parent set this up for you. Same link signs you in all season, on any phone.</p>` },
   { title: () => 'How it works',
     body: () => `<ol style="padding-left:20px;margin:0;line-height:1.7">
@@ -2587,13 +2587,6 @@ async function startSession() {
     );
   }
 
-  // Recorded to memory so the athlete can watch it back. Never uploaded, and
-  // released the moment they leave the review screen.
-  if (canRecord() && stream) {
-    recorder = new SessionRecorder(stream);
-    if (!recorder.start(startedAt)) recorder = null;
-  }
-
   setupGate = null;
   holdWatch = new HoldWatch();
   formCoach = FORM_CUES_ON && !soundCounter && FormCoach.supports(activeDrill) ? new FormCoach(activeDrill) : null;
@@ -3335,20 +3328,6 @@ $('review-scrub').addEventListener('input', () => {
 $('review-skeleton').addEventListener('change', paintOverlay);
 $('review-video').addEventListener('ended', () => {
   $('review-play').textContent = 'Play';
-});
-
-$('review-save').addEventListener('click', () => {
-  // Saving puts the file on the athlete's own device. It is their video of
-  // themselves, and nothing about it reaches a server either way.
-  const blob = recorder && recorder.blob();
-  if (!blob) return;
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `${activeDrill ? activeDrill.key : 'session'}-${Date.now()}.${
-    (recorder.mimeType || '').includes('mp4') ? 'mp4' : 'webm'}`;
-  link.click();
-  // Revoked on the next tick so the download has started but nothing lingers.
-  setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
 });
 
 $('review-close').addEventListener('click', async () => {

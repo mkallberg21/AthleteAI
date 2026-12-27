@@ -138,11 +138,12 @@ class TestNoScreenOffersIt:
         assert "review-send" not in capture and "/api/clips" not in capture
         assert "Send this one to my coach" not in capture
 
-    def test_a_player_can_still_watch_their_own_session_on_the_phone(self):
+    def test_a_player_cannot_keep_a_video_of_themselves_either(self):
+        """Self-review was removed: no recording is made, so none can be saved or sent."""
         capture = page("capture.html")
-        assert 'id="r-review"' in capture and "Save to my phone" in capture
+        assert "Save to my phone" not in capture and "new SessionRecorder" not in capture
         review = page("review.js")
-        assert "fetch(" not in review and "api(" not in review, "self-review stays on the phone"
+        assert "fetch(" not in review and "api(" not in review, "review.js stays off the network"
 
     def test_the_dashboard_has_no_clips_from_players(self):
         coach = page("coach.html")
@@ -183,3 +184,34 @@ class TestThePagesSayTheSame:
         for gone in ("clip sharing", "one exception", "single exception", "chooses to send", "chose to send",
                      "whether a clip may be sent"):
             assert gone not in text, (rel, gone)
+
+
+class TestTheCameraNeverRecords:
+    """No video of a child is made at all, not even one kept on the phone.
+
+    The training page once recorded each session to memory so the athlete
+    could watch it back and save the file. A saved file is a video of a child
+    that can be sent anywhere, and every page says the camera never records,
+    so the recording is gone. review.js keeps only the pose helpers.
+    """
+
+    def test_the_training_page_makes_no_recording(self):
+        html = page("capture.html")
+        for banned in ("new SessionRecorder", "new MediaRecorder", "Save to my phone", "review-save"):
+            assert banned not in html, banned
+        assert "link.download" not in html
+
+    def test_no_athlete_page_can_record(self):
+        for name in ("capture.html", "index.html", "parent.html", "help.html"):
+            assert "MediaRecorder" not in page(name).replace("browser without MediaRecorder", ""), name
+
+    def test_the_old_promise_is_gone_everywhere_a_family_reads(self):
+        old = re.compile(r"video (never leaves|stays on)", re.I)
+        for name in ("index.html", "parent.html", "capture.html", "support.html", "help-menu.json",
+                     "manifest.webmanifest"):
+            assert not old.search(page(name)), name
+        for rel in ("offdays/invites.py", "offdays/onboarding.py", "offdays/i18n.py",
+                    "offdays/assets/parent_guide/guide.html", "ops/help-menu.md",
+                    "mobile/STORE_LISTING.md", "mobile/APP_STORE_ANSWERS.md", "mobile-expo/app.json"):
+            assert not old.search((ROOT / rel).read_text(encoding="utf-8")), rel
+

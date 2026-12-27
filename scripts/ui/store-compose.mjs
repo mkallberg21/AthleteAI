@@ -22,7 +22,7 @@ const SHOTS = [
   ['softball', 'athlete-top', 'SOFTBALL', 'Training amounts<br>set for your age'],
   ['hockey', 'athlete-challenges', 'HOCKEY', 'Weekly challenges<br>and team goals'],
   ['cheer', 'athlete-top', 'CHEER, DANCE, GYMNASTICS', 'Every rep counted.<br>Never judged on looks.'],
-  ['football', 'parent-top', 'FOR PARENTS', 'You decide.<br>Video stays on the phone.'],
+  ['football', 'parent-top', 'FOR PARENTS', 'You decide.<br>The camera never records.'],
 ];
 
 const b = await chromium.launch();

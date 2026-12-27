@@ -42,7 +42,7 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>0FFDAYS uses the camera to count your reps. The video stays on your phone: it is never uploaded or saved anywhere else.</string>
+	<string>0FFDAYS uses the camera to count your reps. The camera never records: no video or photo is saved or sent anywhere.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>0FFDAYS listens for the ball hitting the wall to count your reps. Audio is analysed on your phone and is never recorded or sent anywhere.</string>
 	<key>NSMotionUsageDescription</key>

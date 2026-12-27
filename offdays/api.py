@@ -276,8 +276,8 @@ app = FastAPI(
     title="0FFDAYS",
     version=__version__,
     description=(
-        "On-device training analysis for youth athletes. Video never leaves the "
-        "athlete's phone; this API handles derived counts, scoring, and coach "
+        "On-device training analysis for youth athletes. The camera never records; "
+        "only counts leave the athlete's phone. This API handles derived counts, scoring, and coach "
         "reporting only."
     ),
     lifespan=_lifespan,

@@ -296,8 +296,8 @@ class TestTheAthleteGetsAShorterOne:
 
     def test_the_promise_is_stated_before_anyone_films_a_child(self, program, athlete):
         promise = O.athlete_progress(program["store"].conn, athlete["id"])["promise"]
-        assert "never leaves" in promise
-        assert "not to your coach" in promise
+        assert "never records" in promise
+        assert "to your coach" in promise
 
     def test_the_install_step_is_left_for_the_browser_to_answer(self, program, athlete):
         """Only the browser knows, so the server reports it undone rather than
@@ -486,7 +486,7 @@ class TestWhatAParentHasToDecide:
 
     def test_the_promise_is_shown_before_the_decision(self, family):
         result = O.parent_progress(family["store"].conn, family["guardian"]["guardian_id"])
-        assert "never leaves" in result["promise"]
+        assert "never records" in result["promise"]
 
     def test_what_they_can_always_do_is_stated_not_made_into_tasks(self, family):
         """None of it is something to complete; all of it is worth knowing."""

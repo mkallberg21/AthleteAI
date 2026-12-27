@@ -3454,7 +3454,7 @@ class TestAthleteOnboardingEndpoint:
         body = client.get(
             "/api/me/onboarding", headers=program["athletes"][0]["headers"],
         ).json()
-        assert "never leaves" in body["promise"]
+        assert "never records" in body["promise"]
 
     def test_one_session_finishes_it(self, client, program):
         athlete = program["athletes"][0]

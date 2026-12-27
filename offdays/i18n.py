@@ -80,11 +80,11 @@ STRINGS: dict[str, dict[str, str]] = {
         ES: "Entrenar en la aplicación",
     },
     "consent.participation.why": {
-        EN: ("Your athlete can record drills and their counts are shared with "
-             "their coach. Video is analysed on their phone and never uploaded."),
-        ES: ("Su hijo o hija puede grabar ejercicios y sus resultados se "
-             "comparten con su entrenador. El video se analiza en el teléfono "
-             "y nunca se sube a internet."),
+        EN: ("Your athlete can do drills and their counts are shared with "
+             "their coach. The camera never records; only the counts leave the phone."),
+        ES: ("Su hijo o hija puede hacer ejercicios y sus resultados se "
+             "comparten con su entrenador. La cámara nunca graba; solo los "
+             "conteos salen del teléfono."),
     },
     "consent.leaderboard_name.label": {
         EN: "Show their full name on team leaderboards",

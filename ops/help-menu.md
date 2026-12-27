@@ -176,9 +176,10 @@ Buttons:
 ### Privacy and data
 
 **P1: Can anyone see the videos?**
-> No. Training video never leaves the phone. The camera is only used on the phone
-> to count reps. Video isn't uploaded, stored, or sent to us, a coach or anyone
-> else, and an athlete can't send video to a coach.
+> No. There are no videos of athletes. The camera never records: it is used live
+> on the phone to count reps, and no video or photo is made, saved or sent to us,
+> a coach or anyone else. Only the counts leave the phone. Athletes can't record
+> or send video of themselves.
 
 **P2: What information do you collect?**
 > - The athlete's name and birth year (not their full birthday)

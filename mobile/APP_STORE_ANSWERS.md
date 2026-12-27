@@ -137,15 +137,14 @@ No "kids", "children" or "youth" anywhere in it (guideline 2.3.8, see section 1)
 - **Category:** Sports. Secondary: Health & Fitness.
 - **Keywords:** lacrosse,soccer,basketball,volleyball,softball,baseball,hockey,football,cheer,dance,reps,drills
   (95 of Apple's 100 characters. Every sport in the app has drills; the listing should not read as lacrosse only.)
-- **Promotional text:** Prop your phone up, pick a drill, and it counts your reps. Your coach sees the work. Your
-  video never leaves your phone.
+- **Promotional text:** Prop your phone up, pick a drill, and it counts your reps. Your coach sees the work. The
+  camera never records.
 - **Description:**
 
 > Train on your own and get credit for it. Prop your phone up, pick a drill, and 0FFDAYS counts your reps with the
 > camera. Your coach sees that you put the work in.
 >
-> Your video never leaves your phone. It is analysed on the device and is not uploaded or stored. Only the counts
-> are sent: which drill, how many reps, which hand, how long.
+> The camera never records. No video or photo is made, saved or sent. Only the counts leave the phone: which drill, how many reps, which hand, how long.
 >
 > Built for clubs and families. A parent or guardian signs up first, decides whether their athlete can train, and
 > sends them a sign-in link. Nothing starts until they say yes. Parents see their own athlete's progress and

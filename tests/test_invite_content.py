@@ -64,7 +64,7 @@ class TestItAnswersTheThreeQuestions:
         assert "Works on a phone or a tablet." in text and "<b>Works on a phone or a tablet.</b>" in html
         assert "Any phone or tablet with a camera and a web browser will do" in text
         assert "There is nothing to download" in text
-        assert "own phone or tablet" in text and "never leaves the phone or tablet" in text
+        assert "own phone or tablet" in text and "leave the phone or tablet" in text and "camera never records" in text
         assert "sign-in link" in text and re.search(r"text or email to (\w+'s|that athlete's) phone or\s+tablet", text)
 
     def test_the_html_says_the_same_things_as_the_text(self, mail):

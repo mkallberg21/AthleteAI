@@ -1,7 +1,7 @@
 {
   "name": "0FFDAYS",
   "short_name": "0FFDAYS",
-  "description": "Count your training. Your video never leaves your phone.",
+  "description": "Count your training. The camera never records.",
   "start_url": "capture.html",
   "scope": "./",
   "display": "standalone",

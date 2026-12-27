@@ -16,7 +16,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "0FFDAYS uses the camera to count your reps. The video stays on your phone: it is never uploaded or saved anywhere else.",
+        "NSCameraUsageDescription": "0FFDAYS uses the camera to count your reps. The camera never records: no video or photo is saved or sent anywhere.",
         "NSMicrophoneUsageDescription": "0FFDAYS listens for the ball hitting the wall to count your reps. Audio is analysed on your phone and is never recorded or sent anywhere.",
         "NSMotionUsageDescription": "0FFDAYS uses your phone's motion sensors to check it is propped up steady while it counts.",
         "WKAppBoundDomains": [

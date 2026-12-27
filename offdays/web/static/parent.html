@@ -42,9 +42,10 @@
 
   <div class="card">
     <p class="privacy-note" style="margin:0">
-      <b>Your athlete's video never leaves their phone.</b> The app analyses it
-      on the device and uploads only counts: reps, which hand, how long.
-      Nobody at the club can watch footage, because none is ever sent.
+      <b>The camera never records.</b> The app looks at the picture live on
+      your athlete's phone to count, and only the counts leave the phone: reps,
+      which hand, how long. No video or photo is made, so there is nothing for
+      anyone at the club, or us, to see.
     </p>
   </div>
 
@@ -937,7 +938,7 @@ function pwStepsFor(me) {
     steps.push({
       key: `yes-${a.athlete_id}`, athlete: a, kind: 'yes',
       title: `Can ${first} train?`,
-      lede: `${first}'s phone counts the reps; the video never leaves it. Their coach sees numbers, never footage. Say yes and ${first} can train; say no and nothing is recorded. You can change this any time.`,
+      lede: `${first}'s phone counts the reps. The camera never records; only the counts leave the phone, and that is all their coach sees. Say yes and ${first} can train; say no and nothing is recorded. You can change this any time.`,
       done: () => yes, skippable: decided && !yes,
     });
     steps.push({

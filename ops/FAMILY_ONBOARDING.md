@@ -204,8 +204,8 @@ by the console transport. `GET /api/coach/guardian-invites` returns
 parent's inbox.** The import still says `emailed: 1`, meaning queued. The
 printed slips remain the real path for the pilot until that box is ticked.
 
-The email copy (`invites.compose`) leads with the privacy promise -- video
-never leaves the phone -- names the coach and the program, carries the link,
+The email copy (`invites.compose`) leads with the privacy promise -- the
+camera never records, only counts leave the phone -- names the coach and the program, carries the link,
 the code as a fallback, and the parent's rights (withdraw, export, delete).
 
 ## What the club is billed

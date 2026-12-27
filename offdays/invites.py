@@ -118,8 +118,8 @@ def _compose_base(
     """Subject, HTML and plain text for one invite (`also`: the parent's other children it covers).
 
     Written for someone who has never heard of the app and is being asked to
-    let it point a camera at their child. The promise -- the video never
-    leaves the phone -- is in the first paragraph, because that is the
+    let it point a camera at their child. The promise -- the camera never
+    records, only the counts leave the phone -- is in the first paragraph, because that is the
     question they have before any other.
     """
     first = athlete_name.split()[0] if athlete_name.strip() else "your athlete"
@@ -132,12 +132,12 @@ def _compose_base(
     why_text, why_html = _reasons(first, coach_name, many=False)
 
     text = (
-        f"{coach_name} at {org_name} uses 0FFDAYS so {first} can record "
+        f"{coach_name} at {org_name} uses 0FFDAYS so {first} can do "
         f"drills at home and get credit for the work.\n\n"
         + why_text +
-        f"The app counts reps on {first}'s own phone or tablet. The video never leaves "
-        f"the phone or tablet: it is not uploaded or stored anywhere. Their coach sees "
-        f"the numbers, never the footage.\n\n"
+        f"The app counts reps on {first}'s own phone or tablet. The camera never records: "
+        f"no video or photo is made, saved or sent. Only the counts leave the phone or tablet, "
+        f"and that is all their coach sees.\n\n"
         f"Nothing happens until you say so. Set up your parent account, decide "
         f"whether {first} can train, and the app gives you a sign-in link to "
         f"text or email to {first}'s phone or tablet.\n\n"
@@ -151,11 +151,11 @@ def _compose_base(
 
     html = (
         f"<p>{escape(coach_name)} at <b>{escape(org_name)}</b> uses 0FFDAYS so "
-        f"{escape(first)} can record drills at home and get credit for the work.</p>"
+        f"{escape(first)} can do drills at home and get credit for the work.</p>"
         + why_html +
-        f"<p>The app counts reps on {escape(first)}'s own phone or tablet. <b>The video never "
-        f"leaves the phone or tablet</b>: it is not uploaded or stored anywhere. Their coach "
-        f"sees the numbers, never the footage.</p>"
+        f"<p>The app counts reps on {escape(first)}'s own phone or tablet. <b>The camera never "
+        f"records</b>: no video or photo is made, saved or sent. Only the counts leave the phone "
+        f"or tablet, and that is all their coach sees.</p>"
         f"<p>Nothing happens until you say so. Set up your parent account, decide "
         f"whether {escape(first)} can train, and the app gives you a sign-in link "
         f"to text or email to {escape(first)}'s phone or tablet.</p>"
@@ -221,8 +221,8 @@ def _compose_family(firsts: list[str], *, org_name: str, coach_name: str, code: 
         f"{coach_name} at {org_name} uses 0FFDAYS so {names} can record drills at home and get credit for the "
         f"work.\n\n"
         + why_text +
-        f"The app counts reps on each athlete's own phone or tablet. The video never leaves the phone or tablet: it "
-        f"is not uploaded or stored anywhere. Their coach sees the numbers, never the footage.\n\n"
+        f"The app counts reps on each athlete's own phone or tablet. The camera never records: no video or photo "
+        f"is made, saved or sent. Only the counts leave the phone or tablet, and that is all their coach sees.\n\n"
         f"One parent account covers all of them. Set it up once, decide for each athlete whether they can train, "
         f"and the app gives you a separate sign-in link for each to text or email to that athlete's phone or "
         f"tablet.\n\n"
@@ -236,8 +236,9 @@ def _compose_family(firsts: list[str], *, org_name: str, coach_name: str, code: 
         f"<p>{escape(coach_name)} at <b>{escape(org_name)}</b> uses 0FFDAYS so {escape(names)} can record drills "
         f"at home and get credit for the work.</p>"
         + why_html +
-        f"<p>The app counts reps on each athlete's own phone or tablet. <b>The video never leaves the phone or "
-        f"tablet</b>: it is not uploaded or stored anywhere. Their coach sees the numbers, never the footage.</p>"
+        f"<p>The app counts reps on each athlete's own phone or tablet. <b>The camera never records</b>: no video "
+        f"or photo is made, saved or sent. Only the counts leave the phone or tablet, and that is all their coach "
+        f"sees.</p>"
         f"<p><b>One parent account covers all of them.</b> Set it up once, decide for each athlete whether they can "
         f"train, and the app gives you a separate sign-in link for each to text or email to that athlete's "
         f"phone or tablet.</p>"
