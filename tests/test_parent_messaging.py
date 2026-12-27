@@ -343,7 +343,7 @@ class TestThePreviewReadsRightWithoutAChild:
         m = client.post("/api/coach/families/invite-preview", headers=p["h"], json={"intro": ""}).json()
         assert "set up your athlete's training app" in m["subject"]
         assert "your's" not in m["text"] and "so your can" not in m["text"]
-        assert "so your athlete can record drills" in m["text"]
+        assert "so your athlete can do drills" in m["text"]
 
 
 class TestSendToEveryoneAtOnce:
@@ -373,7 +373,7 @@ class TestSendToEveryoneAtOnce:
         codes = set()
         for n in range(1, 24):
             m = by[f"parent{n}@example.com"]
-            assert m["subject"].endswith(f"set up Kid{n}'s training app") and f"so Kid{n} can record drills" in m["text"]
+            assert m["subject"].endswith(f"set up Kid{n}'s training app") and f"so Kid{n} can do drills" in m["text"]
             code = re.search(r"invite=([A-Z0-9-]{14})", m["text"]).group(1)
             codes.add(code)
             assert code in m["html"] and "Why we are doing this" in m["text"]

@@ -630,7 +630,7 @@ class TestACoachWhoJoinedSomebodyElsesProgram:
             joined["store"].conn, joined["coach"]["id"], program["org"],
         )["facts"])
         assert "signed with your name" in facts
-        assert "stays on their phone" in facts
+        assert "camera never records" in facts
 
     def test_the_scope_line_counts_only_their_own_athletes(self, joined, program):
         store = joined["store"]

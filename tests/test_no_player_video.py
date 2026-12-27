@@ -174,7 +174,7 @@ class TestThePagesSayTheSame:
 
     def test_the_help_page_has_no_exception(self):
         text = words("support.html")
-        assert "an athlete cannot send video to a coach" in text
+        assert "Athletes cannot record or send video of themselves" in text
         assert "exception" not in text
 
     @pytest.mark.parametrize("rel", ["mobile/STORE_LISTING.md", "mobile/APP_STORE_ANSWERS.md", "mobile/REVIEWER_NOTES.md",
