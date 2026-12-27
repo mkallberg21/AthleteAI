@@ -106,10 +106,32 @@ def ensure_model(cache: Path, name: str = "lite") -> Path:
     return model
 
 
+#: Audio codecs ffmpeg cannot decode. iPhones now write Apple's spatial-audio
+#: track (APAC) first and a plain AAC copy second; the default stream pick
+#: lands on APAC and the whole extraction dies.
+UNDECODABLE_AUDIO = {"apple_apac"}
+
+
+def audio_stream(path: Path) -> int | None:
+    """Index (among audio streams) of the first track ffmpeg can decode."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+         "stream=codec_name", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()
+    for i, codec in enumerate(out):
+        if codec.strip() not in UNDECODABLE_AUDIO:
+            return i
+    return None
+
+
 def extract_audio(path: Path, out: Path) -> int:
-    """Mono float32 at SAMPLE_RATE. Returns the number of samples."""
+    """Mono float32 at SAMPLE_RATE. Returns the number of samples (0 = no usable track)."""
+    idx = audio_stream(path)
+    if idx is None:
+        return 0
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-i", str(path), "-vn", "-ac", "1",
+        ["ffmpeg", "-v", "error", "-y", "-i", str(path), "-map", f"0:a:{idx}", "-vn", "-ac", "1",
          "-ar", str(SAMPLE_RATE), "-f", "f32le", str(out)],
         check=True,
     )

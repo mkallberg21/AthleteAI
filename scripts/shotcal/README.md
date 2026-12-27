@@ -342,6 +342,46 @@ Bench truth tools, when the net is hidden: `stickburst.py` (sky box above
 the head) and `handpeaks.mjs` (wrist speed from landmarks -- useless from
 behind, 1-6 peaks on 10-throw clips; kept as the measurement, not a tool).
 
+## Rep counts on labeled training clips (`repreplay.mjs`) -- first 21 clips
+
+The private clips repository (`training/clips/labels.csv`: drill, angle, reps
+or seconds, a form note) is replayed through the production `RepCounter`, the
+same one `capture.html` builds. Pose only; none of these drills has a sound spec.
+
+```
+"$CALPY" scripts/shotcal/extract.py <clips...> --out <extracted>      # once per clip
+.venv/Scripts/python.exe -c "import json; from offdays.drills import ALL_DRILLS; print(json.dumps([d.to_dict() for d in ALL_DRILLS]))" > specs.json
+node scripts/shotcal/repreplay.mjs --specs specs.json --labels labels.csv --in <extracted> --sweep
+```
+
+Each clip is marked by whether it was filmed from the angle the drill's own
+`setup_hint` asks for. A clip from another angle is replayed but is not
+evidence about a threshold (a knee angle seen head-on barely opens and closes).
+The sweep uses supported clips only, and calls nothing a change under
+`calibration.MIN_CLIPS` (6) per drill.
+
+First run, two teenagers, 2026-12-22 to 12-25: 21 clips, 10 from the drill's
+own angle, 4 of those exact and 6 within 10% (or 1).
+
+| drill (angle asked) | label | app | reading |
+|---|---|---|---|
+| push-up, squat, burpee, lunge (side) | 5, 5, 5, 10 | 5, 5, 5, 10 | right |
+| plank (side) | 25 s | 26 s | right within a second |
+| pull-up (front) | 2 | 3 | one extra on a struggling set |
+| split squat (side) | 10 | 6 | `up_threshold` 165 wants a locked knee; 144 gets 10 on this clip |
+| V-up (side) | 10 | 3 | `down_threshold` 60 wants a fold this athlete never reaches (p5 66); 80 gets 9 |
+| lateral bound (front) | 20 | 10 | exactly half: the counter fires once per left-and-right cycle, the drill says it counts each landing |
+| skater bound (front) | 12 | 3 | the same half-count, and the signal only just touches +-0.3 |
+
+Off-angle clips failed the way the geometry predicts (lunge, plank, burpee,
+dead hang and the volleyball approach filmed head-on). Their setup hints all
+say side-on; nothing to change in the counter for them.
+
+Verdict: no threshold moves yet; every drill has one supported clip and the
+floor is six. The two bounds are not a threshold question -- a counter that
+fires on one crossing per cycle cannot count single-leg landings -- and are the
+first candidate for a code change once more clips confirm the factor of two.
+
 ## What comes out, and what to do with it
 
 | Figure | Meaning | Action |
