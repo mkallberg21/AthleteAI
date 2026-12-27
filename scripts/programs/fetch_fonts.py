@@ -7,6 +7,7 @@ only notice once the document is printed.
 
 Run once; the output is cached and reused by build.py.
 """
+import os
 import base64, pathlib, re, subprocess
 
 HERE = pathlib.Path(__file__).parent
@@ -28,7 +29,8 @@ UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
 
 
 def get(url: str) -> bytes:
-    r = subprocess.run(["curl", "-sS", "--fail", "--cacert", CA,
+    ca = ["--cacert", CA] if os.path.exists(CA) else []  # the sandbox bundle; elsewhere the system store
+    r = subprocess.run(["curl", "-sS", "--fail", *ca,
                         "-A", UA, url], capture_output=True)
     if r.returncode:
         raise SystemExit(f"fetch failed: {url}\n{r.stderr.decode()[:400]}")

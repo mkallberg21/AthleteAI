@@ -26,7 +26,7 @@ SPORT = {
  "soccer": (
    "Touches are the currency, and they are counted for the first time here.",
    "Juggling, wall passing and first-touch work are what separate players at "
-   "this age, and they happen in gardens and car parks you never see.",
+   "this age, and they happen in backyards and parking lots you never see.",
    "heading, which this product refuses to count at all. See page four",
    'juggling in the garden'),
  "volleyball": (

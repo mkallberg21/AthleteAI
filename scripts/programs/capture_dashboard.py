@@ -26,7 +26,8 @@ import textwrap
 
 HERE = pathlib.Path(__file__).parent
 SHOTS = HERE / "shots"
-CHROME = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome"
+#: The sandbox path by default; OFFDAYS_CHROME points it at any Chromium elsewhere.
+CHROME = __import__("os").environ.get("OFFDAYS_CHROME", "/opt/pw-browsers/chromium-1194/chrome-linux/chrome")
 
 SCRIPT = """
 const {{ chromium }} = require('playwright');
@@ -96,14 +97,16 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--token", required=True, help="a coach or director token")
     ap.add_argument("--url", default="http://127.0.0.1:8811")
+    ap.add_argument("--sport", default="", help="write to shots/<sport>/, used by that sport's document")
     args = ap.parse_args()
 
-    SHOTS.mkdir(exist_ok=True)
+    shots = SHOTS / args.sport if args.sport else SHOTS
+    shots.mkdir(parents=True, exist_ok=True)
     js = SCRIPT.format(
         chrome=CHROME, url=args.url, token=args.token,
-        dash=str(SHOTS / "dashboard.png"),
-        nudge=str(SHOTS / "nudge.png"),
-        recog=str(SHOTS / "recognition.png"),
+        dash=str(shots / "dashboard.png"),
+        nudge=str(shots / "nudge.png"),
+        recog=str(shots / "recognition.png"),
     )
     # Run from the repo root so the local playwright install resolves.
     result = subprocess.run(
@@ -112,7 +115,7 @@ def main() -> int:
         print(textwrap.indent(result.stderr[-800:], "  "), file=sys.stderr)
         return 1
     print(result.stdout.strip())
-    for shot in sorted(SHOTS.glob("*.png")):
+    for shot in sorted(shots.glob("*.png")):
         print(f"  {shot.name:18} {shot.stat().st_size // 1024}KB")
     return 0
 

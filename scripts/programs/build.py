@@ -15,7 +15,8 @@ from offdays import demo as demo_mod  # noqa: E402
 from offdays import recognition  # noqa: E402
 
 HERE = pathlib.Path(__file__).parent
-CHROME = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome"
+#: The sandbox path by default; OFFDAYS_CHROME points it at any Chromium elsewhere.
+CHROME = __import__("os").environ.get("OFFDAYS_CHROME", "/opt/pw-browsers/chromium-1194/chrome-linux/chrome")
 _FONT_FILE = HERE / "fonts-inline.css"
 if not _FONT_FILE.exists():
     raise SystemExit("run fetch_fonts.py first -- the faces must be inlined, "
@@ -267,6 +268,10 @@ figure.shot { margin:14px 0 0; break-inside:avoid; }
 figure.shot img { width:100%; border-radius:var(--radius);
   border:1px solid var(--mist); display:block; }
 figure.shot.half img { max-width:100%; }
+/* The nudge list and the recognition panel sit side by side: each is a tall
+   phone-width card, and stacked they each took a page of their own. */
+.shotpair { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; break-inside:avoid; }
+.shotpair figure.shot img { max-height:4.3in; object-fit:cover; object-position:top; }
 figure.shot figcaption { font-size:8.6pt; color:var(--slate); margin-top:7px;
   max-width:6.1in; line-height:1.45; }
 footer { margin-top:20px; padding-top:9px; border-top:1px solid var(--mist);
@@ -344,11 +349,11 @@ def page(data, copy, logo, has_logo):
         listed = cols[0] if len(cols) == 1 else \
             f'{", ".join(cols[:-1])} and {cols[-1]}'
         ball_note = (
-            f'<p>Ball drills find the ball by colour, size and motion at once, '
+            f'<p>Ball drills find the ball by color, size and motion at once, '
             f'and the size is checked against the athlete\'s own body, so '
             f'something orange in the background is not a ball. This sport is '
             f'set up for {e(listed)}. If an athlete owns something else, they '
-            f'can show the app their ball and it learns the colour in two '
+            f'can show the app their ball and it learns the color in two '
             f'seconds.</p>'
             + ('<p>In this sport the ball is optional. The repetitions are '
                'counted from the athlete\'s own movement, and the ball is used '
@@ -362,9 +367,13 @@ def page(data, copy, logo, has_logo):
     _pools = sorted(len(m.bodies) for m in recognition.MILESTONES)
     wordings = (f"{_pools[0]} to {_pools[-1]}" if _pools[0] != _pools[-1]
                 else str(_pools[0]))
-    shot_top = data_uri(SHOTS / "dashboard.png")
-    shot_nudge = data_uri(SHOTS / "nudge.png")
-    shot_recog = data_uri(SHOTS / "recognition.png")
+    # A sport's own dashboard (seeded with that sport's drills) when it has been
+    # captured, so a dance director does not read about another sport's drill.
+    sport_shots = SHOTS / d["sport"]
+    shots = sport_shots if (sport_shots / "dashboard.png").exists() else SHOTS
+    shot_top = data_uri(shots / "dashboard.png")
+    shot_nudge = data_uri(shots / "nudge.png")
+    shot_recog = data_uri(shots / "recognition.png")
     chips = "".join(f'<span class="chip">{e(p["label"])}</span>'
                     for p in d["positions"])
     # Five sports here have no skill drills at all, and that is the product's
@@ -412,22 +421,22 @@ def page(data, copy, logo, has_logo):
   <div class="tiles">
     {tile(len(own) + len(gen), "drills available")}
     {tile(n_pos, "position plans")}
-    {tile(f'{d["explosive_min"]}–{d["explosive_max"]}%', "explosive share of a plan")}
+    {tile(f'{d["explosive_min"]}%' if d["explosive_min"] == d["explosive_max"] else f'{d["explosive_min"]} to {d["explosive_max"]}%', "explosive share of a plan")}
     {tile(d["film_topics"], "film topics ready")}
   </div>
   <div class="claim">
-    <q>Coaches see data.<br><em>Nobody sees video.</em></q>
-    <p class="sub">Not as a promise. There is no endpoint in this product that
-    accepts video and no column that could store an image, and the build fails
-    if anyone adds one.</p>
+    <q>Coaches see data.<br><em>The camera never records.</em></q>
+    <p class="sub">Not as a promise. No video or photo of an athlete is ever
+    made, there is no way for an athlete to send one, and the build fails if
+    anyone adds one.</p>
   </div>
   <div class="steps">
     <div class="step"><div class="n">01</div><h4>They prop up a phone</h4>
       <p>Against a water bottle, a fence, anything. Any angle. No mount, no
       wearable, no second person.</p></div>
     <div class="step"><div class="n">02</div><h4>The phone does the counting</h4>
-      <p>Pose analysis runs in the browser, on their device, as they move. The
-      video is never uploaded and never stored.</p></div>
+      <p>Pose analysis runs live in the browser, on their device, as they move.
+      The camera never records: no video or photo is made, saved or sent.</p></div>
     <div class="step"><div class="n">03</div><h4>You get the number</h4>
       <p>Repetitions, range of motion, which hand. Enough to coach from, and
       nothing you would have to defend to a parent.</p></div>
@@ -467,10 +476,11 @@ def page(data, copy, logo, has_logo):
     repetitions and a timestamp. No video or photo is made, no clip stored anywhere, no
     footage of a minor sitting in anyone's cloud, and nothing for you or us to
     lose.</p>
-    <p style="margin-top:8px">This is not a policy we promise to keep. There is no
-    endpoint in the product that accepts video and no column in the database that
-    could store an image, and a test suite fails the build if anybody ever adds
-    one. <strong>Coaches see data. Nobody sees video.</strong></p>
+    <p style="margin-top:8px">This is not a policy we promise to keep. Nothing in
+    the product records an athlete, no route accepts an athlete's video, and a
+    test suite fails the build if anybody ever adds one. The only video in the
+    app is film a coach chooses for the team. <strong>Coaches see data. The
+    camera never records.</strong></p>
   </div>
 </section>
 
@@ -559,13 +569,14 @@ def page(data, copy, logo, has_logo):
   today. Not a wall of charts to interpret, because the dashboard does the reading
   and hands you names.</p>
   <figure class="shot"><img src="{shot_top}" alt="The coach dashboard">
-  <figcaption>The real screen, filled with demonstration data. The line under
-  the filters is on the dashboard itself, not just in this document: there is
-  no video here, because there is no video anywhere.</figcaption></figure>
-  <p>Note what the top of that screen is. Not participation, not a
-  leaderboard: <strong>two athletes to keep an eye on</strong>, one whose
-  throwing volume jumped 172% in a week and one who has trained seventeen days
-  without a rest day. The numbers are underneath, where numbers belong.</p>
+  <figcaption>The real screen, filled with made-up demonstration data for this
+  sport. There is no video of athletes anywhere on it, because the camera never
+  records.</figcaption></figure>
+  <p>Note what the top of that screen is. Not a leaderboard: <strong>Before
+  practice</strong>, the few things worth knowing before practice
+  starts, such as who has not checked in on this week's assignment or whose
+  workload jumped, and <strong>Needs your attention</strong>, the athletes who
+  have gone quiet. The headline numbers sit beside them, where numbers belong.</p>
 </section>
 
 <section class="break">
@@ -615,11 +626,12 @@ def page(data, copy, logo, has_logo):
     </div>
   </div>
 
+  <div class="shotpair">
   <figure class="shot half"><img src="{shot_nudge}" alt="The nudge list">
-  <figcaption>The same list carries "needs a rest day" alongside "quiet 10+
-  days". An athlete training too much and one training too little are both
-  athletes to speak to, and the product will not pretend only one of those is
-  a problem.</figcaption></figure>
+  <figcaption>One tap opens the list: who has gone quiet and for how long, with a
+  single button to message them. The same list flags an athlete who needs a rest
+  day, because training too much and training too little both deserve a
+  word.</figcaption></figure>
 
   <figure class="shot half"><img src="{shot_recog}" alt="Recognition settings">
   <figcaption>Every milestone ships with wordings you are meant to replace,
@@ -627,15 +639,34 @@ def page(data, copy, logo, has_logo):
   them thinks "I would say that differently", which is the point. The count
   beside each box is checked against your squad, so if you have more athletes
   than ways of saying it, the screen tells you rather than two parents finding
-  out in a car park.</figcaption></figure>
+  out in a parking lot.</figcaption></figure>
+  </div>
 </section>
 
 <footer>
   <span>0FFDAYS · {e(label)} · for program directors</span>
-  <span>Counts, not footage.</span>
+  <span>Counts only. The camera never records.</span>
 </footer>
 </div>
 </body></html>"""
+
+
+#: The catalog keeps some British spellings in position names and drill text.
+#: The documents are American, so the visible text is mapped here, outside
+#: <style> (the inlined fonts are base64 and must not be touched).
+AMERICAN = {"Centres": "Centers", "Centre": "Center", "centre": "center", "Defence": "Defense",
+            "defence": "defense", "colours": "colors", "colour": "color", "Colour": "Color",
+            "travelling": "traveling", "travelled": "traveled", "practise": "practice",
+            "car parks": "parking lots", "car park": "parking lot"}
+
+
+def american(doc: str) -> str:
+    import re as _re
+    parts = _re.split(r"(<style[\s\S]*?</style>)", doc)
+    for i in range(0, len(parts), 2):
+        for uk, us in AMERICAN.items():
+            parts[i] = _re.sub(rf"\b{uk}\b", us, parts[i])
+    return "".join(parts)
 
 
 def main():
@@ -651,7 +682,7 @@ def main():
             print(f"  !! no copy for {key}")
             continue
         src = out / f"{key}-build.html"
-        src.write_text(page(d, SPORT[key], logo, has_logo))
+        src.write_text(american(page(d, SPORT[key], logo, has_logo)))
         pdf = out / f"0FFDAYS-{key.replace('_','-')}-program.pdf"
         subprocess.run([
             CHROME, "--headless", "--disable-gpu", "--no-sandbox",
