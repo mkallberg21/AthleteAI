@@ -508,8 +508,8 @@ PAGES.append(("how-it-works", text_page_with_image_section(
             "color": DARK_TEXT
         },
         {
-            "title": "All video stays on the phone",
-            "text": "Pose detection runs entirely on the device. No video is uploaded. "
+            "title": "The camera never records",
+            "text": "Pose detection runs live on the device. No video or photo is made, saved or sent. "
                     "Only derived counts — rep count, hand, timing, confidence, range of motion — "
                     "leave the phone. The athlete's privacy is protected by design.",
             "size": 14,

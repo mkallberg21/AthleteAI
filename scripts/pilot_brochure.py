@@ -219,14 +219,14 @@ def build(shots: pathlib.Path, webp: dict[str, str] | None) -> str:
     add("""<section class="page dark">
       <p class="eyebrow">Why this one is different</p>
       <div class="rule"></div>
-      <h2 style="color:#fff">The video never leaves the phone.</h2>
+      <h2 style="color:#fff">The camera never records.</h2>
       <p class="pull">Not "encrypted in transit". Not "deleted after 30 days".
-      It is never sent.</p>
-      <p>An athlete props their phone against a bag and records a wall-ball set.
+      It is never made.</p>
+      <p>An athlete props their phone against a bag and does a wall-ball set.
       The pose analysis runs in the browser, on the device, while they train.
       What reaches the club is a row of numbers: how many reps, which hand,
       how consistent the tempo, how the range of motion held up as they tired.
-      The footage stays in the camera buffer and is gone when the screen closes.</p>
+      No video or photo is made: each frame is read and dropped as it arrives.</p>
       <p>This is enforced by the shape of the system rather than by a policy
       page: no endpoint in the product accepts an athlete's video, and no column
       in the database stores one. A coach cannot request footage, because there

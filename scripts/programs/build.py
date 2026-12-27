@@ -462,9 +462,9 @@ def page(data, copy, logo, has_logo):
 <section class="avoid">
   <div class="panel dark">
     <h3>The part that matters to whoever signs your policies</h3>
-    <p><strong>The video never leaves the phone.</strong> Pose analysis runs in the
+    <p><strong>The camera never records.</strong> Pose analysis runs live in the
     browser on the athlete's own device. What reaches our servers is a number of
-    repetitions and a timestamp. There is no upload, no clip stored anywhere, no
+    repetitions and a timestamp. No video or photo is made, no clip stored anywhere, no
     footage of a minor sitting in anyone's cloud, and nothing for you or us to
     lose.</p>
     <p style="margin-top:8px">This is not a policy we promise to keep. There is no
