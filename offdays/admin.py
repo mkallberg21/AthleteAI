@@ -342,6 +342,11 @@ class ProspectEditRequest(BaseModel):
     tier: str | None = Field(default=None, max_length=2)
     contact_verified: bool | None = None
     more_contacts: list[ProspectContact] | None = Field(default=None, max_length=20)
+    socials: dict[str, str] | None = Field(default=None, max_length=10)
+
+
+class FindSocialsRequest(BaseModel):
+    limit: int = Field(default=prospects_mod.FIND_BATCH, ge=1, le=200)
 
 
 class FollowUpRequest(BaseModel):
@@ -772,6 +777,13 @@ def make_router(get_store: Callable[[], Any], app: Any = None) -> Any:
         return Response(prospects_mod.to_csv(conn), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="0ffdays-prospects.csv"',
                                  "Cache-Control": "no-store"})
+
+    @router.post("/api/admin/prospects/find-socials")
+    def admin_prospects_find_socials(body: FindSocialsRequest, _: dict = Depends(operator),
+                                     conn: sqlite3.Connection = Depends(conn_of)) -> dict[str, Any]:
+        """Read the next clubs' websites for their social media links (offdays/socials.py). The page calls it again
+        until nothing is left, so no request runs long and a closed tab just stops where it was."""
+        return prospects_mod.find_socials(conn, body.limit)
 
     @router.put("/api/admin/prospects/{prospect_id}")
     def admin_prospect_edit(prospect_id: int, body: ProspectEditRequest, who: dict = Depends(operator),

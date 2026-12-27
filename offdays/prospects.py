@@ -35,6 +35,7 @@ from typing import Any
 from . import clock
 from . import crm as crm_mod
 from . import csv_safe
+from . import socials as socials_mod
 from . import sports as sports_mod
 
 STATUSES = (
@@ -62,6 +63,12 @@ _HEADERS = {
     "contact_phone": ("phone", "directorphone", "contactphone"),
     "website": ("website", "url", "site", "web"),
     "sport": ("sport",),
+    "soc_facebook": ("facebook", "facebookpage", "facebookurl", "fb"),
+    "soc_instagram": ("instagram", "instagramhandle", "instagramurl", "ig"),
+    "soc_x": ("x", "twitter", "xtwitter", "twitterx", "twitterhandle", "xhandle"),
+    "soc_tiktok": ("tiktok", "tiktokhandle"),
+    "soc_youtube": ("youtube", "youtubechannel"),
+    "soc_linkedin": ("linkedin",),
 }
 MAX_ROWS = 5000
 MAX_BYTES = 2_000_000
@@ -165,6 +172,7 @@ def parse(text: str, sport: str = "lacrosse", segment: str = "", size_note: str 
             "states": _states(get("states")), "contact_name": get("contact_name")[:120],
             "contact_email": email if _EMAIL.match(email) else "", "contact_phone": get("contact_phone")[:40],
             "website": _website(get("website"))[:300],
+            "socials": {k: v for k in socials_mod.PLATFORMS if (v := socials_mod.normalize(k, get("soc_" + k)))},
         }
         # The same name in states that do not overlap is two clubs ("Lax Dawgs" in CA, "Dawgs" in PA).
         same = groups.setdefault(key, [])
@@ -182,13 +190,14 @@ def parse(text: str, sport: str = "lacrosse", segment: str = "", size_note: str 
             have["gender"] = "both" if have["gender"] else row["gender"]
         for f in ("contact_name", "contact_email", "contact_phone", "website"):
             have[f] = have[f] or row[f]
+        have["socials"] = {**row["socials"], **have["socials"]}
     out = [r for same in groups.values() for r in same]
     return {"rows": out, "merged": merged, "skipped": skipped, "columns": sorted(cols)}
 
 
 def _listed(conn: sqlite3.Connection, key: str, states: list[str]) -> sqlite3.Row | None:
     """The club already on the list under this name: the one whose states overlap, or either has none."""
-    for old in conn.execute("SELECT id, states FROM prospects WHERE name_key = ? OR name_key LIKE ? ORDER BY id",
+    for old in conn.execute("SELECT id, states, socials FROM prospects WHERE name_key = ? OR name_key LIKE ? ORDER BY id",
                             (key, key.replace("%", "").replace("_", "") + " | %")):
         have = _states(old["states"])
         if not have or not states or set(have) & set(states):
@@ -212,11 +221,12 @@ def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", sou
                     r["key"] = f"{r['key']} | {min(r['states']) if r['states'] else '-'}"
                 conn.execute(
                     "INSERT INTO prospects (name, name_key, sport, gender, size_note, tier, ranked_teams, states, "
-                    "contact_name, contact_email, contact_phone, website, source, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "contact_name, contact_email, contact_phone, website, socials, source, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (r["name"], r["key"], r["sport"], r["gender"], r["size_note"], r["tier"], r["ranked_teams"],
                      states, r["contact_name"],
-                     r["contact_email"], r["contact_phone"], r["website"], source[:200], now, now))
+                     r["contact_email"], r["contact_phone"], r["website"], json.dumps(r["socials"]), source[:200],
+                     now, now))
                 added += 1
             else:
                 conn.execute(
@@ -225,9 +235,11 @@ def import_csv(conn: sqlite3.Connection, text: str, sport: str = "lacrosse", sou
                     "contact_name = CASE WHEN contact_name = '' THEN ? ELSE contact_name END, "
                     "contact_email = CASE WHEN contact_email = '' THEN ? ELSE contact_email END, "
                     "contact_phone = CASE WHEN contact_phone = '' THEN ? ELSE contact_phone END, "
-                    "website = CASE WHEN website = '' THEN ? ELSE website END, updated_at = ? WHERE id = ?",
+                    "website = CASE WHEN website = '' THEN ? ELSE website END, socials = ?, updated_at = ? WHERE id = ?",
                     (r["gender"], r["size_note"], r["tier"], r["ranked_teams"], states, r["contact_name"],
-                     r["contact_email"], r["contact_phone"], r["website"], now, old["id"]))
+                     r["contact_email"], r["contact_phone"], r["website"],
+                     # a sheet only fills platforms with nothing on the row, not even a deliberate "none"
+                     json.dumps({**r["socials"], **_socials(old["socials"])}), now, old["id"]))
                 updated += 1
     return {"added": added, "updated": updated, "merged": got["merged"], "skipped": got["skipped"],
             "columns": got["columns"]}
@@ -333,7 +345,45 @@ def clean_contacts(items: Any) -> list[dict[str, str]]:
     return out
 
 
-def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]], shared: Counter) -> dict[str, Any]:
+def _socials(raw: str | None) -> dict[str, str]:
+    """A stored {platform: address} map. A bad value reads as none rather than breaking the whole list."""
+    try:
+        got = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return {k: str(v) for k, v in got.items() if k in socials_mod.PLATFORMS} if isinstance(got, dict) else {}
+
+
+#: A found account that turns up on this many different club websites is the site builder's or a league's, not the
+#: club's, even if it is not on the list of known ones in offdays/socials.py.
+SHARED_ACCOUNT = 4
+
+
+def _found_shared(conn: sqlite3.Connection) -> Counter:
+    """How many different club websites each found account was read from."""
+    hosts: dict[str, set[str]] = {}
+    for site, raw in conn.execute("SELECT website, socials_found FROM prospects WHERE socials_found NOT IN ('', '{}')"):
+        for url in _socials(raw).values():
+            hosts.setdefault(url, set()).add(_host(site))
+    return Counter({u: len(h) for u, h in hosts.items()})
+
+
+def socials_of(r: sqlite3.Row, shared_found: Counter) -> dict[str, str]:
+    """What the list shows: what a person typed or a sheet held wins (an empty string there means "none", on purpose);
+    otherwise what was read off the club's own website, unless that account is on several clubs' sites."""
+    typed, found = _socials(r["socials"]), _socials(r["socials_found"])
+    out = {}
+    for k in socials_mod.PLATFORMS:
+        v = typed[k] if k in typed else found.get(k, "")
+        if k not in typed and v and shared_found[v] >= SHARED_ACCOUNT:
+            v = ""
+        if v:
+            out[k] = v
+    return out
+
+
+def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]], shared: Counter,
+         shared_found: Counter | None = None) -> dict[str, Any]:
     prog = programs.get((r["sport"], name_key(r["name"])))
     status = "signed_up" if prog else r["status"]
     ready, why = readiness(r["contact_name"], r["contact_email"], r["website"], bool(r["contact_verified_at"]),
@@ -348,12 +398,14 @@ def _row(r: sqlite3.Row, programs: dict[tuple[str, str], dict[str, Any]], shared
             "program": prog, "source": r["source"],
             "contact_verified": bool(r["contact_verified_at"]), "contact_verified_at": r["contact_verified_at"],
             "contact_verified_by": r["contact_verified_by"], "readiness": ready, "readiness_why": why,
-            "more_contacts": _more(r["more_contacts"])}
+            "more_contacts": _more(r["more_contacts"]),
+            "socials": socials_of(r, shared_found if shared_found is not None else Counter()),
+            "socials_checked": bool(r["socials_checked_at"])}
 
 
 def listing(conn: sqlite3.Connection) -> dict[str, Any]:
-    programs, shared = _signed_up(conn), _email_counts(conn)
-    rows = [_row(r, programs, shared) for r in conn.execute(
+    programs, shared, found = _signed_up(conn), _email_counts(conn), _found_shared(conn)
+    rows = [_row(r, programs, shared, found) for r in conn.execute(
         "SELECT * FROM prospects ORDER BY COALESCE(tier, 99), ranked_teams DESC, name COLLATE NOCASE, sport")]
     today = clock.now_utc().date().isoformat()
     counts = {k: 0 for k, _ in STATUSES}
@@ -367,8 +419,11 @@ def listing(conn: sqlite3.Connection) -> dict[str, Any]:
                    for k, n in sorted(Counter(p["sport"] for p in rows).items(), key=lambda kv: -kv[1])],
         "states": sorted({s for p in rows for s in _states(p["states"])}),
         "readiness": [{"key": k, "label": v} for k, v in READINESS],
+        "social_platforms": [{"key": k, "label": socials_mod.LABELS[k]} for k in socials_mod.PLATFORMS],
         "totals": {"all": len(rows), "with_contact": sum(1 for p in rows if p["contact_email"]),
                    "verified": sum(1 for p in rows if p["contact_verified"]),
+                   "with_social": sum(1 for p in rows if p["socials"]),
+                   "socials_to_check": sum(1 for p in rows if p["website"] and not p["socials_checked"]),
                    **{k: sum(1 for p in rows if p["readiness"] == k) for k, _ in READINESS},
                    "follow_up_due": sum(1 for p in rows if p["follow_up_on"] and p["follow_up_on"] <= today
                                         and p["status"] not in ("signed_up", "not_interested"))},
@@ -382,14 +437,26 @@ EDITABLE = ("status", "notes", "last_contacted_on", "follow_up_on", "contact_nam
 def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any], by: str = "") -> dict[str, Any] | None:
     """Change what the operator typed. `contact_verified` True ticks "Name and email checked" (by this admin, now),
     False clears it; changing the director's name or email clears it too, unless the same save ticks it again."""
-    before = conn.execute("SELECT contact_name, contact_email FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
+    before = conn.execute("SELECT contact_name, contact_email, socials FROM prospects WHERE id = ?",
+                          (prospect_id,)).fetchone()
     if before is None:
         return None
     verify = changes.pop("contact_verified", None)
     more = changes.pop("more_contacts", None)
+    socials = changes.pop("socials", None)
     sets: dict[str, Any] = {}
     if more is not None:
         sets["more_contacts"] = json.dumps(clean_contacts(more))
+    if socials is not None:
+        typed = _socials(before["socials"])
+        for k, v in (socials or {}).items():
+            if k not in socials_mod.PLATFORMS or v is None:
+                continue
+            v = str(v).strip()
+            if v and not socials_mod.normalize(k, v):
+                raise ProspectError(f"That {socials_mod.LABELS[k]} address does not look like a club's account.")
+            typed[k] = socials_mod.normalize(k, v) if v else ""
+        sets["socials"] = json.dumps(typed)
     for k, v in changes.items():
         if k not in EDITABLE or v is None:
             continue
@@ -438,7 +505,53 @@ def update(conn: sqlite3.Connection, prospect_id: int, changes: dict[str, Any], 
             conn.execute(f"UPDATE prospects SET {', '.join(f'{k} = ?' for k in sets)} WHERE id = ?",  # noqa: S608 - keys from EDITABLE
                          (*sets.values(), prospect_id))
     r = conn.execute("SELECT * FROM prospects WHERE id = ?", (prospect_id,)).fetchone()
-    return _row(r, _signed_up(conn), _email_counts(conn, r["contact_email"]))
+    return _row(r, _signed_up(conn), _email_counts(conn, r["contact_email"]), _found_shared(conn))
+
+
+FIND_BATCH = 40
+
+
+def find_socials(conn: sqlite3.Connection, limit: int = FIND_BATCH, workers: int = 16,
+                 find: Any = None) -> dict[str, Any]:
+    """Read the social media links off the next clubs' own websites, best prospects first, and remember them.
+
+    Each club is read once (`socials_checked_at`); a website shared by several rows (one club on two sports' lists) is
+    read once and its result copied. Found accounts sit in `socials_found`, apart from what a person typed, so they
+    never overwrite anything and a wrong one can be cleared by hand. The pages are read in parallel threads that touch
+    no database; the results are written here, on the request's own connection."""
+    find = find or socials_mod.find_on_site
+    limit = max(1, min(int(limit), 200))
+    rows = conn.execute(
+        "SELECT id, website FROM prospects WHERE website <> '' AND socials_checked_at = '' "
+        "ORDER BY COALESCE(tier, 99), ranked_teams DESC, id LIMIT ?", (limit,)).fetchall()
+    now = clock.now_utc().isoformat(timespec="seconds")
+    results: dict[str, dict[str, str]] = {}
+    to_read = []
+    for r in rows:
+        site = r["website"]
+        if site in results:
+            continue
+        done = conn.execute("SELECT socials_found FROM prospects WHERE website = ? AND socials_checked_at <> '' LIMIT 1",
+                            (site,)).fetchone()
+        if done is not None:
+            results[site] = _socials(done["socials_found"])
+        else:
+            results[site] = {}
+            to_read.append(site)
+    if to_read:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, len(to_read)))) as pool:
+            for site, got in zip(to_read, pool.map(find, to_read)):
+                results[site] = got or {}
+    found = 0
+    with conn:
+        for r in rows:
+            got = results.get(r["website"], {})
+            found += bool(got)
+            conn.execute("UPDATE prospects SET socials_found = ?, socials_checked_at = ? WHERE id = ?",
+                         (json.dumps(got), now, r["id"]))
+    left = conn.execute("SELECT COUNT(*) FROM prospects WHERE website <> '' AND socials_checked_at = ''").fetchone()[0]
+    return {"checked": len(rows), "read": len(to_read), "with_links": found, "left": left}
 
 
 def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
@@ -448,7 +561,8 @@ def remove(conn: sqlite3.Connection, prospect_id: int) -> bool:
 
 CSV_COLUMNS = ("club", "sport", "boys_girls", "tier", "size", "size_means", "states", "contact", "email",
                "ready_to_email", "name_and_email_checked", "phone", "website", "status",
-               "last_contacted", "follow_up", "signed_up_as", "other_contacts", "notes")
+               "last_contacted", "follow_up", "signed_up_as", "other_contacts",
+               *socials_mod.PLATFORMS, "notes")
 
 
 def to_csv(conn: sqlite3.Connection) -> str:
@@ -466,5 +580,6 @@ def to_csv(conn: sqlite3.Connection) -> str:
             p["follow_up_on"], (p["program"] or {}).get("name", ""),
             "; ".join(" ".join(x for x in (c["name"], f"({c['role']})" if c["role"] else "", c["email"], c["phone"]) if x)
                       for c in p["more_contacts"]),
+            *(p["socials"].get(k, "") for k in socials_mod.PLATFORMS),
             p["notes"])])
     return buf.getvalue()

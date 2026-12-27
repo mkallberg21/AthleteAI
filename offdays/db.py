@@ -1247,6 +1247,12 @@ CREATE TABLE IF NOT EXISTS prospects (
     -- Other people at the club (offdays/prospects.py): a JSON list of {name, role, email, phone}. The director above
     -- stays the one contact that "Ready to email" and "Name and email checked" are about.
     more_contacts     TEXT NOT NULL DEFAULT '[]',
+    -- Social media accounts (offdays/prospects.py, offdays/socials.py): {platform: address}. `socials` is what a person
+    -- typed or a sheet held ("" = none, on purpose); `socials_found` is what was read off the club's own website on
+    -- `socials_checked_at`. What a person typed always wins.
+    socials           TEXT NOT NULL DEFAULT '{}',
+    socials_found     TEXT NOT NULL DEFAULT '{}',
+    socials_checked_at TEXT NOT NULL DEFAULT '',
     created_at        TEXT NOT NULL,
     updated_at        TEXT NOT NULL
 );
@@ -1696,6 +1702,9 @@ ADDED_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("contact_verified_at", "TEXT NOT NULL DEFAULT ''"),
         ("contact_verified_by", "TEXT NOT NULL DEFAULT ''"),
         ("more_contacts", "TEXT NOT NULL DEFAULT '[]'"),
+        ("socials", "TEXT NOT NULL DEFAULT '{}'"),
+        ("socials_found", "TEXT NOT NULL DEFAULT '{}'"),
+        ("socials_checked_at", "TEXT NOT NULL DEFAULT ''"),
     ],
     "org_invoices": [
         ("number", "TEXT NOT NULL DEFAULT ''"),
