@@ -1702,7 +1702,10 @@ GEN_SIDE_PLANK = DrillSpec(
     ),
     scoring=ScoringSpec(xp_per_rep=0.0, xp_per_minute=28.0),
     validation=ValidationSpec(min_reps=0),
-    setup_hint="Facing the camera, on one forearm, whole body in frame.",
+    # Side-on, not head-on: from the head or feet end the body is foreshortened
+    # and pose found it in 22% of a labeled clip (0 s timed); side-on, the
+    # whole length runs across the screen and the same hold timed exactly.
+    setup_hint="Side-on to the phone, on one forearm, whole body across the screen from head to feet.",
     quality=QualitySpec(
         target_rom=1.0,
         tempo_min_ms=1_000,
