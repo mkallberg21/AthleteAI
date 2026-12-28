@@ -16,6 +16,8 @@ Status: **Met** (code and test), **Gap** (we know what to build), **Counsel** (a
 | The method of consent is "verifiable" | **Counsel** + Gap | The invite link is emailed to the roster's parent address; nothing proves who opened it (README limitation 27, options in `ops/GUARDIAN_VERIFICATION.md`). "Email plus" is allowed only when nothing is disclosed to third parties, and whether the club counts as one is the question for counsel | none yet |
 | The notice lists everything collected from a child, why, and who sees it | Met | `offdays/web/static/privacy.html` (health reports and the camera added 2026-12-22) | `tests/test_compliance.py` |
 | Whether adding those two rows needs parents told again | **Counsel** | `offdays/web/static/privacy.html` "Changes" section | none |
+| The notice names persistent identifiers (the sign-in key on the device, the internet address) and why they are used | Met | `offdays/web/static/privacy.html` (added 2026-12-28, after the FTC's December 22 warning letters on this point) | `tests/test_compliance.py` |
+| Internet addresses in the web server's logs and the failed sign-in counter have a stated time limit | **Gap** | `offdays/throttle.py` forgets a quiet address after 15 minutes but only when the next failure is recorded; nginx and container log retention on the server is not written down | none yet |
 | Parents can review, delete and withdraw consent | Met | Parent portal; `offdays/web/static/delete-account.html` | `tests/test_guardian_account_deletion.py`, `tests/test_delete_account_page.py` |
 | A written retention policy with a time limit for each kind of child data | Met for timings, health reports, the access log and sent mail | `offdays/web/static/privacy.html` "How long we keep it" | `tests/test_compliance.py`, `tests/test_retention_job.py` |
 | No keeping a child's data indefinitely | **Gap** | Session results are kept "while the athlete is in a program, and until deleted". Needs a decision: delete them a set time after the athlete's last season ends | none yet |
@@ -39,7 +41,7 @@ marked met.
 | Consumer health data laws (Washington's My Health My Data Act, Nevada's) | Soreness and pain reports are health data; these laws want their own consent and policy | **Counsel**, high priority |
 | New York Child Data Protection Act | Users under 18 in New York | **Counsel** |
 | Texas SCOPE Act | Minors in Texas | **Counsel** |
-| App store accountability acts (Texas, Utah, Louisiana) | The app will be in the stores; the stores pass an age signal developers must honor | **Gap** before store launch |
+| App store accountability acts (Texas, Utah, Louisiana; California's age signal law from January 1, 2027; Alabama HB161, enforcement paused until its rules are adopted) | The app will be in the stores; the stores pass an age signal developers must honor | **Gap** before store launch |
 | Age-appropriate design codes (California, enjoined in court; Maryland; Vermont) | Design duties for minors | **Counsel** |
 
 ## App stores

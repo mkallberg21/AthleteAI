@@ -325,7 +325,7 @@
    "id": "P2",
    "title": "What information do you collect?",
    "buttons": [],
-   "body": "- The athlete's name and birth year (not their full birthday)\n- The parent's name, email and mobile number\n- Training results: which drill, how many reps, which hand, how long and when\n- Soreness or pain an athlete reports, and how they feel on a check-in, so\n  training eases or stops when something hurts\n\nWe don't ask for a child's address, school, photo, precise location or social\nmedia. The camera picture, microphone sound and motion readings are processed\non the phone and not sent. There's no advertising, no selling of data, and no tracking across other\napps or sites.\n\nFull details are in our Privacy Policy: https://app.0ffdays.com/app/privacy.html",
+   "body": "- The athlete's name and birth year (not their full birthday)\n- The parent's name, email and mobile number\n- Training results: which drill, how many reps, which hand, how long and when\n- Soreness or pain an athlete reports, and how they feel on a check-in, so\n  training eases or stops when something hurts\n- A sign-in key saved on the phone, and the internet address it connects\n  from, to keep you signed in and to stop anyone guessing codes\n\nWe don't ask for a child's address, school, photo, precise location or social\nmedia. The camera picture, microphone sound and motion readings are processed\non the phone and not sent. There's no advertising, no selling of data, and no tracking across other\napps or sites.\n\nFull details are in our Privacy Policy: https://app.0ffdays.com/app/privacy.html",
    "kind": "answer"
   },
   "P3": {

@@ -75,6 +75,14 @@ class TestTheNoticeListsWhatIsCollected:
         assert "Soreness or pain an athlete reports" in page
         assert "The camera picture" in page and "is not recorded or sent" in page
 
+    def test_persistent_identifiers_are_on_the_notice(self):
+        # COPPA counts a persistent identifier (a sign-in key, an internet address) as personal information.
+        # The app keeps a sign-in key on the device and reads the address to throttle guessing
+        # (offdays/throttle.py, offdays/access_requests.py), so the notice must say so and say why.
+        page = words("privacy.html")
+        assert "A sign-in key saved on the phone or computer, and the internet address it connects from" in page
+        assert "Never used for advertising" in page
+
     def test_no_page_loads_tracking_or_advertising_code(self):
         bad = re.compile(r"google-analytics|googletagmanager|gtag\(|connect\.facebook\.net|fbq\(|segment\.(com|io)|"
                          r"mixpanel|hotjar|amplitude|clarity\.ms|doubleclick|adsbygoogle|tiktok\.com/i18n|branch\.io",
