@@ -234,6 +234,13 @@ class CounterSpec:
     # bottoms out, then extends). False inverts the machine.
     rising_completes: bool = True
 
+    # True when BOTH ends of the swing are a rep. A lateral bound lands on the
+    # right leg, then on the left: the ankle-against-ankle signal goes to one
+    # end and then the other, and each end is a landing. The default machine
+    # needs a full there-and-back to fire once, so it counted one rep per pair
+    # of landings -- exactly half, on every real clip it was tried on.
+    counts_both_ways: bool = False
+
     def __post_init__(self) -> None:
         if self.down_threshold >= self.up_threshold:
             raise ValueError(

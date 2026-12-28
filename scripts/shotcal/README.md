@@ -378,9 +378,23 @@ dead hang and the volleyball approach filmed head-on). Their setup hints all
 say side-on; nothing to change in the counter for them.
 
 Verdict: no threshold moves yet; every drill has one supported clip and the
-floor is six. The two bounds are not a threshold question -- a counter that
-fires on one crossing per cycle cannot count single-leg landings -- and are the
-first candidate for a code change once more clips confirm the factor of two.
+floor is six. The two bounds were not a threshold question -- a counter that
+fires on one crossing per cycle cannot count single-leg landings.
+
+Fixed with `CounterSpec.counts_both_ways` (bounds only, pinned by
+`tests/js/bounds.test.mjs`): each end of the ankle swing is a landing and a
+rep, labeled with the leg it landed on, and the first side reached is the start
+position, not a rep. Same clips after the fix:
+
+| drill (front) | label | before | after |
+|---|---|---|---|
+| lateral bound | 20 | 10 | 20 |
+| skater bound | 12 | 3 | 5 |
+
+Supported clips: 5 of 10 exact (was 4). What is left on the skater bound is
+the threshold: this athlete's landings peak at 0.22 to 0.46 torso lengths
+against a 0.30 line, so about half of them never reach it. That is a sweep
+question for when the drill has six clips, not a rule change.
 
 ## What comes out, and what to do with it
 

@@ -1369,6 +1369,7 @@ LATERAL_BOUND = DrillSpec(
         up_threshold=0.12,
         min_rep_ms=300,
         max_rep_ms=4_000,
+        counts_both_ways=True,  # each landing, left and right, is one rep
     ),
     scoring=ScoringSpec(xp_per_rep=0.9, daily_rep_cap=400, diminishing_after_reps=120),
     validation=ValidationSpec(max_reps_per_second=3.0, min_reps=10),
@@ -1980,6 +1981,7 @@ GEN_SKATER_BOUND = DrillSpec(
         min_rep_ms=700,
         max_rep_ms=6_000,
         rising_completes=True,
+        counts_both_ways=True,  # each landing, left and right, is one rep
     ),
     scoring=ScoringSpec(xp_per_rep=1.7, daily_rep_cap=200, diminishing_after_reps=90),
     validation=ValidationSpec(

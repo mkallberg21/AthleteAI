@@ -613,6 +613,10 @@ export class RepCounter {
     this.cycleMin = null;
     this.cycleMax = null;
     this.lastRep = null;
+    // Both-ways drills only: the direction of the cycle in progress, and
+    // whether the last thing that happened was a landing.
+    this.bothDir = null;
+    this.bothLanded = false;
   }
 
   get count() { return this.reps.length; }
@@ -721,7 +725,11 @@ export class RepCounter {
     if (this.spec.metric === 'hold') return this._pushHold(s, dt);
 
     const { down_threshold: down, up_threshold: up, min_rep_ms, max_rep_ms } = this.counter;
-    const rising = this.counter.rising_completes !== false;
+    // A both-ways drill (bounds) alternates: the cycle that fired at the top
+    // is followed by one that fires at the bottom. `bothDir` is the direction
+    // of the cycle in progress (true = fires at the top), null before the first.
+    const both = this.counter.counts_both_ways === true;
+    const rising = both ? this.bothDir !== false : this.counter.rising_completes !== false;
     const armThreshold = rising ? down : up;
 
     // Crossed feet, watched on every frame because the trail foot swings
@@ -750,7 +758,23 @@ export class RepCounter {
     const reachedFire = rising ? s >= fireThreshold : s <= fireThreshold;
 
     if (!this.armed) {
-      if (reachedArm) {
+      let armNow = reachedArm;
+      if (both) {
+        if (!this.bothLanded) {
+          // Nothing to follow on from: whichever end is reached first arms,
+          // and sets which way this cycle has to go to fire.
+          armNow = s <= down || s >= up;
+          if (armNow) this.bothDir = s <= down;
+        } else {
+          // Just landed on one side. The next landing is the other side, and
+          // its cycle starts once the signal has turned back from this end by
+          // a tenth of the band -- a frame of jitter at the top is not a turn.
+          const margin = 0.1 * (up - down);
+          armNow = this.bothDir ? s < this.cycleMax - margin : s > this.cycleMin + margin;
+          if (armNow) { this.bothDir = !this.bothDir; this.bothLanded = false; }
+        }
+      }
+      if (armNow) {
         this.armed = true;
         this.armedAt = tMs;
         this.blockedThisCycle = false;
@@ -818,6 +842,9 @@ export class RepCounter {
       this.tooSlow += 1;
       this.armed = false;
       this.armedAt = null;
+      // A pause ends the alternation; the next end reached starts it again.
+      this.bothDir = null;
+      this.bothLanded = false;
       return null;
     }
 
@@ -840,9 +867,15 @@ export class RepCounter {
       const rom = (this.cycleMax === null || this.cycleMin === null)
         ? null
         : Math.abs(this.cycleMax - this.cycleMin);
+      // On a both-ways ankle drill the end that fired says which foot is down:
+      // the signal is positive when the left ankle is the higher one, so the
+      // athlete is standing on the right. Per-leg counts are what show an
+      // athlete who only bounds one way.
+      const landedOn = both && this.spec.signal.kind === 'relative_height'
+        ? (rising ? 'right' : 'left') : null;
       const rep = {
         t_ms: Math.round(tMs),
-        hand: this.spec.tracks_handedness ? this.pendingHand : 'none',
+        hand: this.spec.tracks_handedness ? (landedOn || this.pendingHand) : 'none',
         confidence: Math.round(conf * 1000) / 1000,
         // Shape of the rep, for server-side form scoring. Rounded hard: the
         // server only needs the distribution, and full float precision would
@@ -868,6 +901,7 @@ export class RepCounter {
       };
       this.reps.push(rep);
       this.lastRepAt = tMs;
+      if (both) this.bothLanded = true;
       this.armed = false;
       this.armedAt = null;
       this.pendingHand = 'none';
