@@ -187,6 +187,8 @@ Buttons:
 > - Training results: which drill, how many reps, which hand, how long and when
 > - Soreness or pain an athlete reports, and how they feel on a check-in, so
 >   training eases or stops when something hurts
+> - A sign-in key saved on the phone, and the internet address it connects
+>   from, to keep you signed in and to stop anyone guessing codes
 >
 > We don't ask for a child's address, school, photo, precise location or social
 > media. The camera picture, microphone sound and motion readings are processed
