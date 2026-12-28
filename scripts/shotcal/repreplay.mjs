@@ -31,10 +31,33 @@ const inDir = arg('in');
 const outPath = arg('out', null);
 const sweep = process.argv.includes('--sweep');
 
+/**
+ * One CSV line into fields. Quoted fields may hold commas and doubled quotes:
+ * the form notes are free text ("decent, could go lower on squat"), and a plain
+ * split on commas shifted every later column, file name included.
+ */
+export function csvFields(line) {
+  const out = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
+      else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
 const [head, ...rows] = readFileSync(arg('labels'), 'utf8').trim().split(/\r?\n/);
-const cols = head.split(',');
-const labels = rows.map((r) => {
-  const v = r.split(',');
+const cols = csvFields(head);
+const labels = rows.filter((r) => r.trim()).map((r) => {
+  const v = csvFields(r);
   return Object.fromEntries(cols.map((c, i) => [c, v[i]]));
 });
 
