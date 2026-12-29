@@ -1085,6 +1085,28 @@ tbody tr:hover { background: var(--surface-2); }
 /* ============================================================
    TRAINING STAGE (camera view)
    ============================================================ */
+.setup-card {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0.9rem 1rem;
+  text-align: center;
+  background: #080a0e;
+  color: #fff;
+}
+.setup-card.hidden { display: none; }
+.setup-card b { font-size: 1.25rem; }
+.setup-card .small { line-height: 1.35; }
+.setup-card .muted { color: rgba(255, 255, 255, 0.7); }
+.setup-card svg { color: var(--accent, #ff6a1a); }
+.setup-card button { margin-top: 4px; min-height: 48px; }
+
 .stage {
   position: relative;
   background: #000;

@@ -414,6 +414,19 @@ export class HoldWatch {
   }
 }
 
+/**
+ * Where the phone goes for this drill: 'side', 'front' or 'any', read from the
+ * drill's own setup words. Shown to the athlete before the camera starts, and
+ * used by the calibration bench to decide whether a clip was filmed the way
+ * the drill asks -- one reading, so the two can never disagree.
+ */
+export function cameraAngle(drill) {
+  const h = String((drill && drill.setup_hint) || '').toLowerCase();
+  if (/\bside-on\b|\bside on\b/.test(h)) return 'side';
+  if (/head-on|facing you|facing the (camera|phone)|square (in front|to you)|in front of|front-on|face the (phone|camera)/.test(h)) return 'front';
+  return 'any';
+}
+
 /** What to tell an athlete whose clock has stopped: what the clock needs, in the drill's own setup words. */
 export function holdPausedMessage(drill) {
   const moving = !!(drill && drill.signal && drill.signal.kind === 'footwork_motion');

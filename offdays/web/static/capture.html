@@ -295,6 +295,19 @@
         <video id="video" playsinline muted autoplay></video>
         <canvas id="overlay"></canvas>
         <div class="banner" id="banner">Loading the pose model&hellip;</div>
+        <!-- Where the phone goes, before the camera starts. A clip filmed from
+             the wrong angle counts nothing however well the drill is done,
+             and the athlete only finds out afterwards; one tap here costs a
+             second. The camera does not start until it is pressed. -->
+        <div class="setup-card hidden" id="setup-card" role="dialog" aria-modal="true" aria-labelledby="setup-angle">
+          <div class="small muted">Set up your phone</div>
+          <svg id="setup-pic" viewBox="0 0 120 90" width="88" height="66" aria-hidden="true"></svg>
+          <b id="setup-angle"></b>
+          <div class="small" id="setup-why"></div>
+          <div class="small muted" id="setup-hint"></div>
+          <button class="primary" id="setup-ok">OK, the phone is set up</button>
+          <div class="small muted">The camera never records. Only the counts leave the phone.</div>
+        </div>
         <!-- Cued drills only: the app calls the spot instead of the athlete
              choosing one. Hidden and inert for every other drill. -->
         <div class="cue hidden" id="cue" aria-live="assertive">
@@ -510,7 +523,7 @@ import { BallRepCounter, LANDMARK_INDEX } from './ball.js';
 import { BallVision, PRESETS, calibrate, radiusFromPose, workSize, ScaleMemory,
          sampleColour, MIN_SAMPLE_SHARE }
   from './ballvision.js';
-import { RepCounter, HoldWatch, holdPausedMessage } from './counter.js';
+import { RepCounter, HoldWatch, holdPausedMessage, cameraAngle } from './counter.js';
 import { FormCoach } from './formcue.js';
 import { SoundRepCounter, openMicrophone } from './sound.js';
 import { ShotSpeedCounter } from './shotspeed.js';
@@ -1979,6 +1992,9 @@ async function openCapture(drill) {
   // from now on.
   topUp(drill.key, api);
 
+  // Where the phone goes, confirmed before the camera starts. Back cancels.
+  if (!(await confirmSetup(drill))) return;
+
   try {
     setBanner('Starting camera…');
     // Deliberately loose. The old constraint asked for 720x960, which is a
@@ -3347,7 +3363,45 @@ $('r-review').addEventListener('click', () => {
 // ---------------------------------------------------------------- wiring
 
 $('startstop').addEventListener('click', () => (running ? finishSession() : startSession()));
-$('back').addEventListener('click', () => { stopCamera(); show('home'); });
+$('back').addEventListener('click', () => {
+  if (setupPending) { const done = setupPending; setupPending = null; done(false); }
+  stopCamera(); show('home');
+});
+
+// ---------------------------------------------------------------- where the phone goes
+const ANGLE_COPY = {
+  side: ['Side-on to the phone', 'Turn so your side faces the phone, not your chest. The app needs to see the shape of the move from the side.'],
+  front: ['Facing the phone', 'Square on, chest to the phone. The app needs to see both sides of you at once.'],
+  any: ['Any angle', 'Anywhere the phone can see what the drill needs.'],
+};
+// Top-down sketch: the phone at the bottom, the athlete as a head with a nose
+// pointing the way they face.
+const ANGLE_PIC = {
+  side: '<rect x="52" y="74" width="16" height="10" rx="2"/><circle cx="60" cy="30" r="12"/><path d="M72 30 l8 0" stroke-width="4"/><path d="M60 50 v18" stroke-dasharray="3 3"/>',
+  front: '<rect x="52" y="74" width="16" height="10" rx="2"/><circle cx="60" cy="30" r="12"/><path d="M60 42 l0 8" stroke-width="4"/><path d="M60 54 v14" stroke-dasharray="3 3"/>',
+  any: '<rect x="52" y="74" width="16" height="10" rx="2"/><circle cx="60" cy="30" r="12"/><path d="M60 50 v18" stroke-dasharray="3 3"/>',
+};
+let setupPending = null;
+function confirmSetup(drill) {
+  const angle = cameraAngle(drill);
+  const [title, why] = ANGLE_COPY[angle];
+  $('setup-angle').textContent = title;
+  $('setup-why').textContent = why;
+  $('setup-hint').textContent = drill.setup_hint || '';
+  $('setup-pic').innerHTML = `<g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">${ANGLE_PIC[angle]}</g>`;
+  $('setup-pic').dataset.angle = angle;
+  $('setup-card').classList.remove('hidden');
+  // The card lives on the camera stage; bring the stage to the top so the
+  // whole card, not its bottom half under the header, is what they see.
+  window.scrollTo(0, 0);
+  $('startstop').disabled = true;
+  setBanner('');
+  return new Promise((resolve) => {
+    setupPending = (ok) => { $('setup-card').classList.add('hidden'); resolve(ok); };
+    $('setup-ok').onclick = () => { const done = setupPending; setupPending = null; if (done) done(true); };
+    $('setup-ok').focus();
+  });
+}
 $('done').addEventListener('click', async () => {
   discardRecording();
   await Promise.all([

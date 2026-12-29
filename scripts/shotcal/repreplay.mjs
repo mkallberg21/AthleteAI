@@ -19,7 +19,7 @@
  */
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { RepCounter, computeSignal } from '../../offdays/web/static/counter.js';
+import { RepCounter, computeSignal, cameraAngle } from '../../offdays/web/static/counter.js';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -68,10 +68,7 @@ const labels = rows.filter((r) => r.trim()).map((r) => {
  * and close, whatever the number is set to.
  */
 export function placement(hint = '') {
-  const h = hint.toLowerCase();
-  if (/side-on|side on/.test(h)) return 'side';
-  if (/head-on|facing you|square in front|in front of|front-on/.test(h)) return 'front';
-  return 'any';
+  return cameraAngle({ setup_hint: hint });
 }
 
 function run(drill, frames) {
