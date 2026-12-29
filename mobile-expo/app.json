@@ -25,7 +25,7 @@
       }
     },
     "android": {
-      "package": "com.offdays.app",
+      "package": "com.k6labs.offdays",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
@@ -50,6 +50,7 @@
       ]
     },
     "plugins": [
+      "expo-system-ui",
       [
         "expo-splash-screen",
         {
@@ -58,6 +59,7 @@
           "imageWidth": 180
         }
       ],
+      "expo-status-bar",
       [
         "expo-notifications",
         {
