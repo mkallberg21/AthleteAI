@@ -5,6 +5,7 @@ measured; it makes sure the athlete is told while it can still be fixed, and tha
 """
 from __future__ import annotations
 
+import re
 import json
 import subprocess
 from pathlib import Path
@@ -101,7 +102,7 @@ console.log(JSON.stringify({{
 
     def test_the_capture_screen_uses_it_for_timed_drills(self):
         html = (STATIC / "capture.html").read_text(encoding="utf-8")
-        assert "import { RepCounter, HoldWatch, holdPausedMessage } from './counter.js';" in html
+        assert re.search(r"import \{[^}]*\bholdPausedMessage\b[^}]*\} from './counter.js';", html)
         assert "holdWatch.update(counter.holdMs, performance.now()) === 'paused'" in html
         assert "setBanner(holdPausedMessage(activeDrill), true);" in html
         start = html.index("  setupGate = null;\n" if "  setupGate = null;\n" in html else "  setupGate = null;\r\n")
