@@ -3382,7 +3382,20 @@ const ANGLE_PIC = {
   any: '<rect x="52" y="74" width="16" height="10" rx="2"/><circle cx="60" cy="30" r="12"/><path d="M60 50 v18" stroke-dasharray="3 3"/>',
 };
 let setupPending = null;
+// Once per drill, per phone. What is remembered is the setup words the athlete
+// agreed to, not just the drill: if a drill's setup changes (the side plank
+// went from head-on to side-on), the card comes back once with the new words.
+const SETUP_SEEN_PREFIX = 'offdays.setupSeen.';
+function setupSeen(drill) {
+  try { return localStorage.getItem(SETUP_SEEN_PREFIX + drill.key) === (drill.setup_hint || ''); }
+  catch { return false; }
+}
+function markSetupSeen(drill) {
+  try { localStorage.setItem(SETUP_SEEN_PREFIX + drill.key, drill.setup_hint || ''); }
+  catch { /* private browsing: the card just shows again next time */ }
+}
 function confirmSetup(drill) {
+  if (setupSeen(drill)) return Promise.resolve(true);
   const angle = cameraAngle(drill);
   const [title, why] = ANGLE_COPY[angle];
   $('setup-angle').textContent = title;
@@ -3398,7 +3411,10 @@ function confirmSetup(drill) {
   setBanner('');
   return new Promise((resolve) => {
     setupPending = (ok) => { $('setup-card').classList.add('hidden'); resolve(ok); };
-    $('setup-ok').onclick = () => { const done = setupPending; setupPending = null; if (done) done(true); };
+    $('setup-ok').onclick = () => {
+      markSetupSeen(drill);
+      const done = setupPending; setupPending = null; if (done) done(true);
+    };
     $('setup-ok').focus();
   });
 }

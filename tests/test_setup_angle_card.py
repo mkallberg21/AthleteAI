@@ -37,11 +37,33 @@ class TestTheSetupCard:
         assert "The camera never records. Only the counts leave the phone." in card
 
 
+class TestOncePerDrill:
+
+    def test_a_drill_already_set_up_skips_the_card(self):
+        fn = CAPTURE.split("function confirmSetup(drill) {", 1)[1]
+        assert fn.lstrip().startswith("if (setupSeen(drill)) return Promise.resolve(true);")
+
+    def test_it_is_remembered_only_when_ok_is_pressed(self):
+        ok = CAPTURE.split("$('setup-ok').onclick = () => {", 1)[1].split("};", 1)[0]
+        assert "markSetupSeen(drill);" in ok
+
+    def test_new_setup_words_show_the_card_again(self):
+        seen = CAPTURE.split("function setupSeen(drill) {", 1)[1].split("\n}", 1)[0]
+        assert "=== (drill.setup_hint || '')" in seen
+
+    def test_it_is_per_drill(self):
+        assert "SETUP_SEEN_PREFIX + drill.key" in CAPTURE
+
+
 class TestTheCameraWaitsForTheTap:
 
     def test_confirm_comes_before_the_camera_starts(self):
         body = open_capture()
         assert body.index("await confirmSetup(drill)") < body.index("Starting camera")
+
+    def test_back_on_the_card_does_not_count_as_seen(self):
+        back = CAPTURE.split("$('back').addEventListener('click', () => {", 1)[1].split("});", 1)[0]
+        assert "markSetupSeen" not in back
 
     def test_back_on_the_card_opens_no_camera(self):
         body = open_capture()
